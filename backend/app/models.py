@@ -27,6 +27,9 @@ class User(db.Model):
     conditions = db.Column(db.JSON, default=list)
     ec_name = db.Column(db.String(120))
     ec_phone = db.Column(db.String(20))
+    role = db.Column(db.String(10), default="patient")        # "patient" or "admin"
+    created = db.Column(db.DateTime, default=datetime.now)
+    disabled = db.Column(db.Boolean, default=False)          # set by an admin; blocks login
 
     def set_password(self, pw):
         self.password_hash = generate_password_hash(pw)
@@ -39,7 +42,7 @@ class User(db.Model):
                 "dob": self.dob or "", "gender": self.gender or "", "blood": self.blood or "",
                 "height": self.height, "weight": self.weight,
                 "allergies": self.allergies or [], "conditions": self.conditions or [],
-                "ecName": self.ec_name or "", "ecPhone": self.ec_phone or ""}
+                "ecName": self.ec_name or "", "ecPhone": self.ec_phone or "", "role": self.role or "patient"}
 
 
 class Record(db.Model):
@@ -149,3 +152,12 @@ class Activity(db.Model):
 
 def log(user_id, text):
     db.session.add(Activity(user_id=user_id, text=text))
+
+
+class PasswordResetToken(db.Model):
+    """One-time password reset link. Only a SHA-256 hash of the token is stored."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    expires = db.Column(db.DateTime, nullable=False)
+    used = db.Column(db.Boolean, default=False)

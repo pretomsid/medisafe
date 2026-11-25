@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+/*
+ * MediSafe design tokens.
+ * brand  = soft indigo / periwinkle (primary actions, highlights)
+ * teal   = positive states (taken, matched, saved)
+ * ink    = text; slate = neutrals
+ * Severity colours are fixed: high = rose, moderate = amber, low = sky, unknown = slate. Never green.
+ */
+@theme {
+  --color-brand-50: #f3f4ff;
+  --color-brand-100: #e8eaff;
+  --color-brand-200: #d3d7fd;
+  --color-brand-300: #b1b8f8;
+  --color-brand-400: #8a93ef;
+  --color-brand-500: #6670e2;
+  --color-brand-600: #4f5bd5;
+  --color-brand-700: #4049b8;
+  --color-brand-800: #353d94;
+  --color-brand-900: #262b66;
+  --color-brand-950: #171a40;
+  --color-ink: #0f172a;
+  --color-canvas: #f6f7fb;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 18px 40px -18px rgb(38 43 102 / 0.28);
+
+  --animate-fade-in: fade-in 0.25s ease-out both;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-white text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, h4 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+  ::selection { @apply bg-brand-200 text-brand-950; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+}

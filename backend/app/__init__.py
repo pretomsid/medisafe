@@ -2,7 +2,7 @@
 নতুন feature = নতুন blueprint ফাইল + এখানে এক লাইন register।"""
 import os
 
-from flask import Flask, abort, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, redirect, send_from_directory
 
 from .config import Config
 from .models import db
@@ -69,23 +69,48 @@ def create_app(config=Config):
     def too_large(e):
         return jsonify(error="File is larger than 10 MB"), 413
 
-    # একই server থেকে frontend দেখানো (same-origin, তাই cookie সহজে কাজ করে)।
-    # শুধু .html আর assets/ দেওয়া হয়, backend-এর ফাইল কখনো না।
+    # The frontend is served by this same server (same origin, so the session cookie just works).
+    # New UI: the Next.js static export in web/out. Legacy UI (repo root) is only used if no build exists,
+    # and then only .html files and assets/ are served, never backend files.
     front = app.config.get("FRONTEND_DIR")
     if front:
+        static_export = os.path.exists(os.path.join(front, "_next"))
+
+        def _page(path):
+            """Resolve a URL path to an exported file: exact file, folder/index.html, or name.html."""
+            path = path.strip("/")
+            # "/"-joined on purpose: send_from_directory rejects Windows backslashes
+            candidates = [f"{path}/index.html", path + ".html", path] if path else ["index.html"]
+            for c in candidates:
+                full = os.path.join(front, c)
+                if os.path.isfile(full) and os.path.realpath(full).startswith(os.path.realpath(front)):
+                    return c
+            return None
+
         @app.get("/")
         def index():
             return send_from_directory(front, "index.html")
 
-        @app.get("/favicon.ico")
-        def favicon():
-            fav = os.path.join(front, "assets", "favicon.ico")
-            if os.path.exists(fav):
-                return send_from_directory(os.path.join(front, "assets"), "favicon.ico")
-            return "", 204
-
         @app.get("/<path:path>")
         def frontend(path):
+            if path.startswith("api/"):
+                abort(404)
+            if static_export:
+                found = _page(path)
+                if found:
+                    resp = send_from_directory(front, found)
+                    if found.startswith("_next/static/"):
+                        resp.cache_control.max_age = 31536000
+                        resp.cache_control.immutable = True
+                    return resp
+                if not path.endswith("/") and _page(path + "/"):
+                    return redirect("/" + path + "/", 308)
+                if os.path.exists(os.path.join(front, "404.html")):
+                    return send_from_directory(front, "404.html"), 404
+                abort(404)
+            if path == "favicon.ico":
+                fav = os.path.join(front, "assets", "favicon.ico")
+                return send_from_directory(os.path.join(front, "assets"), "favicon.ico") if os.path.exists(fav) else ("", 204)
             if path.endswith(".html") or path.startswith("assets/"):
                 return send_from_directory(front, path)
             abort(404)

@@ -30,6 +30,11 @@ def _secret_key():
     return key
 
 
+def default_frontend_dir(root=os.path.dirname(BASE_DIR)):
+    built = os.path.join(root, "web", "out")
+    return built if os.path.exists(os.path.join(built, "index.html")) else root
+
+
 class Config:
     SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", "sqlite:///medisafe.db")
@@ -52,8 +57,9 @@ class Config:
     # model1/train_interaction.py এই JSON লেখে।
     # None হলে MODEL1_DIR/models/interaction_risk_model.json ধরা হয়
     INTERACTION_MODEL_PATH = os.environ.get("INTERACTION_MODEL_PATH")
-    # Frontend ফোল্ডার; পরে frontend আলাদা হলে এটা None করে দিলেই হবে
-    FRONTEND_DIR = os.environ.get("FRONTEND_DIR", os.path.dirname(BASE_DIR))
+    # Frontend folder: the Next.js static export (web/out) when it has been built, otherwise the legacy
+    # HTML frontend in the repo root. Set FRONTEND_DIR="" to serve the API only.
+    FRONTEND_DIR = os.environ.get("FRONTEND_DIR", default_frontend_dir())
 
 
 class TestConfig(Config):

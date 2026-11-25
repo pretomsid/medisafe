@@ -396,3 +396,70 @@ def test_typed_text_on_existing_record_keeps_unknown_names(client):
     rid = _upload_rx(client).get_json()["id"]
     d = client.post(f"/api/records/{rid}/read-text", json={"text": "Alpha 500 mg\nZxqvol 10 mg", "manual": True}).get_json()
     assert [m["name"] for m in d["extracted"]["medicines"]] == ["Alpha", "Zxqvol"] and d["extracted"]["engine"] == "manual"
+
+
+# ---------- Password reset, disabled accounts, admin guard ----------
+def _reset_token(client, caplog, email="a@test.com"):
+    import logging, re
+    with caplog.at_level(logging.WARNING):
+        r = client.post("/api/auth/forgot", json={"email": email})
+    assert r.status_code == 200
+    m = re.search(r"token=([\w-]+)", caplog.text)
+    return m.group(1) if m else None
+
+
+def test_forgot_password_does_not_reveal_accounts(client, caplog):
+    register(client)
+    known = client.post("/api/auth/forgot", json={"email": "a@test.com"}).get_json()["message"]
+    unknown = client.post("/api/auth/forgot", json={"email": "nobody@test.com"}).get_json()["message"]
+    assert known == unknown
+    assert "token" not in str(client.post("/api/auth/forgot", json={"email": "a@test.com"}).get_json())
+
+
+def test_reset_password_flow(client, caplog):
+    register(client)
+    client.post("/api/auth/logout")
+    token = _reset_token(client, caplog)
+    assert token
+    assert client.post("/api/auth/reset", json={"token": token, "password": "short"}).status_code == 400
+    assert client.post("/api/auth/reset", json={"token": token, "password": "newpass123"}).status_code == 200
+    assert client.post("/api/auth/reset", json={"token": token, "password": "again1234"}).status_code == 400  # one use
+    assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "newpass123"}).status_code == 200
+    assert client.post("/api/auth/reset", json={"token": "made-up", "password": "newpass123"}).status_code == 400
+
+
+def test_disabled_user_cannot_log_in(client):
+    from app.models import User, db
+    register(client)
+    with client.application.app_context():
+        User.query.filter_by(email="a@test.com").first().disabled = True
+        db.session.commit()
+    assert client.get("/api/user").status_code == 401          # existing session is cut off
+    assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "secret123"}).status_code == 403
+
+
+def test_user_has_patient_role_by_default(client):
+    register(client)
+    assert client.get("/api/user").get_json()["role"] == "patient"
+
+
+def test_static_export_is_served(tmp_path):
+    from app.config import TestConfig
+    out = tmp_path / "out"
+    (out / "_next" / "static").mkdir(parents=True)
+    (out / "login").mkdir()
+    (out / "index.html").write_text("home")
+    (out / "login" / "index.html").write_text("login page")
+    (out / "404.html").write_text("missing")
+    (out / "_next" / "static" / "a.js").write_text("js")
+
+    class C(TestConfig):
+        FRONTEND_DIR = str(out)
+    c = create_app(C).test_client()
+    assert c.get("/").data == b"home"
+    assert c.get("/login/").data == b"login page"
+    assert c.get("/_next/static/a.js").data == b"js"
+    r = c.get("/nope/")
+    assert r.status_code == 404 and r.data == b"missing"
+    assert c.get("/api/nope").get_json()["error"] == "Not found"
+    assert c.get("/../app/config.py").status_code == 404

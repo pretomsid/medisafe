@@ -15,7 +15,7 @@ for p in [ROOT_DIR, BACKEND_DIR]:
 
 from flask import Flask
 from app import create_app
-from app.config import Config
+from app.config import Config, default_frontend_dir
 
 # Temporary directory is writable on Vercel
 TMP_DIR = "/tmp"
@@ -83,7 +83,7 @@ class VercelConfig(Config):
     SQLALCHEMY_DATABASE_URI = DB_URI
     SQLALCHEMY_ENGINE_OPTIONS = ENGINE_OPTIONS
     UPLOAD_FOLDER = TMP_UPLOADS
-    FRONTEND_DIR = ROOT_DIR
+    FRONTEND_DIR = default_frontend_dir(ROOT_DIR)
     MODEL1_DIR = os.path.join(ROOT_DIR, "model1")
     MODEL2_DIR = os.path.join(ROOT_DIR, "model2")
     INTERACTION_MODEL_PATH = os.path.join(ROOT_DIR, "model1", "models", "interaction_risk_model.json")
