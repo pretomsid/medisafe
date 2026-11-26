@@ -4,8 +4,8 @@
  * so the HttpOnly session cookie is sent automatically.
  */
 import type {
-  Activity, AlternativesResponse, CatalogItem, CatalogDetail, InteractionReport, Medication, ModelInfo,
-  Notification, RecordItem, User,
+  Activity, AlternativesResponse, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
+  Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
 export class ApiError extends Error {
@@ -67,6 +67,22 @@ export const api = {
   deleteRecord: (id: number) => request<{ ok: true }>("DELETE", `/records/${id}`),
   recordFileUrl: (id: number) => `/api/records/${id}/file`,
 
+  record: (id: number) => request<RecordItem & { has_file: boolean; prescription_id: number | null }>("GET", `/records/${id}`),
+  recordInlineUrl: (id: number) => `/api/records/${id}/file?inline=1`,
+  readRecord: (id: number) => request<RecordItem>("POST", `/records/${id}/extract`),
+  readText: (id: number, text: string, manual = false) => request<RecordItem>("POST", `/records/${id}/read-text`, { text, manual }),
+  typedRx: (d: { text: string; title?: string; date?: string }) => request<RecordItem>("POST", "/records/typed", d),
+  draft: (recordId: number) => request<Draft>("GET", `/records/${recordId}/draft`),
+
+  // confirmed prescriptions
+  prescriptions: () => request<PrescriptionList>("GET", "/prescriptions"),
+  prescription: (id: number) => request<PrescriptionDetail>("GET", `/prescriptions/${id}`),
+  confirmPrescription: (d: RxPayload & { record_id?: number; add_to_medicines?: boolean }) =>
+    request<{ prescription: PrescriptionDetail; added: Medication[]; skipped: string[]; warnings: Warning[] }>("POST", "/prescriptions", d),
+  updatePrescription: (id: number, d: RxPayload) => request<PrescriptionDetail>("PUT", `/prescriptions/${id}`, d),
+  deletePrescription: (id: number, withFile: boolean) => request<{ ok: true }>("DELETE", `/prescriptions/${id}${withFile ? "?file=1" : ""}`),
+  comparePrescriptions: (a: number, b: number) => request<ComparisonResult>("GET", `/prescriptions/compare?a=${a}&b=${b}`),
+
   // catalog
   catalog: (q = "", form = "", limit = 30) =>
     request<CatalogItem[]>("GET", "/catalog?" + new URLSearchParams({ q, form, limit: String(limit) })),
@@ -75,8 +91,15 @@ export const api = {
   modelInfo: () => request<ModelInfo>("GET", "/model-info"),
 
   // safety
-  report: (extra: { name: string; ingredient?: string }[] = [], live = false) =>
-    request<InteractionReport>("POST", "/interactions/report", { extra, live }),
+  report: (extra: { name: string; ingredient?: string; source?: "manual" | "prescription" }[] = [], live = false,
+    opts: { prescription_ids?: number[]; include_current?: boolean } = {}) =>
+    request<InteractionReport>("POST", "/interactions/report", { extra, live, ...opts }),
+
+  // schedule
+  setSchedule: (medId: number, slots: { slot: string; time: string; qty: number }[], reminders?: boolean) =>
+    request<Medication>("PUT", `/meds/${medId}/schedule`, { slots, ...(reminders === undefined ? {} : { reminders }) }),
+  recordDose: (d: { medication_id: number; slot: string; status: "taken" | "missed" | "snoozed" | "clear"; date?: string; minutes?: number }) =>
+    request<{ status: string | null }>("POST", "/doses", d),
 
   notifications: () => request<Notification[]>("GET", "/notifications"),
   readAllNotifications: () => request<{ ok: true }>("POST", "/notifications/read-all"),
@@ -84,3 +107,23 @@ export const api = {
 };
 
 export type Warning = { title?: string; text: string; kind?: string };
+
+export type RxPayload = { title: string; doctor: string; patient_name: string; rx_date: string; notes?: string; items: DraftItem[] };
+
+/** Multipart upload with progress (fetch has no upload progress events). */
+export function uploadWithProgress(fd: FormData, onProgress: (pct: number) => void): Promise<RecordItem> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/records");
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => {
+      let data: { error?: string } = {};
+      try { data = JSON.parse(xhr.responseText); } catch { /* not json */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as RecordItem);
+      else reject(new ApiError(data.error || (xhr.status === 413 ? "File is larger than 10 MB" : `Upload failed (${xhr.status})`), xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiError(UNREACHABLE, 0));
+    xhr.send(fd);
+  });
+}

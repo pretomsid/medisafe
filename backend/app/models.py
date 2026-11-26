@@ -12,6 +12,24 @@ def iso(d):
     return d.isoformat() if d else ""
 
 
+class DoseLog(db.Model):
+    """What the patient recorded for one scheduled dose. Nothing is ever logged automatically."""
+    __table_args__ = (db.UniqueConstraint("medication_id", "date", "slot", name="uq_dose_once"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    medication_id = db.Column(db.Integer, db.ForeignKey("medication.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = db.Column(db.String(10), nullable=False, index=True)
+    slot = db.Column(db.String(10), nullable=False)
+    status = db.Column(db.String(10), nullable=False)       # taken / missed / snoozed
+    snooze_until = db.Column(db.String(5))                  # HH:MM
+    at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+    def to_dict(self):
+        return {"id": self.id, "medication_id": self.medication_id, "date": self.date, "slot": self.slot,
+                "status": self.status, "snooze_until": self.snooze_until or "",
+                "at": self.at.isoformat() if self.at else ""}
+
+
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
@@ -74,11 +92,22 @@ class Medication(db.Model):
     start = db.Column(db.String(10))
     end = db.Column(db.String(10))
     status = db.Column(db.String(10), default="Current")  # বন্ধ হলে delete না করে "Previous" (history থাকে)
+    prescription_item_id = db.Column(db.Integer, db.ForeignKey("prescription_item.id", ondelete="SET NULL"))
+    # Reminder slots: [{"slot": "morning", "time": "08:00", "qty": 1}]. Only from the prescription or the user.
+    slots = db.Column(db.JSON)
+    reminders = db.Column(db.Boolean, default=False)
 
     FIELDS = ["name", "ingredient", "strength", "dose", "freq", "start", "end", "status"]
 
     def to_dict(self):
-        return {"id": self.id, **{f: getattr(self, f) or "" for f in self.FIELDS}}
+        return {"id": self.id, **{f: getattr(self, f) or "" for f in self.FIELDS},
+                "slots": self.slots or [], "reminders": bool(self.reminders),
+                "prescription_item_id": self.prescription_item_id}
+
+
+# The bundled MedEx catalogue has no recorded collection date; this is the date it was added to MediSafe.
+PRICE_SNAPSHOT_SOURCE = "MedEx dataset snapshot (listed price, not live)"
+PRICE_SNAPSHOT_DATE = "2026-11-20"
 
 
 class Product(db.Model):
@@ -94,11 +123,15 @@ class Product(db.Model):
     price = db.Column(db.Float)                               # package-এর প্রথম তালিকাভুক্ত দাম (৳)
     package = db.Column(db.String(255))                       # যেমন "Unit Price: ৳ 15.00,(20's pack...)"
     source = db.Column(db.String(40), default="medicine.csv")
+    price_source = db.Column(db.String(120))                  # empty = the bundled MedEx snapshot
+    price_updated = db.Column(db.String(10))                  # YYYY-MM-DD; empty = snapshot import date
 
     def to_dict(self):
         return {"id": self.id, "brand": self.brand, "generic": self.generic, "strength": self.strength,
                 "form": self.form, "maker": self.maker, "type": self.type, "price": self.price,
-                "package": self.package or ""}
+                "package": self.package or "",
+                "price_source": self.price_source or PRICE_SNAPSHOT_SOURCE,
+                "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE}
 
 
 class Generic(db.Model):
@@ -112,6 +145,23 @@ class Generic(db.Model):
     indication = db.Column(db.String(255))
     interaction_text = db.Column(db.Text)
     contraindication_text = db.Column(db.Text)
+    # Monograph sections (MedEx generic.csv, HTML stripped). Shown as published; never AI-generated.
+    therapeutic_class = db.Column(db.String(255))
+    indication_text = db.Column(db.Text)
+    pharmacology = db.Column(db.Text)
+    side_effects = db.Column(db.Text)
+    precautions = db.Column(db.Text)
+    pregnancy = db.Column(db.Text)
+    storage = db.Column(db.Text)
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "drug_class": self.drug_class or "",
+                "therapeutic_class": self.therapeutic_class or "", "indication": self.indication or "",
+                "indication_text": self.indication_text or "", "pharmacology": self.pharmacology or "",
+                "side_effects": self.side_effects or "", "precautions": self.precautions or "",
+                "contraindications": self.contraindication_text or "", "interactions": self.interaction_text or "",
+                "pregnancy": self.pregnancy or "", "storage": self.storage or "",
+                "source": "MedEx generic monograph (generic.csv)"}
 
 
 class KnownInteraction(db.Model):
@@ -161,3 +211,74 @@ class PasswordResetToken(db.Model):
     token_hash = db.Column(db.String(64), unique=True, nullable=False)
     expires = db.Column(db.DateTime, nullable=False)
     used = db.Column(db.Boolean, default=False)
+
+
+class SearchLog(db.Model):
+    """Anonymous search terms (no user id) for the admin "most searched" report."""
+    id = db.Column(db.Integer, primary_key=True)
+    term = db.Column(db.String(100), index=True)
+    created = db.Column(db.DateTime, default=datetime.now)
+
+
+class Prescription(db.Model):
+    """A prescription the patient has reviewed and confirmed. Built from a Record (uploaded file) or typed in."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    record_id = db.Column(db.Integer, db.ForeignKey("record.id", ondelete="SET NULL"), unique=True)
+    title = db.Column(db.String(200), nullable=False)
+    doctor = db.Column(db.String(120))
+    patient_name = db.Column(db.String(120))
+    rx_date = db.Column(db.String(10), index=True)
+    notes = db.Column(db.String(500))
+    source = db.Column(db.String(20))            # gemini / claude / browser-ocr / manual
+    created = db.Column(db.DateTime, default=datetime.now)
+    updated = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    items = db.relationship("PrescriptionItem", backref="prescription", cascade="all, delete-orphan",
+                            order_by="PrescriptionItem.position")
+
+    def to_dict(self, items=True):
+        d = {"id": self.id, "record_id": self.record_id, "title": self.title, "doctor": self.doctor or "",
+             "patient_name": self.patient_name or "", "rx_date": self.rx_date or "", "notes": self.notes or "",
+             "source": self.source or "", "created": self.created.isoformat() if self.created else "",
+             "item_count": len(self.items)}
+        if items:
+            d["items"] = [i.to_dict() for i in self.items]
+        return d
+
+
+class PrescriptionItem(db.Model):
+    """One medicine line, exactly as confirmed by the patient. Unknown values stay null (never inferred)."""
+    id = db.Column(db.Integer, primary_key=True)
+    prescription_id = db.Column(db.Integer, db.ForeignKey("prescription.id", ondelete="CASCADE"), nullable=False, index=True)
+    position = db.Column(db.Integer, default=0)
+    raw_text = db.Column(db.String(255))         # the line as it was read from the paper
+    name = db.Column(db.String(120), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="SET NULL"))
+    generic = db.Column(db.String(255))
+    strength = db.Column(db.String(60))
+    form = db.Column(db.String(80))
+    dose = db.Column(db.String(60))              # as written, e.g. "1 tablet"
+    frequency = db.Column(db.String(60))         # as written, e.g. "1+0+1"
+    morning = db.Column(db.Float)                # units per slot when the pattern is explicit, else null
+    noon = db.Column(db.Float)
+    evening = db.Column(db.Float)
+    night = db.Column(db.Float)
+    duration_text = db.Column(db.String(60))
+    duration_days = db.Column(db.Integer)        # null = not specified on the prescription
+    meal = db.Column(db.String(10))              # "before" / "after" / "" (not specified)
+    instructions = db.Column(db.String(255))
+    uncertain = db.Column(db.Boolean, default=False)
+
+    SLOTS = ("morning", "noon", "evening", "night")
+
+    def pattern(self):
+        vals = [getattr(self, s) for s in self.SLOTS]
+        return None if all(v is None for v in vals) else {s: (v or 0) for s, v in zip(self.SLOTS, vals)}
+
+    def to_dict(self):
+        return {"id": self.id, "position": self.position, "raw_text": self.raw_text or "", "name": self.name,
+                "product_id": self.product_id, "generic": self.generic or "", "strength": self.strength or "",
+                "form": self.form or "", "dose": self.dose or "", "frequency": self.frequency or "",
+                "pattern": self.pattern(), "duration_text": self.duration_text or "",
+                "duration_days": self.duration_days, "meal": self.meal or "", "instructions": self.instructions or "",
+                "uncertain": bool(self.uncertain)}

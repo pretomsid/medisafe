@@ -31,12 +31,15 @@ def create_app(config=Config):
     app.config.from_object(config)
     db.init_app(app)
 
-    from . import auth, interactions, routes, seed
+    from . import auth, interactions, prescriptions, routes, schedule, seed
     app.register_blueprint(auth.bp)
     app.register_blueprint(routes.bp)
     app.register_blueprint(interactions.bp)
+    app.register_blueprint(prescriptions.bp)
+    app.register_blueprint(schedule.bp)
     app.cli.add_command(seed.import_command)
     app.cli.add_command(seed.check_live_apis_command)
+    app.cli.add_command(seed.import_monographs_command)
 
     with app.app_context():
         from sqlalchemy import event

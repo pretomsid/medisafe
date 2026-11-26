@@ -463,3 +463,201 @@ def test_static_export_is_served(tmp_path):
     assert r.status_code == 404 and r.data == b"missing"
     assert c.get("/api/nope").get_json()["error"] == "Not found"
     assert c.get("/../app/config.py").status_code == 404
+
+
+def test_catalog_detail_has_monograph_and_price_source(client):
+    register(client)
+    d = client.get(f"/api/catalog/{pid(client, 'Epsi')}?live=0").get_json()
+    assert d["generics"][0]["name"] == "Acyclovir"
+    assert "probenecid" in d["generics"][0]["interactions"].lower()
+    assert d["generics"][0]["source"].startswith("MedEx")
+    assert "not live" in d["price_source"] and d["price_updated"]
+    assert "live_info" not in d
+    assert d["unit"] and d["unit_price"] == 9.0
+
+
+def test_catalog_filters_by_manufacturer(client):
+    register(client)
+    rows = client.get("/api/catalog?maker=Maker%20B").get_json()
+    assert [r["brand"] for r in rows] == ["Beta"]
+
+
+def test_delete_account_removes_everything(client):
+    from app.models import Medication, User
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha"})
+    assert client.delete("/api/user", json={"password": "wrong"}).status_code == 400
+    assert client.delete("/api/user", json={"password": "secret123"}).status_code == 200
+    assert client.get("/api/user").status_code == 401
+    with client.application.app_context():
+        assert User.query.count() == 0 and Medication.query.count() == 0
+
+
+# ---------- Structured prescriptions ----------
+def test_rx_parsers_are_conservative():
+    from app import rx_parse as p
+    assert p.parse_pattern("1+0+1") == {"morning": 1, "noon": 0, "evening": 0, "night": 1}
+    assert p.parse_pattern("1-1-1-1") == {"morning": 1, "noon": 1, "evening": 1, "night": 1}
+    assert p.parse_pattern("½+0+½")["morning"] == 0.5
+    assert p.parse_pattern("HS")["night"] == 1
+    for vague in ("BD", "twice daily", "SOS", "", None, "after meals"):
+        assert p.parse_pattern(vague) is None          # never invent times
+    assert p.parse_duration("7 days") == 7 and p.parse_duration("for 2 weeks") == 14
+    assert p.parse_duration("1 month") is None and p.parse_duration("continue") is None
+    assert p.parse_meal("after meal") == "after" and p.parse_meal("a.c.") == "before" and p.parse_meal("") == ""
+
+
+def _typed(client, text="Alpha 500 mg 1+0+1 7 days\nMysterium 10 mg"):
+    return client.post("/api/records/typed", json={"text": text, "title": "Rx one"}).get_json()["id"]
+
+
+def test_typed_prescription_draft_marks_unmatched_as_uncertain(client):
+    register(client)
+    rid = _typed(client)
+    d = client.get(f"/api/records/{rid}/draft").get_json()
+    alpha, unknown = d["items"]
+    assert alpha["product_id"] and alpha["pattern"]["night"] == 1 and alpha["duration_days"] == 7
+    assert alpha["uncertain"] is False
+    assert unknown["name"] == "Mysterium" and unknown["uncertain"] is True and unknown["product_id"] is None
+    assert unknown["duration_days"] is None                 # missing stays missing
+
+
+def _confirm(client, rid, items=None, **extra):
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    return client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": "2026-11-01",
+                                                   "items": items or draft["items"], **extra})
+
+
+def test_confirm_prescription_and_cost_estimate(client):
+    register(client)
+    rid = _typed(client)
+    r = _confirm(client, rid, add_to_medicines=True)
+    assert r.status_code == 201
+    body = r.get_json()
+    assert [m["name"] for m in body["added"]] == ["Alpha", "Mysterium"]
+    alpha_med = body["added"][0]
+    assert alpha_med["end"] == "2026-11-07" and {s["slot"] for s in alpha_med["slots"]} == {"morning", "night"}
+    assert body["added"][1]["slots"] == [] and body["added"][1]["end"] == ""
+    pid_ = body["prescription"]["id"]
+    d = client.get(f"/api/prescriptions/{pid_}").get_json()
+    a, m = d["items"]
+    assert a["cost"]["quantity"] == 14 and a["cost"]["estimate"] == 16.8      # 1.20 x 14
+    assert m["cost"]["estimate"] is None and m["cost"]["reason"]
+    assert d["cost_total"] == 16.8
+    assert _confirm(client, rid).status_code == 409                          # only once per record
+    lst = client.get("/api/prescriptions").get_json()
+    assert len(lst["prescriptions"]) == 1 and lst["pending"] == []
+
+
+def test_missing_duration_is_not_estimated(client):
+    register(client)
+    rid = _typed(client, "Alpha 500 mg 1+0+1")
+    pid_ = _confirm(client, rid).get_json()["prescription"]["id"]
+    cost = client.get(f"/api/prescriptions/{pid_}").get_json()["items"][0]["cost"]
+    assert cost["estimate"] is None and cost["reason"] == "Duration not specified in prescription"
+    assert cost["per_day"] == 2
+
+
+def test_prescription_validation_and_ownership(client):
+    register(client)
+    rid = _typed(client)
+    assert _confirm(client, rid, items=[{"name": ""}]).status_code == 400
+    assert _confirm(client, rid, items=[{"name": "X", "duration_days": 999}]).status_code == 400
+    assert _confirm(client, rid, items=[{"name": "X", "pattern": {"morning": 50}}]).status_code == 400
+    pid_ = _confirm(client, rid).get_json()["prescription"]["id"]
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.get(f"/api/prescriptions/{pid_}").status_code == 404
+    assert client.delete(f"/api/prescriptions/{pid_}").status_code == 404
+    assert client.get(f"/api/records/{rid}/draft").status_code == 404
+    assert client.post("/api/prescriptions", json={"record_id": rid, "items": [{"name": "X"}]}).status_code == 404
+
+
+def test_compare_prescriptions(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1 7 days\nDelta 500 mg 1+0+0")).get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+1+1 5 days\nEpsi 400 mg 0+0+1")).get_json()["prescription"]["id"]
+    d = client.get(f"/api/prescriptions/compare?a={a}&b={b}").get_json()
+    # Alpha and Beta are both Paracetamol 500 mg tablets -> same medicine, changed schedule/duration
+    assert [x["name"] for x in d["added"]] == ["Epsi"]
+    assert [x["name"] for x in d["removed"]] == ["Delta"]
+    fields = {c["field"] for c in d["changed"][0]["changes"]}
+    assert {"frequency", "duration_days"} <= fields
+    assert client.get(f"/api/prescriptions/compare?a={a}&b={a}").status_code == 400
+
+
+def test_update_and_delete_prescription_keeps_medicines(client):
+    register(client)
+    rid = _typed(client)
+    body = _confirm(client, rid, add_to_medicines=True).get_json()
+    pid_ = body["prescription"]["id"]
+    items = body["prescription"]["items"]
+    items[0]["duration_days"] = 10
+    r = client.put(f"/api/prescriptions/{pid_}", json={"title": "Fixed", "rx_date": "2026-11-01", "items": items})
+    assert r.status_code == 200 and r.get_json()["items"][0]["duration_days"] == 10
+    report = client.get(f"/api/prescriptions/{pid_}/report").get_json()
+    assert report["patient"]["name"] == "Test" and "interactions" in report
+    assert client.delete(f"/api/prescriptions/{pid_}?file=1").status_code == 200
+    assert len(client.get("/api/meds").get_json()) == 2
+    assert client.get(f"/api/records/{rid}").status_code == 404
+
+
+# ---------- Schedule, dose tracking, multi-prescription interactions ----------
+def test_schedule_from_prescription_and_dose_logging(client):
+    from datetime import date
+    register(client)
+    today = date.today().isoformat()
+    rid = _typed(client, "Alpha 500 mg 1+0+1 7 days\nMysterium 10 mg")
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": today,
+                                            "items": draft["items"], "add_to_medicines": True})
+    s = client.get("/api/schedule").get_json()
+    assert [(d["name"], d["slot"]) for d in s["doses"]] == [("Alpha", "morning"), ("Alpha", "night")]
+    assert all(d["status"] is None for d in s["doses"])                   # nothing assumed taken
+    assert [u["name"] for u in s["unscheduled"]] == ["Mysterium"]         # no schedule invented
+    assert s["doses"][0]["course"]["total"] == 7
+    mid = s["doses"][0]["medication_id"]
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "morning", "status": "taken"}).status_code == 200
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "night", "status": "snoozed", "minutes": 15}).get_json()["snooze_until"]
+    s = client.get("/api/schedule").get_json()
+    assert s["summary"] == {"total": 2, "taken": 1, "missed": 0, "pending": 1}
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "morning", "status": "clear"}).status_code == 200
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "lunch", "status": "taken"}).status_code == 400
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "noon", "status": "taken", "date": "2999-01-01"}).status_code == 400
+    h = client.get("/api/doses/history").get_json()
+    assert h["summary"]["taken"] == 0 and len(h["logs"]) == 1
+
+
+def test_set_schedule_validation_and_ownership(client):
+    register(client)
+    mid = client.post("/api/meds", json={"name": "Alpha"}).get_json()["id"]
+    ok = client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "21:30", "qty": 1}], "reminders": True})
+    assert ok.status_code == 200 and ok.get_json()["reminders"] is True
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "25:00", "qty": 1}]}).status_code == 400
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "21:00", "qty": 0}]}).status_code == 400
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": []}).status_code == 404
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "night", "status": "taken"}).status_code == 404
+
+
+def test_report_across_prescriptions_keeps_origin(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1"), title="Rx A").get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+0+1"), title="Rx B").get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a, b], "include_current": False,
+                                                      "extra": [{"name": "Epsi", "source": "manual"}]}).get_json()
+    origins = {m["name"]: m["origin"] for m in d["medicines"]}
+    assert origins["Alpha"].startswith("Rx") and origins["Epsi"] == "Added manually"
+    dup = next(p for p in d["pairs"] if {p["a"], p["b"]} == {"Alpha", "Beta"})
+    assert dup["category"] == "duplicate" and dup["a_origin"] != dup["b_origin"]
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.post("/api/interactions/report", json={"prescription_ids": [a]}).status_code == 404
+
+
+def test_model_prediction_never_overrides_verified_severity(client_ddi, monkeypatch):
+    from app import interactions
+    monkeypatch.setattr(interactions, "_predictor", lambda a, b: {"category": "low", "confidence": 0.99})
+    r = check(client_ddi, "Alpha", "Delta")["pairs"][0]
+    assert r["category"] == "high" and r["basis"] == "verified" and r["predicted"]

@@ -20,6 +20,9 @@ export interface User {
 
 export interface Medication {
   id: number;
+  slots?: { slot: string; time: string; qty: number }[];
+  reminders?: boolean;
+  prescription_item_id?: number | null;
   name: string;
   ingredient: string;
   strength: string;
@@ -72,10 +75,33 @@ export interface CatalogItem {
   type: string;
   price: number | null;
   package: string;
+  price_source?: string;
+  price_updated?: string;
+  unit_price?: number | null;
+  unit?: string | null;
+}
+
+/** A generic monograph (MedEx generic.csv). Empty string = not in the data source. */
+export interface GenericMonograph {
+  id: number;
+  name: string;
+  drug_class: string;
+  therapeutic_class: string;
+  indication: string;
+  indication_text: string;
+  pharmacology: string;
+  side_effects: string;
+  precautions: string;
+  contraindications: string;
+  interactions: string;
+  pregnancy: string;
+  storage: string;
+  source: string;
 }
 
 export interface CatalogDetail extends CatalogItem {
-  generics: { name: string; drug_class: string | null; indication: string | null }[];
+  generics: GenericMonograph[];
+  missing_generics: string[];
   live_info?: unknown;
 }
 
@@ -107,17 +133,23 @@ export interface InteractionPair {
   references: { citation: string; source?: string; link?: string | null }[];
   a_source?: string;
   b_source?: string;
+  a_origin?: string;
+  b_origin?: string;
+  /** where the grade came from: verified database, monograph mention, model estimate, duplicate rule, or nothing */
+  basis?: "verified" | "documented" | "predicted" | "rule" | "none";
 }
 
 export interface SafetyWarning {
-  kind: string;
-  medicine?: string;
+  kind: "allergy" | "condition" | string;
+  brand?: string;
+  severity?: string;
   text: string;
 }
 
 export interface InteractionReport {
   connected: boolean;
-  medicines: { name: string; source: string }[];
+  medicines: { name: string; source: string; origin?: string }[];
+  checked_at?: string;
   unmatched: string[];
   truncated: boolean;
   pairs: InteractionPair[];
@@ -144,4 +176,131 @@ export interface Activity {
 export interface ModelInfo {
   database: { products: number; generics: number };
   [k: string]: unknown;
+}
+
+export type Slot = "morning" | "noon" | "evening" | "night";
+export type Pattern = Record<Slot, number>;
+
+/** One medicine line on the review screen / in a confirmed prescription. null = not specified. */
+export interface DraftItem {
+  id?: number;
+  position?: number;
+  raw_text: string;
+  name: string;
+  product_id: number | null;
+  generic: string;
+  strength: string;
+  form: string;
+  dose: string;
+  frequency: string;
+  pattern: Pattern | null;
+  duration_text: string;
+  duration_days: number | null;
+  meal: "" | "before" | "after";
+  instructions: string;
+  uncertain: boolean;
+  matched?: boolean;
+}
+
+export interface Draft {
+  record_id: number;
+  title: string;
+  rx_date: string;
+  doctor: string;
+  patient_name: string;
+  engine: string;
+  status: string;
+  message: string;
+  items: DraftItem[];
+}
+
+export interface ItemCost {
+  estimate: number | null;
+  reason: string | null;
+  unit_price?: number | null;
+  unit?: string | null;
+  per_day?: number;
+  quantity?: number;
+  product?: CatalogItem | null;
+}
+
+export interface PrescriptionItem extends DraftItem {
+  id: number;
+  cost: ItemCost;
+  start: string;
+  end: string;
+}
+
+export interface PrescriptionSummary {
+  id: number;
+  record_id: number | null;
+  title: string;
+  doctor: string;
+  patient_name: string;
+  rx_date: string;
+  notes: string;
+  source: string;
+  created: string;
+  item_count: number;
+  medicines?: string[];
+  uncertain?: number;
+  has_file?: boolean;
+}
+
+export interface PrescriptionDetail extends PrescriptionSummary {
+  items: PrescriptionItem[];
+  cost_total: number | null;
+  cost_priced: number;
+  record?: { id: number; file: string; has_file: boolean } | null;
+}
+
+export interface PendingRecord {
+  record_id: number;
+  title: string;
+  date: string;
+  file: string;
+  status: string;
+  found: number;
+}
+
+export interface PrescriptionList {
+  prescriptions: PrescriptionSummary[];
+  pending: PendingRecord[];
+}
+
+export interface ComparisonResult {
+  a: PrescriptionSummary;
+  b: PrescriptionSummary;
+  added: DraftItem[];
+  removed: DraftItem[];
+  changed: { before: DraftItem; after: DraftItem; changes: { field: string; before: unknown; after: unknown }[] }[];
+  unchanged: { before: DraftItem; after: DraftItem }[];
+  note: string;
+}
+
+export interface ScheduledDose {
+  medication_id: number;
+  name: string;
+  strength: string;
+  dose: string;
+  slot: Slot;
+  time: string;
+  qty: number;
+  status: "taken" | "missed" | "snoozed" | null;
+  snooze_until: string;
+  reminders: boolean;
+  course: { day: number; total: number; pct: number } | null;
+}
+
+export interface ScheduleResponse {
+  date: string;
+  doses: ScheduledDose[];
+  unscheduled: (Medication & { course: ScheduledDose["course"] })[];
+  summary: { total: number; taken: number; missed: number; pending: number };
+}
+
+export interface DoseHistory {
+  days: number;
+  logs: { id: number; medication_id: number; name: string; date: string; slot: Slot; status: string; at: string }[];
+  summary: { taken: number; missed: number; adherence: number | null };
 }

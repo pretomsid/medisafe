@@ -11,6 +11,7 @@
 কিছু না পেলে "unknown" — কখনো "safe" বলা হয় না।
 """
 import re
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -19,7 +20,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from . import safety
 from .ai import live_api
 from .auth import error, login_required
-from .models import Generic, KnownInteraction, Medication, Notification, Product, db, log
+from .models import Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
 
 bp = Blueprint("interactions", __name__, url_prefix="/api/interactions")
 
@@ -111,12 +112,13 @@ def documented(ings_a, ings_b):
 def check_pair(a, b, live=True):
     ia, ib = ingredients(a), ingredients(b)
     result = {"a": a.brand, "b": b.brand, "category": "unknown", "predicted": None, "verified": [],
-              "management": None, "references": []}
+              "management": None, "references": [], "basis": "none"}
 
     # একই active ingredient দুই ওষুধে = dose দ্বিগুণ হওয়ার ঝুঁকি (যেমন দুই brand-এর paracetamol)
     same = sorted(set(ia) & set(ib))
     if same:
         result["category"] = "duplicate"
+        result["basis"] = "rule"
         result["verified"].append(f"Both medicines contain {', '.join(s.title() for s in same)}. Taking both may "
                                   f"exceed the safe dose (therapeutic duplication rule).")
         result["references"] = [{
@@ -164,7 +166,10 @@ def check_pair(a, b, live=True):
     # 4. Model 1 semi-supervised prediction (DDInter 2.0)
     best = predict_pair(ia, ib)
     if best:
-        result["category"] = best["category"]
+        # A model estimate never overrides a verified severity; it only grades pairs with no verified grade.
+        if result["category"] in ("unknown", "documented"):
+            result["category"] = best["category"]
+            result["basis"] = "predicted"
         result["predicted"] = (f"{best['category'].title()} (confidence {best['confidence']:.0%}; "
                                f"{best['a'].title()} + {best['b'].title()}; semi-supervised model, DDInter 2.0)")
 
@@ -179,6 +184,10 @@ def check_pair(a, b, live=True):
                     result["category"] = cat
                 break
 
+    if result["basis"] == "none" and result["category"] in ORDER:
+        result["basis"] = "verified"
+    elif result["basis"] == "none" and result["category"] == "documented":
+        result["basis"] = "documented"
     # Build primary literature references and guidelines for clinical evidence
     result["references"] = live_api.build_interaction_references(result["verified"], ddinter_live=ddinter_live)
     return result
@@ -262,25 +271,36 @@ def report():
     extra = d.get("extra") or []
     if not isinstance(extra, list) or len(extra) > 30:
         return error("extra must be a list of at most 30 medicines")
-    entries, seen = [], set()
-    for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
-        it = as_item(m)
-        key = (m.name or "").strip().lower()
-        if key not in seen:
+    rx_ids = d.get("prescription_ids") or []
+    if not isinstance(rx_ids, list) or len(rx_ids) > 10:
+        return error("prescription_ids must be a list of at most 10 prescriptions")
+    entries, seen = [], set()   # (item, name, source code, origin label)
+
+    def add(item, name, src, origin):
+        key = (name or "").strip().lower()
+        if name and key not in seen:
             seen.add(key)
-            entries.append((it, m.name, "current"))
+            entries.append((item, name, src, origin))
+
+    if d.get("include_current", True):
+        for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
+            add(as_item(m), m.name, "current", "Current medicines")
+    for rid in rx_ids:
+        rx = Prescription.query.filter_by(id=int(rid) if str(rid).isdigit() else -1, user_id=g.user.id).first()
+        if not rx:
+            return error("Prescription not found", 404)
+        for it in rx.items:
+            add(as_item(SimpleNamespace(name=it.name, ingredient=it.generic or "")), it.name, "prescription",
+                f"{rx.title} ({rx.rx_date or 'no date'})")
     for x in extra:
         if not isinstance(x, dict):
             continue
         name = str(x.get("name") or "").strip()[:120]
-        key = name.lower()
-        if not name or key in seen:
-            continue
-        seen.add(key)
-        entries.append((as_item(SimpleNamespace(name=name, ingredient=str(x.get("ingredient") or "")[:120])),
-                        name, "prescription"))
-    checked = [(it, n, src) for it, n, src in entries if it]
-    unmatched = [n for it, n, _ in entries if not it]
+        add(as_item(SimpleNamespace(name=name, ingredient=str(x.get("ingredient") or "")[:120])), name,
+            str(x.get("source") or "prescription") if x.get("source") in ("manual", "prescription") else "prescription",
+            "Added manually" if x.get("source") == "manual" else "This prescription")
+    checked = [(it, n, src, o) for it, n, src, o in entries if it]
+    unmatched = [n for it, n, _, _ in entries if not it]
     truncated = len(checked) > MAX_ITEMS
     checked = checked[:MAX_ITEMS]
     idx = [(i, j) for i in range(len(checked)) for j in range(i + 1, len(checked))]
@@ -293,15 +313,22 @@ def report():
         with app.app_context():          # each worker thread needs its own app/db context
             r = check_pair(checked[ij[0]][0], checked[ij[1]][0], live=live)
         r["a_source"], r["b_source"] = checked[ij[0]][2], checked[ij[1]][2]
+        r["a_origin"], r["b_origin"] = checked[ij[0]][3], checked[ij[1]][3]
         return r
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        pairs = list(pool.map(one, idx))
-    warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _ in checked])
+    if live:   # network-bound: run the slow live lookups in parallel
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            pairs = list(pool.map(one, idx))
+    else:      # local database only: fast, and SQLite connections must not be shared between threads
+        pairs = [one(ij) for ij in idx]
+    warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
     counts = {k: sum(1 for p in pairs if p["category"] == k)
               for k in ("high", "moderate", "low", "duplicate", "documented", "unknown")}
     level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings
              else "low" if counts["low"] or counts["documented"] else "none")
-    return jsonify(connected=_predictor is not None, medicines=[{"name": n, "source": src} for _, n, src in checked],
+    log(g.user.id, f"Ran safety report on {len(checked)} medicines")
+    db.session.commit()
+    return jsonify(connected=_predictor is not None, checked_at=date.today().isoformat(),
+                   medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
                    unmatched=unmatched, truncated=truncated, pairs=pairs, safety=warnings, counts=counts,
                    level=level, live_checked=live, live_apis=live_api.get_live_apis_status())

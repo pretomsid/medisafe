@@ -12,7 +12,7 @@ from .auth import error, login_required, phone_problem
 from .ai import interaction_adapter, live_api
 from .ai import prescription_extract, text_match
 from .ai import model2_adapter as model2
-from .models import Activity, Generic, Medication, Notification, Product, Record, db, log
+from .models import Activity, Generic, Medication, Notification, Product, Record, SearchLog, User, db, log
 
 bp = Blueprint("data", __name__, url_prefix="/api")
 
@@ -102,6 +102,37 @@ def update_user():
     log(u.id, "Updated medical profile")
     db.session.commit()
     return jsonify(u.to_dict())
+
+
+@bp.delete("/user")
+@login_required
+def delete_account():
+    """Permanently delete the account and every record that belongs to it. Needs the current password."""
+    from flask import session
+    if not g.user.check_password((request.get_json(silent=True) or {}).get("password") or ""):
+        return error("Password is incorrect")
+    uid = g.user.id
+    from .models import Prescription, PrescriptionItem
+    rx_ids = [r.id for r in Prescription.query.filter_by(user_id=uid)]
+    if rx_ids:
+        PrescriptionItem.query.filter(PrescriptionItem.prescription_id.in_(rx_ids)).delete(synchronize_session=False)
+    for r in Record.query.filter_by(user_id=uid):
+        path = os.path.join(current_app.config["UPLOAD_FOLDER"], r.stored_name or "")
+        if r.stored_name and os.path.exists(path):
+            os.remove(path)
+    for model in owned_models():
+        model.query.filter_by(user_id=uid).delete()
+    db.session.delete(g.user)
+    db.session.commit()
+    session.clear()
+    return jsonify(ok=True)
+
+
+def owned_models():
+    """Every table with a user_id column, children first (so foreign keys never block the delete)."""
+    tables = [t for t in reversed(db.metadata.sorted_tables) if "user_id" in t.c and t.name != "user"]
+    by_table = {m.__table__: m for m in (mp.class_ for mp in db.Model.registry.mappers)}
+    return [by_table[t] for t in tables if t in by_table]
 
 
 # ---------- Medical records (file upload) ----------
@@ -300,18 +331,28 @@ def import_record_meds(rid):
 @login_required
 def download_record(rid):
     r = owned(Record, rid)
+    inline = request.args.get("inline") == "1"      # shown on the review screen; still only for the owner
     if r.file_data:
-        return send_file(io.BytesIO(r.file_data), as_attachment=True, download_name=r.original_name or "record")
-    if not r.stored_name:
+        ext = (r.stored_name or "x.bin").rsplit(".", 1)[-1].lower()
+        mime = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(ext)
+        resp = send_file(io.BytesIO(r.file_data), as_attachment=not inline, mimetype=mime,
+                         download_name=r.original_name or "record")
+    elif not r.stored_name:
         return error("This record has no file (it was typed in manually)", 404)
-    return send_from_directory(current_app.config["UPLOAD_FOLDER"], r.stored_name,
-                               as_attachment=True, download_name=r.original_name)
+    else:
+        resp = send_from_directory(current_app.config["UPLOAD_FOLDER"], r.stored_name,
+                                   as_attachment=not inline, download_name=r.original_name)
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 @bp.delete("/records/<int:rid>")
 @login_required
 def delete_record(rid):
     r = owned(Record, rid)
+    from .models import Prescription
+    Prescription.query.filter_by(record_id=r.id, user_id=g.user.id).update({"record_id": None})
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], r.stored_name or "")
     if r.stored_name and os.path.exists(path):
         os.remove(path)
@@ -390,6 +431,8 @@ def update_med(mid):
 @login_required
 def delete_med(mid):
     m = owned(Medication, mid)
+    from .models import DoseLog
+    DoseLog.query.filter_by(medication_id=m.id).delete()
     db.session.delete(m)
     log(g.user.id, f"Removed medication: {m.name}")
     db.session.commit()
@@ -400,21 +443,33 @@ def delete_med(mid):
 @bp.get("/catalog")
 @login_required
 def catalog():
-    q = (request.args.get("q") or "").strip()
+    q = (request.args.get("q") or "").strip()[:100]
     form = (request.args.get("form") or "").strip()
+    maker = (request.args.get("maker") or "").strip()[:120]
     limit = request.args.get("limit", "30")
     limit = max(1, min(int(limit), 100)) if limit.isdigit() else 30
     query = Product.query
     if q:
         like = f"%{q}%"
-        query = query.filter(db.or_(Product.brand.ilike(like), Product.generic.ilike(like)))
+        query = query.filter(db.or_(Product.brand.ilike(like), Product.generic.ilike(like), Product.maker.ilike(like)))
         # নাম দিয়ে শুরু হলে আগে দেখাও
-        query = query.order_by(db.case((Product.brand.ilike(f"{q}%"), 0), else_=1), Product.brand)
+        query = query.order_by(db.case((Product.brand.ilike(f"{q}%"), 0), (Product.generic.ilike(f"{q}%"), 1),
+                                       else_=2), Product.brand)
+        if len(q) >= 3:
+            db.session.add(SearchLog(term=q.lower()[:100]))
+            db.session.commit()
     else:
         query = query.order_by(Product.brand)
     if form:
         query = query.filter(Product.form == form)
-    return jsonify([p.to_dict() for p in query.limit(limit)])
+    if maker:
+        query = query.filter(Product.maker.ilike(f"%{maker}%"))
+    return jsonify([_with_unit(p) for p in query.limit(limit)])
+
+
+def _with_unit(p):
+    unit_price, unit = model2.normalized_price(p.package)
+    return {**p.to_dict(), "unit_price": unit_price, "unit": unit}
 
 
 @bp.get("/catalog/forms")
@@ -427,13 +482,14 @@ def catalog_forms():
 @bp.get("/catalog/<int:pid>")
 @login_required
 def catalog_item(pid):
+    """One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup."""
     p = db.get_or_404(Product, pid)
     gens = [Generic.query.filter_by(name_key=x.strip().casefold()).first() for x in p.generic.split("+")]
-    first_generic = p.generic.split("+")[0].strip()
-    live_mono = live_api.get_live_drug_monograph(first_generic)
-    return jsonify({**p.to_dict(), "generics": [
-        {"name": x.name, "drug_class": x.drug_class, "indication": x.indication} for x in gens if x],
-        "live_info": live_mono})
+    out = {**_with_unit(p), "generics": [x.to_dict() for x in gens if x],
+           "missing_generics": [x.strip() for x, gm in zip(p.generic.split("+"), gens) if not gm]}
+    if request.args.get("live") != "0":
+        out["live_info"] = live_api.get_live_drug_monograph(p.generic.split("+")[0].strip())
+    return jsonify(out)
 
 
 @bp.get("/catalog/<int:pid>/live")

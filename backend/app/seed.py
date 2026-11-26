@@ -59,9 +59,34 @@ def import_generics(path):
                               drug_class=(r.get("drug class") or "").strip()[:255],
                               indication=(r.get("indication") or "").strip()[:255],
                               interaction_text=clean_html(r.get("interaction description")),
-                              contraindication_text=clean_html(r.get("contraindications description"))))
+                              contraindication_text=clean_html(r.get("contraindications description")),
+                              **monograph_fields(r)))
     db.session.bulk_insert_mappings(Generic, batch)
     return len(batch)
+
+
+def monograph_fields(r):
+    return dict(therapeutic_class=clean_html(r.get("therapeutic class description"))[:255],
+                indication_text=clean_html(r.get("indication description")),
+                pharmacology=clean_html(r.get("pharmacology description")),
+                side_effects=clean_html(r.get("side effects description")),
+                precautions=clean_html(r.get("precautions description")),
+                pregnancy=clean_html(r.get("pregnancy and lactation description")),
+                storage=clean_html(r.get("storage conditions description")))
+
+
+def update_monographs(path):
+    """Fill the monograph columns of existing generics in place (product ids and user data stay as they are)."""
+    by_key = {g.name_key: g for g in Generic.query}
+    n = 0
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            g = by_key.get((r.get("generic name") or "").strip().casefold())
+            if g:
+                for k, v in monograph_fields(r).items():
+                    setattr(g, k, v)
+                n += 1
+    return n
 
 
 DDINTER_LEVELS = {"Major": "high", "Moderate": "moderate", "Minor": "low"}  # "Unknown" = model-এর কাজ
@@ -130,6 +155,16 @@ def import_command(folder):
         click.echo(f"Imported {ddi[0]:,} verified DDInter 2.0 interactions ({ddi[1]:,} DDInter drugs matched)")
     else:
         click.echo("DDInter files not found (run model1/download_ddi.py); verified interactions skipped")
+
+
+@click.command("import-monographs")
+@with_appcontext
+@click.option("--folder", default=None, help="Folder with generic.csv (default: MODEL2_DIR)")
+def import_monographs_command(folder):
+    folder = folder or current_app.config["MODEL2_DIR"]
+    n = update_monographs(os.path.join(folder, "generic.csv"))
+    db.session.commit()
+    click.echo(f"Updated monograph sections for {n:,} generics")
 
 
 @click.command("check-live-apis")

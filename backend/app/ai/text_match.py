@@ -52,6 +52,7 @@ def find_medicines(text, brands, limit=30):
                           "dose": dose.group(0) if dose else None,
                           "frequency": freq.group(0) if freq else None,
                           "duration": dur.group(0) if dur else None,
+                          "raw": line.strip()[:200],
                           "uncertain": True if fuzzy else False})
             if len(found) >= limit:
                 return found
@@ -79,7 +80,7 @@ def parse_manual(text, brands, limit=30):
             strength, freq, dose, dur = STRENGTH.search(line), FREQ.search(line), DOSE.search(line), DURATION.search(line)
             hits = [{"name": name, "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
                      "dose": dose.group(0) if dose else None, "frequency": freq.group(0) if freq else None,
-                     "duration": dur.group(0) if dur else None, "uncertain": False}]
+                     "duration": dur.group(0) if dur else None, "raw": line[:200], "uncertain": False}]
         for h in hits:
             if h["name"].lower() not in seen:
                 seen.add(h["name"].lower())
