@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from flask import Blueprint, current_app, g, jsonify, request
 
 from . import interactions, rx_parse
-from .ai import model2_adapter as model2
+from . import pricing
 from .auth import error, login_required
 from .models import Generic, Medication, Prescription, PrescriptionItem, Product, Record, db, log
 
@@ -270,7 +270,7 @@ def _cost(item):
     if not item.product_id:
         return {"estimate": None, "reason": "Not matched to a catalogue medicine"}
     p = db.session.get(Product, item.product_id)
-    unit_price, unit = model2.normalized_price(p.package) if p else (None, None)
+    unit_price, unit = pricing.normalized_price(p.package) if p else (None, None)
     base = {"product": p.to_dict() if p else None, "unit_price": unit_price, "unit": unit}
     if unit_price is None or unit != "unit":
         return {**base, "estimate": None, "reason": "Only tablets/capsules priced per unit can be estimated"}

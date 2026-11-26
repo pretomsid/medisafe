@@ -94,7 +94,7 @@ export default function SchedulePage() {
 
   return (
     <>
-      <PageHeader title="Schedule & reminders" description="Your daily plan from confirmed prescriptions. Tick off each dose yourself; nothing is marked automatically."
+      <PageHeader eyebrow="Schedule" title="Today's schedule" description="Your daily plan from confirmed prescriptions. Tick off each dose yourself; nothing is marked automatically. Manage reminder times on the Reminders page."
         actions={perm !== "granted" && perm !== "unsupported"
           ? <Button variant="outline" onClick={enableNotifications}><BellRing className="size-4" /> Enable browser reminders</Button>
           : perm === "granted" ? <Badge tone="teal"><BellRing className="size-3" /> Browser reminders on</Badge> : null} />

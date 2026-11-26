@@ -8,12 +8,12 @@ from datetime import date
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, send_from_directory
 
-from . import interactions
+from . import ai, interactions, pricing
 from .auth import error, login_required, phone_problem
-from .ai import interaction_adapter, live_api
+from .ai import live_api
 from .ai import prescription_extract, text_match
-from .ai import model2_adapter as model2
-from .models import Activity, Generic, Medication, Notification, Product, Record, SearchLog, User, db, log
+from .models import (Activity, Generic, KnownInteraction, Medication, Notification, Product, Record, SearchLog,
+                     User, db, log)
 
 bp = Blueprint("data", __name__, url_prefix="/api")
 
@@ -92,7 +92,14 @@ def update_user():
             u.weight = number(d["weight"], 1, 400)
     except (TypeError, ValueError):
         return error("Height must be 30-250 cm and weight 1-400 kg")
-    for key in ("allergies", "conditions"):
+    if "medicalHistory" in d:
+        v = text(d["medicalHistory"], 4000)
+        if v is None:
+            return error("Medical history must be at most 4000 characters")
+        u.medical_history = v
+    if "chronicConditions" in d:
+        d["chronic_conditions"] = d["chronicConditions"]
+    for key in ("allergies", "conditions", "chronic_conditions"):
         if key in d:
             if not isinstance(d[key], list) or len(d[key]) > 50:
                 return error(f"{key} must be a list of at most 50 items")
@@ -103,6 +110,45 @@ def update_user():
     log(u.id, "Updated medical profile")
     db.session.commit()
     return jsonify(u.to_dict())
+
+
+PHOTO_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+
+
+@bp.post("/user/photo")
+@login_required
+def upload_photo():
+    f = request.files.get("photo")
+    ext = f.filename.rsplit(".", 1)[-1].lower() if f and "." in (f.filename or "") else ""
+    if ext not in PHOTO_TYPES:
+        return error("Use a JPG or PNG photo")
+    data = f.stream.read(2 * 1024 * 1024 + 1)
+    if len(data) > 2 * 1024 * 1024:
+        return error("Photo must be at most 2 MB")
+    if not any(data.startswith(m) for m in MAGIC[ext]):
+        return error("The file content does not match its type")
+    g.user.photo, g.user.photo_type = data, PHOTO_TYPES[ext]
+    db.session.commit()
+    return jsonify(g.user.to_dict())
+
+
+@bp.get("/user/photo")
+@login_required
+def get_photo():
+    u = User.query.options(db.undefer(User.photo)).filter_by(id=g.user.id).first()
+    if not u.photo:
+        return error("No photo", 404)
+    resp = send_file(io.BytesIO(u.photo), mimetype=u.photo_type or "image/jpeg")
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@bp.delete("/user/photo")
+@login_required
+def delete_photo():
+    g.user.photo, g.user.photo_type = None, None
+    db.session.commit()
+    return jsonify(g.user.to_dict())
 
 
 @bp.delete("/user")
@@ -223,16 +269,19 @@ def _catalog_match(name, strength=None):
             "ambiguous": bool(ambiguous)}
 
 
-_BRANDS = {}
+_BRANDS = {"sig": None, "index": {}}
 
 
 def _brand_index():
-    """{lowercase brand: brand} for text matching; loaded once per process (about 21k names)."""
-    if not _BRANDS:
+    """{lowercase brand: brand} for text matching; rebuilt whenever the catalogue changes (import, demo, admin)."""
+    sig = (Product.query.count(), db.session.query(db.func.max(Product.id)).scalar())
+    if _BRANDS["sig"] != sig:
+        index = {}
         for (b,) in db.session.query(Product.brand).distinct():
             if b and len(b) >= 4:
-                _BRANDS.setdefault(b.strip().lower(), b.strip())
-    return _BRANDS
+                index.setdefault(b.strip().lower(), b.strip())
+        _BRANDS.update(sig=sig, index=index)
+    return _BRANDS["index"]
 
 
 def _generic_match(name):
@@ -291,8 +340,8 @@ def read_record_text(rid):
                        "medicines": meds, "imported": False, "engine": "manual" if manual else "browser-ocr"}
     else:
         r.extracted = {"status": "error", "engine": "browser-ocr", "imported": False,
-                       "message": "No medicine names from the catalog were recognised in this photo. Use a clearer, "
-                                  "well-lit photo of a printed prescription, or add the medicines manually."}
+                       "message": "No medicine lines were recognised in this photo. Use a clearer, well-lit photo of a "
+                                  "printed prescription, or type the medicines in."}
     db.session.commit()
     return jsonify(r.to_dict())
 
@@ -493,7 +542,7 @@ def catalog():
 
 
 def _with_unit(p):
-    unit_price, unit = model2.normalized_price(p.package)
+    unit_price, unit = pricing.normalized_price(p.package)
     return {**p.to_dict(), "unit_price": unit_price, "unit": unit}
 
 
@@ -525,36 +574,34 @@ def catalog_live(pid):
     return jsonify(live_api.get_live_drug_monograph(first_generic))
 
 
-# ---------- Alternative medicines (Model 2 দাম-তুলনা model, model2/) ----------
+# ---------- Equivalent brands (database matching; no trained model) ----------
+def _norm(v):
+    return re.sub(r"\s+", " ", (v or "").strip().casefold())
+
+
 @bp.get("/alternatives/<int:pid>")
 @login_required
 def alternatives(pid):
+    """Products with exactly the same generic, strength, dosage form and type, compared by price per unit.
+    Plain database matching; an equivalent-brand ranking model can be plugged in later (ai.MODELS)."""
     p = db.get_or_404(Product, pid)
-    found = model2.comparisons(p.generic, p.strength, p.form, p.type)
-    if found is None:
-        return error("The comparison model is not available. Run `python train.py` in model2/.", 503)
-    ids = {x["brand_id"] for x in found}
-    by_source = {x.source_id: x for x in Product.query.filter(Product.source_id.in_(ids))}
-    # Model 2 প্রথম লেখা দাম দিয়ে সাজায়; package-এর আকার আলাদা হতে পারে (60 ml বনাম 100 ml)।
-    # তাই এখানে প্রতি একক (unit / ml / gm / dose) দাম বের করে একই এককের মধ্যেই তুলনা করা হয়।
-    base_price, base_unit = model2.normalized_price(p.package)
+    cands = Product.query.filter(db.func.lower(Product.generic) == p.generic.lower(), Product.id != p.id).all()
+    found = [x for x in cands if _norm(x.strength) == _norm(p.strength) and _norm(x.form) == _norm(p.form)
+             and _norm(x.type) == _norm(p.type)]
+    base_price, base_unit = pricing.normalized_price(p.package)
     alts = []
-    for x in found:
-        prod = by_source.get(x["brand_id"])
-        if not prod or prod.id == p.id:
-            continue
-        unit_price, unit = model2.normalized_price(prod.package)
+    for prod in found:
+        unit_price, unit = pricing.normalized_price(prod.package)
         comparable = unit is not None and unit == base_unit
-        diff = round(unit_price - base_price, 4) if comparable else None
+        diff = round(unit_price - base_price, 4) if comparable and base_price is not None else None
         alts.append({**prod.to_dict(), "unit_price": unit_price, "unit": unit, "comparable": comparable,
                      "price_diff": diff,
                      "reason": f"Same generic, strength ({p.strength}), form ({p.form}) and type"})
-    # একই এককের দামগুলো আগে, কম দাম আগে; বাকিগুলো (তুলনা করা যায় না) শেষে
     alts.sort(key=lambda a: (not a["comparable"], a["unit_price"] if a["unit_price"] is not None else float("inf")))
     for rank, a in enumerate(alts, start=1):
         a["rank"] = rank
     return jsonify(selected={**p.to_dict(), "unit_price": base_price, "unit": base_unit},
-                   alternatives=alts, model=model2.info()["model_type"],
+                   alternatives=alts, model="Exact match on generic, strength, form and type (database rule)",
                    disclaimer="Price comparison only. Prices are compared per unit (tablet/capsule, ml, gm or dose) "
                               "only when both packages use the same unit. Consult a doctor or pharmacist before "
                               "changing any medicine.")
@@ -563,9 +610,45 @@ def alternatives(pid):
 @bp.get("/model-info")
 @login_required
 def model_info():
-    return jsonify(alternatives=model2.info(), interaction=interaction_adapter.info(),
-                   live_apis=live_api.get_live_apis_status(),
-                   database={"products": Product.query.count(), "generics": Generic.query.count()})
+    return jsonify(models=ai.status(), live_apis=live_api.get_live_apis_status(),
+                   database={"products": Product.query.count(),
+                             "demo_products": Product.query.filter_by(is_demo=True).count(),
+                             "generics": Generic.query.count(),
+                             "interaction_records": KnownInteraction.query.count()},
+                   note="The previous datasets and trained models were removed. New ones will be integrated later.")
+
+
+# ---------- Medicine information for any generic name (live OpenFDA label) ----------
+@bp.get("/medicine-info")
+@login_required
+def medicine_info():
+    """Information for a generic name: imported monograph first (if any), plus the live OpenFDA label."""
+    name = (request.args.get("name") or "").strip()[:120]
+    if len(name) < 3:
+        return error("Enter a generic name (at least 3 letters)")
+    gm = Generic.query.filter_by(name_key=name.casefold()).first() or Generic.query.filter(
+        Generic.name_key.like(name.casefold() + " %")).order_by(db.func.length(Generic.name_key)).first()
+    products = Product.query.filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
+    label = live_api.get_openfda_label(name) if request.args.get("live") != "0" else None
+    return jsonify(name=name, monograph=gm.to_dict() if gm else None, label=label,
+                   products=[_with_unit(p) for p in products])
+
+
+@bp.put("/notifications/<int:nid>/read")
+@login_required
+def read_one(nid):
+    n = owned(Notification, nid)
+    n.read = True
+    db.session.commit()
+    return jsonify(n.to_dict())
+
+
+@bp.delete("/notifications/<int:nid>")
+@login_required
+def delete_notification(nid):
+    db.session.delete(owned(Notification, nid))
+    db.session.commit()
+    return jsonify(ok=True)
 
 
 # ---------- Notifications, activity ----------

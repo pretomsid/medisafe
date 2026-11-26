@@ -1,7 +1,8 @@
 # MediSafe architecture
 
 This document describes how the rebuilt MediSafe fits together: the Next.js frontend, the Flask API, the
-database and the medicine-data pipeline. For setup steps, see the [README](../README.md).
+database and the medicine-data pipeline. The previous datasets and models were removed; see
+[AI_INTEGRATION.md](AI_INTEGRATION.md) for how the new ones plug in. For setup steps, see the [README](../README.md).
 
 ## 1. System overview
 
@@ -15,20 +16,18 @@ flowchart LR
         API["/api/* blueprints<br/>auth · routes · prescriptions · schedule · interactions · admin"]
         Static["Static file server for web/out"]
         Rules["Safety engine<br/>duplicates · allergies · conditions"]
-        M1["Model 1<br/>interaction risk (estimates only)"]
-        M2["Model 2<br/>equivalent brands + unit prices"]
+        Hooks["AI integration hooks<br/>(no model connected yet)"]
     end
     DB[("SQLite (local) / Postgres (Vercel)")]
     AI["Gemini / Claude vision<br/>(optional, server-side)"]
-    Live["DDInter · OpenFDA · RxNav<br/>(optional live lookups)"]
+    Live["DDInter · OpenFDA · RxNav · DailyMed<br/>(live lookups)"]
 
     UI -- "same-origin JSON + session cookie" --> API
     OCR -- "recognised text only" --> API
     Static --> UI
     API --> DB
     API --> Rules
-    API --> M1
-    API --> M2
+    API -.-> Hooks
     API -. "if a key is set" .-> AI
     API -. "only when the patient asks" .-> Live
 ```
@@ -170,7 +169,8 @@ Simplifications made on purpose for a small team:
    database, and the server AI reader runs if a key is configured.
 2. **Fallback**: with no server reader, the browser runs Tesseract.js and sends only the text
    (`POST /api/records/<id>/read-text`). The patient can also type the medicines.
-3. **Match**: names are matched to the catalogue (`routes._catalog_match`). The written strength and oral
+3. **Match**: lines that look like prescription lines are extracted without any catalogue (`text_match._line_candidate`,
+   always uncertain), and names are matched to whatever catalogue is loaded (`routes._catalog_match`). The written strength and oral
    forms are preferred, and ambiguous brands are flagged.
 4. **Draft** (`GET /api/records/<id>/draft`): `rx_parse.draft_item` converts only explicit notation
    (`1+0+1`, `HS`, `7 days`, `after meal`). Anything else stays `null`.
@@ -186,9 +186,9 @@ For every pair (`interactions.check_pair`), evidence is collected in order of tr
 | Basis | Source | Grade |
 |---|---|---|
 | `rule` | Same active ingredient in both | Duplicate |
-| `verified` | `KNOWN_INTERACTION` (DDInter 2.0, admin-curated records), optional live DDInter/OpenFDA | High / moderate / low |
+| `verified` | `KNOWN_INTERACTION` (imported or admin-entered records), live DDInter/OpenFDA for explicit checks | High / moderate / low |
 | `documented` | The other medicine or its class is named in a monograph's interaction section | Mentioned, not graded |
-| `predicted` | Model 1 (label spreading on DDInter), only for pairs without a verified grade | Labelled "Model estimate (not verified)" |
+| `predicted` | Only if a future interaction-risk model is registered (`set_predictor`); none is now | Labelled "Model estimate (not verified)" |
 | `none` | Nothing found | "No data", **never "safe"** |
 
 Allergy and condition screening (`safety.py`) is keyword- and class-based and runs on the same list.
@@ -205,9 +205,13 @@ Allergy and condition screening (`safety.py`) is keyword- and class-based and ru
 | My medicines | `GET/POST /api/meds`, `PUT/DELETE /api/meds/<id>`, `PUT /api/meds/<id>/schedule` |
 | Schedule | `GET /api/schedule?date=`, `POST /api/doses`, `GET /api/doses/history` |
 | Safety | `POST /api/interactions/check`, `POST /api/interactions/report` (`prescription_ids`, `include_current`, `extra`, `live`) |
-| Dashboard | `GET /api/dashboard`, `GET /api/notifications`, `GET /api/activity?limit=` |
+| Dashboard | `GET /api/dashboard`, `GET /api/notifications`, `PUT /api/notifications/<id>/read`, `DELETE /api/notifications/<id>`, `GET /api/activity?limit=` |
+| Reminders | `GET /api/reminders`, `PUT /api/meds/<id>/reminders` |
+| Medicine info | `GET /api/medicine-info?name=` (imported monograph + live OpenFDA label) |
+| Assistant | `GET /api/assistant/status`, `POST /api/assistant` |
+| Profile photo | `POST/GET/DELETE /api/user/photo` |
 | Issues | `POST /api/data-reports` |
-| Admin | `/api/admin/stats · users · products · manufacturers · generics · interactions · reports · audit` |
+| Admin | `/api/admin/stats · users · products · manufacturers · generics · interactions · reports · audit · data-status · import · demo-data` |
 
 All patient endpoints filter by the session user, so another user's id returns 404. Admin endpoints
 return 403 to patients.

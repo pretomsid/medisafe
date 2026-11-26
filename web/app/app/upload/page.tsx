@@ -117,7 +117,7 @@ export default function UploadPage() {
 
   return (
     <>
-      <PageHeader title="Upload a prescription" description="MediSafe reads the medicines for you to review. Nothing is saved to your medicine list until you confirm it." />
+      <PageHeader eyebrow="Prescriptions" title="Upload a prescription" description="MediSafe reads the medicines for you to review. Nothing is saved to your medicine list until you confirm it." />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card>

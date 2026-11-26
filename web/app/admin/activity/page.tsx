@@ -16,7 +16,7 @@ export default function AuditPage() {
   const { data, error, mutate } = useApi<Page<A>>(`/admin/audit?${new URLSearchParams({ entity, page: String(page) })}`);
   return (
     <>
-      <PageHeader title="Audit log" description="Every change made in the admin panel." />
+      <PageHeader eyebrow="Quality" title="Audit log" description="Every change made in the admin panel." />
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 p-4">
           <Select value={entity} onChange={(e) => { setEntity(e.target.value); setPage(1); }} aria-label="Type" className="w-56">

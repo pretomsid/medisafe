@@ -2,16 +2,17 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { HeartPulse, Lock, PartyPopper, Phone, UserRound } from "lucide-react";
+import { Camera, HeartPulse, Lock, PartyPopper, Phone, Pill, Trash2, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Select, Textarea } from "@/components/ui/field";
+import { ButtonLink } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { TagInput } from "@/components/ui/tag-input";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { useUser } from "@/lib/hooks";
+import { useMeds, useUser } from "@/lib/hooks";
 import type { User } from "@/lib/types";
 import { initials } from "@/lib/utils";
 
@@ -25,6 +26,43 @@ function age(dob: string) {
   return a >= 0 && a < 130 ? a : null;
 }
 
+function PhotoPicker({ name, hasPhoto, onChanged }: { name: string; hasPhoto: boolean; onChanged: (u: User) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [v, setV] = useState(0);   // cache-buster after upload
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return toast.error("Use a JPG or PNG photo");
+    if (file.size > 2 * 1024 * 1024) return toast.error("Photo must be at most 2 MB");
+    setBusy(true);
+    try { onChanged(await api.uploadPhoto(file)); setV((x) => x + 1); toast.success("Photo updated"); }
+    catch (err) { toast.error(err); } finally { setBusy(false); }
+  }
+  async function remove() {
+    try { onChanged(await api.deletePhoto()); toast.success("Photo removed"); } catch (err) { toast.error(err); }
+  }
+  return (
+    <div className="relative mx-auto w-fit">
+      {hasPhoto
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={`/api/user/photo?v=${v}`} alt="Your profile photo" className="size-24 rounded-full object-cover ring-4 ring-brand-50" />
+        : <div className="grid size-24 place-items-center rounded-full bg-brand-100 font-display text-3xl font-bold text-brand-700">{initials(name)}</div>}
+      <label className={`absolute -bottom-1 -right-1 grid size-9 cursor-pointer place-items-center rounded-full bg-brand-600 text-white shadow-lift hover:bg-brand-700 ${busy ? "opacity-60" : ""}`}
+        title="Change photo">
+        <Camera className="size-4" />
+        <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={pick} disabled={busy} aria-label="Upload profile photo" />
+      </label>
+      {hasPhoto && (
+        <button type="button" onClick={remove} className="absolute -bottom-1 -left-1 grid size-8 place-items-center rounded-full bg-white text-slate-500 shadow-soft hover:text-rose-600" aria-label="Remove photo">
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ProfileForm() {
   const welcome = useSearchParams().get("welcome");
   const { data: user, mutate } = useUser();
@@ -33,6 +71,8 @@ function ProfileForm() {
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const f: User | null = user ? { ...user, ...edits } : null;
+  const meds = useMeds();
+  const current = (meds.data ?? []).filter((m) => m.status !== "Previous");
 
   if (!f) return <div className="space-y-4"><Skeleton className="h-32" /><Skeleton className="h-96" /></div>;
   const set = <K extends keyof User>(k: K, v: User[K]) => setEdits((e) => ({ ...e, [k]: v }));
@@ -64,7 +104,7 @@ function ProfileForm() {
 
   return (
     <form onSubmit={save} noValidate>
-      <PageHeader title="Your profile" description="Only you can see this. Health details are optional and are used to flag allergy and condition warnings."
+      <PageHeader icon={UserRound} eyebrow="Profile" title="Your health profile" description="Only you can see this. Health details are optional and are used to flag allergy and condition warnings."
         actions={<Button type="submit" loading={saving}>Save changes</Button>} />
 
       {welcome && (
@@ -75,7 +115,7 @@ function ProfileForm() {
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <Card className="h-fit p-6 text-center">
-          <div className="mx-auto grid size-24 place-items-center rounded-full bg-brand-100 font-display text-3xl font-bold text-brand-700">{initials(f.name)}</div>
+          <PhotoPicker name={f.name} hasPhoto={f.hasPhoto} onChanged={(u) => mutate(u, false)} />
           <p className="mt-4 text-lg font-semibold text-ink">{f.name}</p>
           <p className="text-sm text-slate-500">{f.email}</p>
           <dl className="mt-6 grid grid-cols-3 gap-2 text-center">
@@ -111,9 +151,24 @@ function ProfileForm() {
             <CardBody className="space-y-5">
               <TagInput label="Known allergies" value={f.allergies} onChange={(v) => set("allergies", v)} placeholder="e.g. Penicillin"
                 suggestions={["Penicillin", "Sulfa", "NSAIDs", "Aspirin", "Cephalosporin", "Iodine"]} />
-              <TagInput label="Medical & chronic conditions" value={f.conditions} onChange={(v) => set("conditions", v)} placeholder="e.g. Hypertension"
-                suggestions={["Hypertension", "Diabetes", "Asthma", "Kidney disease", "Liver disease", "Pregnancy", "Peptic ulcer"]} />
-              <p className="text-sm text-slate-500">Current medicines are managed on the <a href="/app/medicines/" className="font-medium text-brand-600 hover:underline">My medicines</a> page.</p>
+              <TagInput label="Chronic (long-term) conditions" value={f.chronicConditions ?? []} onChange={(v) => set("chronicConditions", v)} placeholder="e.g. Diabetes"
+                suggestions={["Hypertension", "Diabetes", "Asthma", "Kidney disease", "Liver disease", "Heart disease", "Epilepsy"]} />
+              <TagInput label="Other current conditions" value={f.conditions} onChange={(v) => set("conditions", v)} placeholder="e.g. Pregnancy"
+                suggestions={["Pregnancy", "Breastfeeding", "Peptic ulcer", "Gastritis", "Recent surgery"]} />
+              <Textarea label="Relevant medical history" optional rows={4} maxLength={4000} value={f.medicalHistory ?? ""}
+                onChange={(e) => set("medicalHistory", e.target.value)} placeholder="Past illnesses, operations, hospital stays, reactions to medicines…" />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader icon={<Pill className="size-4.5" />} title="Current medicines" description="Managed on My medicines"
+              action={<ButtonLink href="/app/medicines/" size="sm" variant="secondary">Manage</ButtonLink>} />
+            <CardBody>
+              {!meds.data ? <Skeleton className="h-10" /> : current.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {current.map((m) => <span key={m.id} className="rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{m.name}{m.strength ? ` ${m.strength}` : ""}</span>)}
+                </div>
+              ) : <p className="text-sm text-slate-500">No current medicines recorded.</p>}
             </CardBody>
           </Card>
 

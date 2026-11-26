@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, Calculator, CalendarDays, Download, FileDown, FileText, GitCompareArrows, Pencil, Scale, ShieldAlert, Stethoscope,
+  ArrowLeft, BookOpenText, Calculator, CalendarDays, Download, FileDown, FileText, GitCompareArrows, Pencil, Scale, ShieldAlert, Stethoscope,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -30,7 +30,7 @@ function Detail() {
   return (
     <>
       <Link href="/app/prescriptions/" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-ink"><ArrowLeft className="size-4" /> My prescriptions</Link>
-      <PageHeader title={rx.title}
+      <PageHeader eyebrow="Prescription" title={rx.title}
         description={<span className="flex flex-wrap gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" /> {fmtDate(rx.rx_date)}</span>
           {rx.doctor && <span className="inline-flex items-center gap-1.5"><Stethoscope className="size-4" /> {rx.doctor}</span>}
@@ -57,11 +57,17 @@ function Detail() {
                   </div>
                   <p className="text-sm text-slate-500">{i.generic || "Ingredient unknown"}{i.form && ` · ${i.form}`}</p>
                   {i.raw_text && <p className="mt-2 truncate font-mono text-xs text-slate-400" title={i.raw_text}>&ldquo;{i.raw_text}&rdquo;</p>}
-                  {i.product_id && (
-                    <Link href={`/app/compare-brands/?id=${i.product_id}`} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
-                      <Scale className="size-3.5" /> Compare brands
+                  <div className="mt-2 flex flex-wrap gap-3">
+                    {i.product_id && (
+                      <Link href={`/app/compare-brands/?id=${i.product_id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
+                        <Scale className="size-3.5" /> Compare brands
+                      </Link>
+                    )}
+                    <Link href={`/app/medicine-info/?name=${encodeURIComponent((i.generic || i.name).split("+")[0]!.trim())}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
+                      <BookOpenText className="size-3.5" /> About this medicine
                     </Link>
-                  )}
+                  </div>
                 </div>
                 <div className="space-y-2 text-sm">
                   <ScheduleChips pattern={i.pattern} compact />
@@ -99,7 +105,7 @@ function Detail() {
                 <span className="text-sm text-brand-200">Total ({rx.cost_priced}/{rx.items.length} priced)</span>
                 <span className="font-display text-xl font-bold">{taka(rx.cost_total)}</span>
               </div>
-              <p className="text-[11px] leading-snug text-slate-400">MedEx dataset snapshot of listed prices, not live. Missing quantities are never guessed.</p>
+              <p className="text-[11px] leading-snug text-slate-400">Listed catalogue prices (see each medicine for its source), not live. Missing quantities are never guessed.</p>
             </CardBody>
           </Card>
           <Card>

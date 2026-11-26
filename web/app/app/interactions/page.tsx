@@ -121,7 +121,7 @@ function Checker() {
   const [rxIds, setRxIds] = useState<number[]>([]);
   const [manual, setManual] = useState<{ name: string; generic: string }[]>(() =>
     (params.get("add") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10).map((name) => ({ name, generic: "" })));
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(true);
   const [report, setReport] = useState<InteractionReport | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -144,7 +144,7 @@ function Checker() {
 
   return (
     <>
-      <PageHeader title="Interaction checker" description="Combine medicines from several prescriptions, your current list and any you add, then check them together." />
+      <PageHeader icon={ShieldAlert} eyebrow="Safety" title="Interaction checker" description="Combine medicines from several prescriptions, your current list and any you add, then check them together." />
       <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
         <div className="space-y-5">
           <Card>
@@ -191,7 +191,7 @@ function Checker() {
               </div>
               <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
                 <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="mt-0.5 size-3.5 accent-brand-600" />
-                <span><Globe className="mr-1 inline size-3.5" />Also query live DDInter / OpenFDA (slower; up to 4 medicines)</span>
+                <span><Globe className="mr-1 inline size-3.5" />Include the live DDInter and U.S. FDA checks (recommended; takes a few seconds)</span>
               </label>
               <Button className="w-full" size="lg" onClick={run} loading={running} disabled={!ready}><ShieldAlert className="size-4" /> Check interactions</Button>
             </CardBody>

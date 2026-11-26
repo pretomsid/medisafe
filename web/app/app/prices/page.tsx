@@ -6,7 +6,7 @@ import { Calculator, Plus, Scale, Search, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
+import { DemoBadge, DemoBanner, Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
 import { useDebounced } from "@/lib/use-debounce";
@@ -30,9 +30,10 @@ export default function PricesPage() {
 
   return (
     <>
-      <PageHeader title="Medicine price checker"
+      <PageHeader icon={Scale} eyebrow="Medicines" title="Medicine price checker"
         description="Look up listed prices and estimate what a course will cost. Enter the quantity from your prescription; MediSafe never guesses it." />
 
+      {(data?.some((p) => p.is_demo) || lines.some((l) => l.item.is_demo)) && <DemoBanner className="mb-5" />}
       <div className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
         <Card>
           <CardHeader icon={<Search className="size-4.5" />} title="Find a medicine" description="Brand or generic name" />
@@ -50,7 +51,7 @@ export default function PricesPage() {
                   {data.map((m) => (
                     <li key={m.id} className="flex items-center gap-3 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-ink">{m.brand} <span className="font-normal text-slate-500">{m.strength}</span></p>
+                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-ink"><span className="truncate">{m.brand} <span className="font-normal text-slate-500">{m.strength}</span></span>{m.is_demo && <DemoBadge />}</p>
                         <p className="truncate text-xs text-slate-500">{m.generic} · {m.form} · {m.maker}</p>
                       </div>
                       <div className="text-right">
@@ -107,7 +108,7 @@ export default function PricesPage() {
                 </div>
               </>
             )}
-            <Disclaimer className="mt-4">Estimates use listed prices from the MedEx dataset snapshot (not live). Pharmacy prices may differ.</Disclaimer>
+            <Disclaimer className="mt-4">Estimates use listed catalogue prices (not live). Items marked DEMO have made-up prices. Pharmacy prices may differ.</Disclaimer>
           </CardBody>
         </Card>
       </div>

@@ -27,7 +27,7 @@ export default function HistoryPage() {
 
   return (
     <>
-      <PageHeader title="Medical history" description="Your prescriptions over time, the doses you've recorded and everything you've done in MediSafe." />
+      <PageHeader eyebrow="Schedule" title="Medical history" description="Your prescriptions over time, the doses you've recorded and everything you've done in MediSafe." />
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         {[

@@ -31,7 +31,7 @@ export default function AdminOverview() {
 
   return (
     <>
-      <PageHeader title="Admin overview" description="Platform activity and data health. Patient health records are not visible here." />
+      <PageHeader eyebrow="Admin" title="Admin overview" description="Platform activity and data health. Patient health records are not visible here." />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         {tiles.map((t) => (
           <Link key={t.label} href={t.href}>

@@ -49,7 +49,7 @@ export default function InteractionsAdmin() {
 
   return (
     <>
-      <PageHeader title="Drug interaction records" description="Verified pairs used by the interaction checker. Every record needs a severity, explanation and source."
+      <PageHeader eyebrow="Safety data" title="Drug interaction records" description="Verified pairs used by the interaction checker. Every record needs a severity, explanation and source."
         actions={<Button onClick={() => { setEdit({ generic_a: "", generic_b: "", severity: "moderate", text: "", source: "" }); setErr(""); }}><Plus className="size-4" /> Add record</Button>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[1fr_200px]">

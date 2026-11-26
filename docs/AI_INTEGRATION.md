@@ -1,0 +1,82 @@
+# Integrating MediSafe's new datasets and models
+
+The previous datasets (MedEx/DGDA catalogue and monographs, DDInter 2.0 downloads) and trained models (Model 1
+interaction risk, Model 2 alternatives) were **removed in November 2026**. Nothing in MediSafe uses a trained model
+right now, and every AI-dependent feature says so instead of guessing.
+
+This guide is for the team members who will add the new dataset and models. It explains where each one plugs in.
+
+## Current state
+
+| Area | What it uses now |
+|---|---|
+| Medicine catalogue (search, prices, brands) | A 12-item **demo catalogue** of fictional brands and prices, badged *DEMO* everywhere. Remove it with `flask demo-data remove`. |
+| Medicine information | Imported monographs (none yet), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
+| Interaction checks | Duplicate-ingredient rule, allergy/condition screening, verified records (admin-entered or imported), and the **live DDInter and OpenFDA** checks |
+| Reading prescriptions | Gemini/Claude vision (when a key is set), otherwise browser OCR plus line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
+| AI models | None connected: `/api/model-info` reports `"connected": false` |
+
+## 1. Load the new dataset
+
+Prepare UTF-8 CSV files with a header row; extra columns are ignored. `*` marks required columns.
+
+| File | Columns |
+|---|---|
+| `products.csv` | `brand*`, `generic*`, `strength`, `form`, `manufacturer`, `price`, `package`, `price_source`, `price_updated`, `type` |
+| `generics.csv` | `name*`, `drug_class`, `therapeutic_class`, `indication`, `indication_text`, `pharmacology`, `side_effects`, `precautions`, `contraindications`, `interactions`, `pregnancy`, `storage`, `source` |
+| `interactions.csv` | `ingredient_a*`, `ingredient_b*`, `severity*` (`high`/`moderate`/`low`), `description*`, `source*` |
+
+Combination products list their generics joined with `+`, e.g. `Paracetamol + Caffeine`. `package` text such as
+`Unit Price: ৳ 1.20` or `100 ml bottle: ৳ 40.00` is used for per-unit price comparison (`app/pricing.py`).
+
+You can load the files two ways:
+
+- **Command line:**
+  ```bash
+  cd backend
+  python -m flask --app run import-catalog --products products.csv --generics generics.csv \
+      --interactions interactions.csv --source "MediSafe dataset v1" [--replace]
+  python -m flask --app run demo-data remove      # once the real catalogue is in
+  ```
+- **Admin panel:** go to **Catalogue → Data import**. Rows with problems are skipped and listed with their row numbers.
+
+## 2. Plug in models
+
+All hooks live in `backend/app/`. Register a model at start-up, for example in `create_app()` after the database is
+ready, and add it to `ai.MODELS` so `/api/model-info` and the admin pages show it as connected.
+
+| Model | Hook | Contract |
+|---|---|---|
+| Interaction risk | `interactions.set_predictor(fn)` | `fn(generic_a: str, generic_b: str) -> {"category": "low"\|"moderate"\|"high", "confidence": 0..1}` or `None`. Estimates below 0.6 confidence are ignored. An estimate **never overrides a verified grade** and is shown as "Model estimate (not verified)". |
+| Medicine name recognition | `ai.text_match.set_recogniser(fn)` | `fn(ocr_text: str) -> [{"name", "strength", "dose", "frequency", "duration", "raw", "uncertain"}]`. Used instead of catalogue matching for browser-OCR text. Mark anything unsure as `uncertain: True`. |
+| Equivalent-brand ranking | `ai.MODELS["alternatives"]` | Optional re-ranking of the database matches in `routes.alternatives`. Matching itself stays an exact rule (same generic, strength, form and type) for safety. |
+
+Example:
+
+```python
+# backend/app/__init__.py, inside create_app() after _add_missing_columns()
+from . import ai
+from .ai import text_match
+from my_models import risk_model, ner_model          # your package
+
+interactions.set_predictor(risk_model.predict)
+text_match.set_recogniser(ner_model.extract)
+ai.MODELS.update(interaction_risk=risk_model.predict, medicine_recogniser=ner_model.extract)
+```
+
+## 3. Safety rules that must stay true
+
+- Never present a model output as verified. The `basis` field tells the UI where a grade came from.
+- No interaction data means **"no data"**, never "safe".
+- Never fill in a dose, frequency or duration that isn't on the prescription.
+- Keep the patient review step: model output is a suggestion until the patient confirms it.
+
+## 4. Live APIs (unchanged)
+
+`backend/app/ai/live_api.py` connects DDInter (live checker), OpenFDA (labels and interactions), RxNav and DailyMed.
+`backend/app/ai/prescription_extract.py` connects the Gemini and Claude vision readers through `GEMINI_API_KEY`
+and `ANTHROPIC_API_KEY`. The assistant (`app/assistant.py`) uses the same keys. Check them with:
+
+```bash
+python -m flask --app run check-live-apis
+```

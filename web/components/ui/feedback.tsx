@@ -120,3 +120,22 @@ export function Disclaimer({ children, className }: { children?: React.ReactNode
     </p>
   );
 }
+
+/** Marks fictional demo catalogue data. Shown on every demo product, wherever it appears. */
+export function DemoBadge({ className }: { className?: string }) {
+  return (
+    <span title="Fictional demo data, not a real medicine or price"
+      className={cn("inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-300", className)}>
+      Demo
+    </span>
+  );
+}
+
+export function DemoBanner({ className }: { className?: string }) {
+  return (
+    <Alert tone="warning" className={className} title="Demo catalogue: fictional brands and prices">
+      MediSafe&apos;s new medicine dataset hasn&apos;t been loaded yet. Items marked <DemoBadge /> are made-up examples for trying out the
+      features. Don&apos;t use them for real decisions. Medicine information comes from the live U.S. FDA label.
+    </Alert>
+  );
+}

@@ -56,7 +56,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Security, language and your data." />
+      <PageHeader eyebrow="Account" title="Settings" description="Security, language and your data." />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader icon={<KeyRound className="size-4.5" />} title="Change password" />

@@ -34,7 +34,7 @@ export default function ReportsAdmin() {
 
   return (
     <>
-      <PageHeader title="Reported issues" description="Patients' reports of medicine information that looks wrong. Fix the record, then resolve." />
+      <PageHeader eyebrow="Quality" title="Reported issues" description="Patients' reports of medicine information that looks wrong. Fix the record, then resolve." />
       <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} className="mb-4 w-fit"
         tabs={[{ id: "open", label: "Open" }, { id: "resolved", label: "Resolved" }, { id: "rejected", label: "Rejected" }]} />
       <Card className="overflow-hidden">

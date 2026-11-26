@@ -32,7 +32,8 @@ export default function About() {
             ))}
           </ul>
           <p className="mt-6 text-sm leading-relaxed text-slate-500">
-            Prices are a snapshot of listed prices from the catalogue, not live pharmacy prices. Interaction data covers
+            MediSafe&apos;s Bangladeshi medicine catalogue is being rebuilt from a new dataset; until then a small, clearly
+            labelled demo catalogue is shown. Prices are never shown as live pharmacy prices. Interaction data covers
             recorded interactions only; a combination with no record is shown as &ldquo;no data&rdquo;, never as safe.
           </p>
         </div>

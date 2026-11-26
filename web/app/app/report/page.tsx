@@ -98,7 +98,7 @@ function ReportInner() {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-[11px] text-slate-400">Source: MedEx generic monographs.</p>
+        <p className="mt-2 text-[11px] text-slate-400">Source: MediSafe catalogue monographs, where available.</p>
 
         <H>Potential interactions between these medicines</H>
         {found.length === 0 ? (
@@ -114,7 +114,7 @@ function ReportInner() {
           </ul>
         )}
         {r.unchecked.length > 0 && <p className="mt-2 text-xs">Not checked (ingredient unknown): {r.unchecked.join(", ")}.</p>}
-        <p className="mt-2 text-[11px] text-slate-400">Sources: DDInter 2.0, MedEx monographs, duplicate-ingredient rule. Checked {fmtDate(r.generated)}.</p>
+        <p className="mt-2 text-[11px] text-slate-400">Sources: MediSafe verified records, duplicate-ingredient rule. Checked {fmtDate(r.generated)}.</p>
 
         <H>Estimated medicine cost</H>
         <table className="w-full text-[12px]">
@@ -129,7 +129,7 @@ function ReportInner() {
             <tr><td className="pt-2 font-bold text-ink" colSpan={2}>Estimated total ({r.cost_priced} of {r.items.length} priced)</td><td className="pt-2 text-right font-bold text-ink">{taka(r.cost_total)}</td></tr>
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-slate-400">Listed prices from the MedEx dataset snapshot; not live pharmacy prices.</p>
+        <p className="mt-2 text-[11px] text-slate-400">Listed catalogue prices; not live pharmacy prices. DEMO items have made-up prices.</p>
 
         <H>Important</H>
         <ul className="list-disc space-y-1 pl-5 text-xs">

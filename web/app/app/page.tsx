@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, BellRing, CalendarClock, Check, FileClock, FileText, GitCompareArrows, History, Pill, Scale,
-  Search, ShieldAlert, Upload, Wallet,
+  HeartPulse, AlertTriangle, ArrowRight, BellRing, CalendarClock, Check, FileClock, FileText, GitCompareArrows, History, Pill, Scale,
+  Search, ShieldAlert, Upload, Wallet, ClipboardList, Bot,
 } from "lucide-react";
+import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
-import { Alert, Badge, Disclaimer, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
+import { Alert, Badge, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
 import { useApi, useUser } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { Notification, PrescriptionSummary, ScheduleResponse, ScheduledDose } from "@/lib/types";
@@ -27,11 +28,14 @@ type Dashboard = {
 
 const QUICK = [
   { href: "/app/upload/", label: "Upload prescription", icon: Upload },
-  { href: "/app/search/", label: "Check a medicine", icon: Search },
+  { href: "/app/medicine-info/", label: "Check a medicine", icon: Search },
   { href: "/app/prices/", label: "Compare prices", icon: Scale },
   { href: "/app/interactions/", label: "Check interactions", icon: ShieldAlert },
   { href: "/app/compare-prescriptions/", label: "Compare prescriptions", icon: GitCompareArrows },
+  { href: "/app/reminders/", label: "Reminders", icon: BellRing },
+  { href: "/app/safety-report/", label: "Safety report", icon: ClipboardList },
   { href: "/app/history/", label: "Medical history", icon: History },
+  { href: "/app/assistant/", label: "Ask the assistant", icon: Bot },
 ];
 
 function greeting() {
@@ -51,23 +55,42 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* greeting + profile */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="grid size-14 place-items-center rounded-2xl bg-brand-100 font-display text-lg font-bold text-brand-700">{user ? initials(user.name) : ""}</div>
-          <div>
-            <p className="text-sm text-slate-500">{greeting()}{user ? "," : ""}</p>
-            <h1 className="text-2xl font-bold text-ink sm:text-[28px]">{user?.name.split(" ")[0] ?? "…"}</h1>
-            {user && (
-              <p className="mt-0.5 text-xs text-slate-500">
-                {user.allergies.length ? `Allergies: ${user.allergies.join(", ")}` : "No allergies recorded"}
-                {user.conditions.length ? ` · Conditions: ${user.conditions.join(", ")}` : ""}
-              </p>
-            )}
-          </div>
-        </div>
-        <ButtonLink href="/app/upload/" size="lg"><Upload className="size-4" /> Upload prescription</ButtonLink>
+      <PageHeader icon={HeartPulse} eyebrow={`${greeting()}${user ? "," : ""}`}
+        title={<span className="flex items-center gap-3">
+          {user?.hasPhoto
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src="/api/user/photo" alt="" className="size-12 rounded-2xl object-cover" />
+            : <span className="grid size-12 place-items-center rounded-2xl bg-white font-display text-lg font-bold text-brand-700 shadow-soft">{user ? initials(user.name) : ""}</span>}
+          {user?.name.split(" ")[0] ?? "…"}
+        </span>}
+        description={user && <>
+          {user.allergies.length ? `Allergies: ${user.allergies.join(", ")}` : "No allergies recorded"}
+          {[...user.conditions, ...(user.chronicConditions ?? [])].length ? ` · Conditions: ${[...user.conditions, ...(user.chronicConditions ?? [])].join(", ")}` : ""}
+        </>}
+        actions={<ButtonLink href="/app/upload/" size="lg"><Upload className="size-4" /> Upload prescription</ButtonLink>}>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[
+          { icon: FileText, label: "Prescriptions", value: data?.prescriptions, href: "/app/prescriptions/" },
+          { icon: Pill, label: "Active medicines", value: data?.active_medicines, href: "/app/medicines/" },
+          { icon: CalendarClock, label: "Doses today", value: today ? `${today.summary.taken}/${today.summary.total}` : undefined, href: "/app/schedule/" },
+          { icon: Wallet, label: "Est. spend, last 30 days", value: data ? (data.expense.total != null ? taka(data.expense.total, 0) : "—") : undefined, href: "/app/prescriptions/",
+            note: data && data.expense.items > data.expense.priced ? `${data.expense.priced}/${data.expense.items} priced` : undefined },
+        ].map((s) => (
+          <Link key={s.label} href={s.href} className="group">
+            <Card className="h-full border-white/80 p-5 transition-shadow group-hover:shadow-lift">
+              <div className="flex items-center justify-between">
+                <div className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><s.icon className="size-5" /></div>
+                <ArrowRight className="size-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" />
+              </div>
+              {s.value === undefined ? <Skeleton className="mt-4 h-8 w-16" /> : <p className="mt-4 font-display text-2xl font-bold text-ink sm:text-3xl">{s.value}</p>}
+              <p className="mt-0.5 text-sm text-slate-500">{s.label}</p>
+              {s.note && <p className="text-[11px] text-slate-400">{s.note}</p>}
+            </Card>
+          </Link>
+        ))}
       </div>
+
+      </PageHeader>
 
       {data && !data.profile_complete && (
         <Alert tone="info" title="Add your allergies and conditions" action={<ButtonLink size="sm" variant="secondary" href="/app/profile/">Complete profile</ButtonLink>}>
@@ -80,29 +103,6 @@ export default function DashboardPage() {
           Detected medicines aren&apos;t saved until you confirm them.
         </Alert>
       )}
-
-      {/* stats */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[
-          { icon: FileText, label: "Prescriptions", value: data?.prescriptions, href: "/app/prescriptions/" },
-          { icon: Pill, label: "Active medicines", value: data?.active_medicines, href: "/app/medicines/" },
-          { icon: CalendarClock, label: "Doses today", value: today ? `${today.summary.taken}/${today.summary.total}` : undefined, href: "/app/schedule/" },
-          { icon: Wallet, label: "Est. spend, last 30 days", value: data ? (data.expense.total != null ? taka(data.expense.total, 0) : "—") : undefined, href: "/app/prescriptions/",
-            note: data && data.expense.items > data.expense.priced ? `${data.expense.priced}/${data.expense.items} priced` : undefined },
-        ].map((s) => (
-          <Link key={s.label} href={s.href} className="group">
-            <Card className="h-full p-5 transition-shadow group-hover:shadow-lift">
-              <div className="flex items-center justify-between">
-                <div className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><s.icon className="size-5" /></div>
-                <ArrowRight className="size-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" />
-              </div>
-              {s.value === undefined ? <Skeleton className="mt-4 h-8 w-16" /> : <p className="mt-4 font-display text-2xl font-bold text-ink sm:text-3xl">{s.value}</p>}
-              <p className="mt-0.5 text-sm text-slate-500">{s.label}</p>
-              {s.note && <p className="text-[11px] text-slate-400">{s.note}</p>}
-            </Card>
-          </Link>
-        ))}
-      </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
         {/* today's schedule (dark card) */}
@@ -198,7 +198,7 @@ export default function DashboardPage() {
         </CardBody>
       </Card>
 
-      <Disclaimer />
+
     </div>
   );
 }

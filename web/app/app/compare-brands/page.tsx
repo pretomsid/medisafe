@@ -3,19 +3,44 @@
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Award, Scale, SearchX } from "lucide-react";
+import { ArrowLeft, Award, Building2, Scale, Search as SearchIcon, SearchX } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card } from "@/components/ui/card";
-import { ButtonLink } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
-import { Alert, Badge, Disclaimer, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
-import { UNIT_LABEL } from "@/components/medicine/medicine-row";
+import { Alert, Badge, DemoBadge, DemoBanner, Disclaimer, EmptyState, ErrorState, Skeleton, SkeletonRows } from "@/components/ui/feedback";
+import { MedicineRow, UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
+import { useDebounced } from "@/lib/use-debounce";
 import { substitutionCautions } from "@/lib/clinical";
-import type { AlternativesResponse } from "@/lib/types";
+import type { AlternativesResponse, CatalogItem } from "@/lib/types";
 import { cn, taka } from "@/lib/utils";
 
 type Sort = "low" | "high" | "brand" | "maker";
+
+function Picker() {
+  const [q, setQ] = useState("");
+  const dq = useDebounced(q.trim(), 300);
+  const { data, isLoading } = useApi<CatalogItem[]>(dq.length >= 2 ? `/catalog?${new URLSearchParams({ q: dq, limit: "12" })}` : null);
+  return (
+    <>
+      <PageHeader icon={Building2} eyebrow="Medicines" title="Brand comparison"
+        description="Pick a medicine to see other brands and companies with the same generic, strength and dosage form, compared by price per unit.">
+        <div className="relative max-w-xl">
+          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Brand or generic name" aria-label="Find a medicine to compare"
+            className="h-12 w-full rounded-full border border-slate-200 bg-white pl-12 pr-4 text-base shadow-soft focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
+        </div>
+      </PageHeader>
+      {data?.some((p) => p.is_demo) && <DemoBanner className="mb-5" />}
+      <Card className="p-2">
+        {dq.length < 2 ? <EmptyState icon={Scale} title="Search for the medicine you were prescribed" />
+          : isLoading || !data ? <div className="p-3"><SkeletonRows rows={4} /></div>
+          : !data.length ? <EmptyState icon={SearchX} title="No medicines found" />
+          : <div className="divide-y divide-slate-100">{data.map((m) => <MedicineRow key={m.id} m={m} href={`/app/compare-brands/?id=${m.id}`} />)}</div>}
+      </Card>
+    </>
+  );
+}
 
 function Compare() {
   const id = Number(useSearchParams().get("id"));
@@ -37,7 +62,7 @@ function Compare() {
     return [...cmp.sort(by[sort]), ...other.sort(by.brand)];
   }, [data, sort]);
 
-  if (!id) return <EmptyState icon={Scale} title="Pick a medicine to compare" action={<ButtonLink href="/app/search/">Search medicines</ButtonLink>}>Open any medicine and choose &ldquo;Compare brands&rdquo;.</EmptyState>;
+  if (!id) return <Picker />;
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
   if (!data) return <div className="space-y-4"><Skeleton className="h-28" /><Skeleton className="h-80" /></div>;
 
@@ -52,7 +77,8 @@ function Compare() {
       <Link href={`/app/medicine/?id=${s.id}`} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-ink">
         <ArrowLeft className="size-4" /> {s.brand}
       </Link>
-      <PageHeader title="Brand comparison"
+      {s.is_demo && <DemoBanner className="mb-5" />}
+      <PageHeader icon={Building2} eyebrow="Medicines" title="Brand comparison"
         description={<>Products with the same generic (<b className="text-ink">{s.generic}</b>), strength (<b className="text-ink">{s.strength}</b>) and dosage form (<b className="text-ink">{s.form}</b>).</>} />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -101,7 +127,7 @@ function Compare() {
                   return (
                     <tr key={r.id} className={cn(r.prescribed && "bg-brand-50/60", isLowest && "bg-teal-50/50")}>
                       <td className="px-5 py-3.5">
-                        <Link href={`/app/medicine/?id=${r.id}`} className="font-semibold text-ink hover:text-brand-700">{r.brand}</Link>
+                        <Link href={`/app/medicine/?id=${r.id}`} className="font-semibold text-ink hover:text-brand-700">{r.brand}</Link>{r.is_demo && <DemoBadge className="ml-1.5" />}
                         <div className="mt-1 flex gap-1.5">
                           {r.prescribed && <Badge tone="brand">Your brand</Badge>}
                           {isLowest && <Badge tone="teal"><Award className="size-3" /> Lowest listed</Badge>}
@@ -124,7 +150,7 @@ function Compare() {
         )}
         <div className="space-y-2 border-t border-slate-100 px-5 py-4">
           <Disclaimer>Brand comparison is informational. Confirm any brand substitution with your pharmacist or prescribing clinician.</Disclaimer>
-          <p className="text-xs text-slate-400">Listed prices from the MedEx dataset snapshot, not live pharmacy prices. Matching: same generic, strength, dosage form and product type ({data.model}).</p>
+          <p className="text-xs text-slate-400">Prices: {s.price_source}{s.price_updated ? ` (${s.price_updated})` : ""}; not live pharmacy prices. Matching: same generic, strength, dosage form and product type ({data.model}).</p>
         </div>
       </Card>
     </>

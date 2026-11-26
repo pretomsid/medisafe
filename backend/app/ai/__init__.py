@@ -1,16 +1,23 @@
-"""AI/model adapters। Model-এর নিজের কোড আলাদা ফোল্ডারে থাকে; এখানে শুধু backend-এর সাথে জোড়া লাগানোর adapter।
-  model1/ (MODEL1_DIR): Model 1, drug interaction risk (semi-supervised) → interaction_adapter.py
-  model2/ (MODEL2_DIR): Model 2, বিকল্প ওষুধ/দাম-তুলনা + MedEx CSV   → model2_adapter.py
+"""AI integration points.
+
+The previous datasets and trained models were removed (November 2026). New datasets and models will be
+plugged in here later; until then nothing in MediSafe uses a trained model, and every AI-dependent
+feature says so instead of guessing.
+
+Integration hooks (see docs/AI_INTEGRATION.md):
+  * Interaction risk model   -> interactions.set_predictor(fn(generic_a, generic_b) -> {"category", "confidence"})
+  * Medicine name recogniser -> text_match.set_recogniser(fn(text) -> [medicine dict, ...])
+  * Equivalent-brand ranker  -> MODELS["alternatives"] (optional re-ranking of database matches)
+
+Live external APIs that stay connected: live_api.py (DDInter, OpenFDA, RxNav, DailyMed) and
+prescription_extract.py (Gemini / Claude vision readers).
 """
-import importlib
-import sys
 
-from flask import current_app
+# Registry of plugged-in models. Empty means "not connected"; /api/model-info reports this honestly.
+MODELS = {"interaction_risk": None, "medicine_recogniser": None, "alternatives": None}
 
 
-def load_module(config_key, name):
-    """config-এ দেওয়া model ফোল্ডার থেকে একটা Python module import করে (যেমন model2/predict.py)।"""
-    folder = current_app.config[config_key]
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
-    return importlib.import_module(name)
+def status():
+    return {name: {"connected": fn is not None,
+                   "note": "Connected" if fn else "Not connected: awaiting the new MediSafe dataset and model"}
+            for name, fn in MODELS.items()}

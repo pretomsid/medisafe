@@ -16,6 +16,9 @@ export interface User {
   ecName: string;
   ecPhone: string;
   role?: Role;
+  chronicConditions: string[];
+  medicalHistory: string;
+  hasPhoto: boolean;
 }
 
 export interface Medication {
@@ -79,9 +82,10 @@ export interface CatalogItem {
   price_updated?: string;
   unit_price?: number | null;
   unit?: string | null;
+  is_demo?: boolean;
 }
 
-/** A generic monograph (MedEx generic.csv). Empty string = not in the data source. */
+/** A generic monograph from the imported dataset. Empty string = not in the data source. */
 export interface GenericMonograph {
   id: number;
   name: string;
@@ -305,4 +309,43 @@ export interface DoseHistory {
   days: number;
   logs: { id: number; medication_id: number; name: string; date: string; slot: Slot; status: string; at: string }[];
   summary: { taken: number; missed: number; adherence: number | null };
+}
+
+export interface LabelSection { key: string; title: string; text: string }
+
+export interface OpenFdaLabel {
+  generic: string;
+  found: boolean;
+  sections: LabelSection[];
+  brand_names?: string[];
+  source: string;
+  dailymed_link?: string | null;
+}
+
+export interface MedicineInfo {
+  name: string;
+  monograph: GenericMonograph | null;
+  label: OpenFdaLabel | null;
+  products: CatalogItem[];
+}
+
+export interface ModelStatus { connected: boolean; note: string }
+
+export interface ModelInfoResponse {
+  models: Record<string, ModelStatus>;
+  live_apis: Record<string, { name: string; provider: string; connected: boolean; tier?: string; capabilities?: string[] }>;
+  database: { products: number; demo_products: number; generics: number; interaction_records: number };
+  note: string;
+}
+
+export interface AssistantFact { kind: string; title: string; text: string; source: string }
+
+export interface AssistantAnswer {
+  configured: boolean;
+  records: AssistantFact[];
+  explanation: string | null;
+  message?: string;
+  engine?: string;
+  label?: string;
+  lang?: "en" | "bn";
 }

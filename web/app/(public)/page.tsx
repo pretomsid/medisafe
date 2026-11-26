@@ -50,7 +50,7 @@ export default function Landing() {
       {/* ---------- Data strip ---------- */}
       <section className="border-b border-slate-100 py-8">
         <Container className="flex flex-col items-center gap-5 lg:flex-row lg:justify-between">
-          <p className="text-sm font-medium text-slate-500">Built on published medicine data, not guesses</p>
+          <p className="text-sm font-medium text-slate-500">Connected to published medical data services</p>
           <ul className="flex flex-wrap items-center justify-center gap-x-9 gap-y-3">
             {DATA_SOURCES.map((s) => (
               <li key={s.name} className="flex items-center gap-2 font-display text-[15px] font-bold text-slate-400" title={s.what}>
@@ -139,7 +139,7 @@ export default function Landing() {
               {[
                 { icon: UserCheck, t: "You confirm, then we save", d: "Detected medicines are suggestions. Uncertain lines are flagged and shown with the original text." },
                 { icon: Search, t: "Every fact has a source", d: "Medicine details, prices and interactions show where they come from and when that data was last updated." },
-                { icon: FileCheck2, t: "Made for Bangladesh", d: "Brands, generics and listed prices come from the DGDA / MedEx catalogue, in Taka." },
+                { icon: FileCheck2, t: "Made for Bangladesh", d: "Bangla safety labels, Taka prices and the 1+0+1 schedule notation used on local prescriptions." },
               ].map((b) => (
                 <div key={b.t} className="flex gap-4">
                   <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600"><b.icon className="size-5" /></div>
@@ -187,7 +187,7 @@ export default function Landing() {
           <div className="mt-12 grid gap-4 lg:grid-cols-5">
             {[
               ["Read", "Text is read from your photo, in your browser or by an AI reader if one is configured."],
-              ["Match", "Each name is matched to the 21,712-brand catalogue to find its generic and strength."],
+              ["Match", "Each name is matched to the medicine catalogue; anything unclear is flagged for you to check."],
               ["Confirm", "You review and correct the list. Unmatched names are kept as you typed them."],
               ["Check", "Pairs are checked against DDInter, monographs and duplicate-ingredient rules."],
               ["Explain", "Results are grouped by severity with the source and a suggested question for your doctor."],

@@ -57,7 +57,7 @@ function CompareInner() {
   if (list.data && opts.length < 2) {
     return (
       <>
-        <PageHeader title="Compare prescriptions" />
+        <PageHeader eyebrow="Prescriptions" title="Compare prescriptions" />
         <Card><EmptyState icon={GitCompareArrows} title="You need at least two confirmed prescriptions" action={<ButtonLink href="/app/upload/">Upload a prescription</ButtonLink>}>
           Compare an old and a new prescription to see what changed.
         </EmptyState></Card>
@@ -67,7 +67,7 @@ function CompareInner() {
 
   return (
     <>
-      <PageHeader title="Compare prescriptions" description="See what was added, removed or changed between two prescriptions." />
+      <PageHeader eyebrow="Prescriptions" title="Compare prescriptions" description="See what was added, removed or changed between two prescriptions." />
       <Card className="mb-5 grid items-end gap-3 p-5 md:grid-cols-[1fr_auto_1fr]">
         <Select label="Earlier prescription" value={a} onChange={(e) => pick("a", e.target.value)}>
           <option value="">Choose…</option>

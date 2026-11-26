@@ -40,7 +40,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Users" description="Accounts and roles. Health records are private to each patient and are not shown here." />
+      <PageHeader eyebrow="Accounts" title="Users" description="Accounts and roles. Health records are private to each patient and are not shown here." />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[1fr_200px]">
           <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search name or email" />

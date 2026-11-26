@@ -23,7 +23,7 @@ function ProductModal({ item, onClose, onSaved }: { item: CatalogItem | null; on
   const toast = useToast();
   const [f, setF] = useState<Form>(item ? {
     brand: item.brand, generic: item.generic, strength: item.strength, form: item.form, maker: item.maker, package: item.package,
-    price: item.price == null ? "" : String(item.price), price_source: item.price_source?.startsWith("MedEx") ? "" : item.price_source,
+    price: item.price == null ? "" : String(item.price), price_source: item.price_source,
   } : {});
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -89,7 +89,7 @@ function MedicinesInner() {
 
   return (
     <>
-      <PageHeader title="Medicines & prices" description={maker ? `Products by ${maker}` : "Brands, generics, strengths, dosage forms, manufacturers and listed prices."}
+      <PageHeader eyebrow="Catalogue" title="Medicines & prices" description={maker ? `Products by ${maker}` : "Brands, generics, strengths, dosage forms, manufacturers and listed prices."}
         actions={<Button onClick={() => setEdit("new")}><Plus className="size-4" /> Add medicine</Button>} />
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 p-4"><SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search brand or generic" /></div>

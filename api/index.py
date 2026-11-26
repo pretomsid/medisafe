@@ -99,9 +99,6 @@ class VercelConfig(Config):
     SQLALCHEMY_ENGINE_OPTIONS = ENGINE_OPTIONS
     UPLOAD_FOLDER = TMP_UPLOADS
     FRONTEND_DIR = default_frontend_dir(ROOT_DIR)
-    MODEL1_DIR = os.path.join(ROOT_DIR, "model1")
-    MODEL2_DIR = os.path.join(ROOT_DIR, "model2")
-    INTERACTION_MODEL_PATH = os.path.join(ROOT_DIR, "model1", "models", "interaction_risk_model.json")
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = "Lax"
 

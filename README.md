@@ -24,8 +24,8 @@ starting, stopping or switching a medicine.
 | Area | Pages |
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
-| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Printable report (PDF), Compare prescriptions, My medicines, Medicine search, Medicine detail, Brand comparison, Price checker, Interaction checker, Schedule & reminders, Medical history, Profile, Settings |
-| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Reported issues, Data sources, Audit log |
+| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Printable report (PDF), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail, Brand comparison, Price checker, Interaction checker, Safety report (PDF), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
+| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Data import, Reported issues, Data sources & AI, Audit log |
 
 ### Safety rules built into the code
 
@@ -39,7 +39,7 @@ starting, stopping or switching a medicine.
   monograph / no data. Model 1 estimates are labelled "Model estimate (not verified)" and never override
   a verified grade.
 - **Nothing is auto-logged.** A reminder never marks a dose as taken.
-- **Prices are labelled.** Prices are a snapshot of listed prices from the MedEx dataset, never shown as
+- **Prices are labelled.** Every price shows its source and date; demo prices are badged DEMO, and none is shown as
   live prices. Each one shows its source and date.
 
 ---
@@ -51,7 +51,7 @@ starting, stopping or switching a medicine.
 | Frontend | Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS 4, lucide-react, SWR, Tesseract.js |
 | Backend | Flask 3 + Flask-SQLAlchemy, Python 3.10+ |
 | Database | SQLite locally (pre-seeded file), PostgreSQL (Neon) on Vercel |
-| AI / data | DDInter 2.0, MedEx (DGDA) catalogue and monographs, Model 1 (interaction risk), Model 2 (equivalent brands), optional Gemini/Claude prescription reader |
+| AI / data | Live APIs: DDInter, OpenFDA, RxNav, DailyMed; optional Gemini/Claude (prescription reader and assistant). **No trained models or bundled datasets**: see [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md) |
 
 **Why Flask instead of Next.js API routes + Prisma?** The project already had a tested Flask backend, the
 real datasets and the Python ML models. The team kept that backend and rebuilt the frontend in Next.js.
@@ -80,7 +80,7 @@ medisafe/
 │   ├── tests/test_api.py     pytest suite
 │   └── run.py                development server
 ├── api/index.py              Vercel entry point (same Flask app)
-├── model1/, model2/          datasets, training scripts and exported models
+├── docs/AI_INTEGRATION.md     how the new dataset and models plug in
 ├── scripts/                  e2e smoke test, Postgres migration helper
 └── docs/                     architecture, backend plan, video script
 ```
@@ -130,32 +130,31 @@ python -m flask --app run create-admin you@example.com
 
 ## Database and data
 
-- **Schema changes are applied automatically** when the app starts. New tables are created and new
-  columns are added (`backend/app/__init__.py`), so pulling new code and restarting is enough.
-- **Re-import the datasets** from CSV (replaces products and generics; user data is kept):
-  ```bash
-  python -m flask --app run import-data
-  ```
-- **Refresh only the monograph sections** (uses, side effects, precautions, storage) without changing
-  product ids:
-  ```bash
-  python -m flask --app run import-monographs
-  ```
-- **Copy to Postgres** (Vercel/Neon):
-  ```bash
-  DATABASE_URL="postgresql://..." python scripts/migrate_to_hosted_db.py
-  ```
-  Then start the app once with that `DATABASE_URL` to add new columns, and run `import-monographs`
-  against it.
+> **The old datasets and trained models were removed.** The MedEx/DGDA catalogue, monographs, DDInter downloads
+> and Model 1/Model 2 are no longer part of MediSafe. The bundled databases contain user accounts plus a
+> 12-item **demo catalogue** of fictional brands and prices, badged *DEMO* everywhere. The new dataset and models
+> plug in as described in [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md).
 
-| Data | Source | Notes |
-|---|---|---|
-| 21,712 brands, prices | MedEx / DGDA `model2/medicine.csv` | Listed-price snapshot, collection date not recorded (imported 2026-11-20). Admin edits record their own source and date. |
-| 1,711 monographs | MedEx `model2/generic.csv` | English only; shown verbatim with source labels |
-| ~50,000 interaction pairs | DDInter 2.0 (CC BY-NC-SA 4.0) | Downloaded 2026-11-19 |
-| Live lookups | DDInter, OpenFDA, RxNav | Only when the patient asks; never required |
+- **Schema changes are applied automatically** when the app starts. New tables are created and new columns are
+  added (`backend/app/__init__.py`), so pulling new code and restarting is enough.
+- **Load a dataset** (CSV schemas in `docs/AI_INTEGRATION.md`; also available in the admin panel at *Catalogue → Data import*):
+  ```bash
+  python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv --source "Dataset v1"
+  ```
+- **Demo catalogue:** `python -m flask --app run demo-data load` or `demo-data remove`.
+- **Remove old reference data from an existing database** (e.g. the hosted Neon database still holds the old
+  catalogue). User accounts, prescriptions and medicines are kept:
+  ```bash
+  DATABASE_URL="postgresql://..." python -m flask --app run clear-legacy-data --yes
+  DATABASE_URL="postgresql://..." python -m flask --app run demo-data load
+  ```
 
----
+| Information | Where it comes from now |
+|---|---|
+| Brands, prices, manufacturers | Imported dataset or admin entries; until then the DEMO catalogue |
+| Uses, side effects, warnings | Imported monographs if present, otherwise the live U.S. FDA label (OpenFDA), labelled as such |
+| Interactions | Duplicate-ingredient rule, verified records (imported or admin-entered), live DDInter and OpenFDA |
+| Allergy and condition warnings | Your profile, matched against ingredients and monograph text |
 
 ## Environment variables
 
@@ -174,7 +173,7 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 51 API tests
+cd backend && python -m pytest -q            # 61 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
 python scripts/e2e_smoke.py                  # with the server running: 28 end-to-end checks
 ```
@@ -194,13 +193,15 @@ logging, account deletion and static file serving.
 | Accounts, roles, profile, account deletion | Works |
 | Upload with in-browser OCR, typed entry, review/confirm | Works with no keys. Handwriting needs the AI reader. |
 | AI prescription reader (handwriting, PDFs) | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` |
-| Medicine information, brand comparison, price estimates | Works (dataset snapshot) |
-| Interaction checker across prescriptions | Works (local verified data). Live DDInter/OpenFDA is optional and needs internet. |
-| Schedule, dose tracking, browser reminders | Works. Reminders appear only while MediSafe is open in a tab (no push server). |
+| Medicine information | Works (live OpenFDA label; imported monographs when loaded) |
+| Brand comparison, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
+| Interaction checker and safety report | Works: duplicate rule, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet) |
+| Schedule, dose tracking, reminders | Works. Reminders appear in the bell; browser notifications only while MediSafe is open in a tab (no push server). |
 | PDF report | Works through the browser's "Save as PDF" |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |
 | Bangla | Safety labels, schedule times and disclaimers switch to বাংলা in Settings. Monographs are English-only in the source data and are not machine-translated. |
-| AI medicine assistant (chat) | Not built yet |
+| Medicine assistant | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`; without one it shows only facts from your records and labels |
+| AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 
 ---
 
@@ -211,7 +212,7 @@ and `api/index.py` serves the API and `web/out` from the same Flask app.
 
 1. Add a Postgres database (Storage tab); this sets `DATABASE_URL`.
 2. Set `SECRET_KEY` (and `SESSION_COOKIE_SECURE=1`).
-3. Load the data once: run `scripts/migrate_to_hosted_db.py`, then `import-monographs`, as above.
+3. If the database still holds the old catalogue, run `clear-legacy-data --yes` and `demo-data load` against it, as above.
 4. Deploy, then open `/api/health`. It should report `"persistent_storage": true`.
 
 Check the first preview deployment: open a page under `/app/` and make sure the frontend loads, not the
@@ -233,5 +234,4 @@ Check the first preview deployment: open a page under `/app/` and make sure the 
 ## License and acknowledgements
 
 - Code: MIT, for academic and research use.
-- DDInter 2.0: Tian Y. et al., *Nucleic Acids Research* 2025 (CC BY-NC-SA 4.0).
-- MedEx / DGDA catalogue data; OpenFDA, DailyMed and RxNav are public U.S. government services.
+- Live services: DDInter (Computational Biology & Drug Design Group, SCBDD); OpenFDA, DailyMed and RxNav are public U.S. government services.

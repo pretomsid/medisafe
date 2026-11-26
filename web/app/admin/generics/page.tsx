@@ -44,7 +44,7 @@ export default function GenericsPage() {
 
   return (
     <>
-      <PageHeader title="Generics & ingredients" description="Monograph text shown on medicine pages. Edit only from a verified source." />
+      <PageHeader eyebrow="Catalogue" title="Generics & ingredients" description="Monograph text shown on medicine pages. Edit only from a verified source." />
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 p-4"><SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search generic name" /></div>
         {error ? <div className="p-5"><ErrorState error={error} onRetry={() => mutate()} /></div> : !data ? <div className="p-5"><SkeletonRows rows={6} /></div> : (

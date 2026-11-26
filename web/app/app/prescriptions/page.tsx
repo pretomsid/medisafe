@@ -47,7 +47,7 @@ export default function PrescriptionsPage() {
 
   return (
     <>
-      <PageHeader title="My prescriptions" description="Confirmed prescriptions and any uploads still waiting for your review."
+      <PageHeader eyebrow="Prescriptions" title="My prescriptions" description="Confirmed prescriptions and any uploads still waiting for your review."
         actions={<ButtonLink href="/app/upload/"><Upload className="size-4" /> Upload prescription</ButtonLink>} />
 
       {error ? <ErrorState error={error} onRetry={() => mutate()} /> : !data ? <SkeletonRows rows={4} /> : (

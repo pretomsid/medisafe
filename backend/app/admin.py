@@ -11,6 +11,7 @@ import click
 from flask import Blueprint, g, jsonify, request
 from flask.cli import with_appcontext
 
+from . import seed
 from .auth import admin_required, error, login_required
 from .models import (Activity, AuditLog, DataReport, Generic, KnownInteraction, Prescription, PrescriptionItem,
                      Product, Record, SearchLog, User, db)
@@ -403,3 +404,58 @@ def create_admin_command(email):
     db.session.commit()
     click.echo(f"{u.email} is now an admin")
 
+
+
+# ---------- Data import (future datasets), demo catalogue ----------
+@bp.get("/data-status")
+@admin_required
+def data_status():
+    from . import ai
+    return jsonify(products=Product.query.count(), demo_products=Product.query.filter_by(is_demo=True).count(),
+                   generics=Generic.query.count(), interactions=KnownInteraction.query.count(), models=ai.status(),
+                   schemas={k: {"required": v["required"], "optional": v["optional"]} for k, v in seed.SCHEMAS.items()})
+
+
+@bp.post("/import")
+@admin_required
+def import_data():
+    """CSV upload for products / generics / interactions (schemas in seed.py). Validates before saving."""
+    source = (request.form.get("source") or "").strip()[:120]
+    if not source:
+        return error("Describe where this data comes from (source)")
+    replace = request.form.get("replace") == "1"
+    done, problems = {}, []
+    fns = {"products": seed.import_products, "generics": seed.import_generics, "interactions": seed.import_interactions}
+    files = {k: request.files.get(k) for k in fns if request.files.get(k)}
+    if not files:
+        return error("Choose at least one CSV file")
+    try:
+        for kind, f in files.items():
+            raw = f.stream.read(20 * 1024 * 1024 + 1)
+            if len(raw) > 20 * 1024 * 1024:
+                raise seed.ImportError_(f"{kind}.csv is larger than 20 MB")
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                raise seed.ImportError_(f"{kind}.csv must be UTF-8 text")
+            n, errs = fns[kind](text, source, replace)
+            done[kind] = n
+            problems += [f"{kind}: {e}" for e in errs[:50]]
+    except seed.ImportError_ as e:
+        db.session.rollback()
+        return error(str(e))
+    audit("import", "dataset", None, source=source, replace=replace, imported=done, skipped=len(problems))
+    db.session.commit()
+    return jsonify(imported=done, skipped=problems)
+
+
+@bp.post("/demo-data")
+@admin_required
+def demo_data():
+    action = (request.get_json(silent=True) or {}).get("action")
+    if action not in ("load", "remove"):
+        return error("action must be load or remove")
+    n = seed.load_demo_data() if action == "load" else seed.remove_demo_data()
+    audit(f"demo-{action}", "dataset", None, products=n)
+    db.session.commit()
+    return jsonify(ok=True, products=n)

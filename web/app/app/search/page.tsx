@@ -6,13 +6,13 @@ import { Search as SearchIcon, SearchX, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/feedback";
+import { DemoBanner, EmptyState, ErrorState, SkeletonRows } from "@/components/ui/feedback";
 import { MedicineRow } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
 import { useDebounced } from "@/lib/use-debounce";
 import type { CatalogItem } from "@/lib/types";
 
-const EXAMPLES = ["Napa", "Omeprazole", "Amlodipine", "Metformin", "Square"];
+const EXAMPLES = ["Paracetamol", "Omeprazole", "Amlodipine", "Metformin", "Demo Pharma"];
 
 function SearchInner() {
   const params = useSearchParams();
@@ -34,7 +34,7 @@ function SearchInner() {
 
   return (
     <>
-      <PageHeader title="Medicine search" description="Search 21,712 brands by brand name, generic name, active ingredient or manufacturer." />
+      <PageHeader title="Medicine search" icon={SearchIcon} eyebrow="Medicines" description="Search the medicine catalogue by brand name, generic name, active ingredient or manufacturer." />
       <Card className="p-4 sm:p-5">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
@@ -51,6 +51,7 @@ function SearchInner() {
         </div>
       </Card>
 
+      {data?.some((p) => p.is_demo) && <DemoBanner className="mt-5" />}
       <Card className="mt-5 p-2">
         {!active ? (
           <EmptyState icon={Sparkles} title="Start typing to search">

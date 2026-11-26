@@ -68,7 +68,7 @@ export default function MedicinesPage() {
 
   return (
     <>
-      <PageHeader title="My medicines" description="Everything you take now, and what you took before. Added medicines are checked against each other, your allergies and your conditions."
+      <PageHeader eyebrow="Medicines" title="My medicines" description="Everything you take now, and what you took before. Added medicines are checked against each other, your allergies and your conditions."
         actions={<>
           <ButtonLink href="/app/interactions/" variant="outline"><ShieldAlert className="size-4" /> Check interactions</ButtonLink>
           <Button onClick={() => setForm({})}><Plus className="size-4" /> Add medicine</Button>

@@ -39,7 +39,7 @@ export default function ManufacturersPage() {
 
   return (
     <>
-      <PageHeader title="Manufacturers" description="Pharmaceutical companies in the catalogue. Rename to merge spelling variants." />
+      <PageHeader eyebrow="Catalogue" title="Manufacturers" description="Pharmaceutical companies in the catalogue. Rename to merge spelling variants." />
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 p-4"><SearchBox value={q} onChange={setQ} placeholder="Search manufacturers" /></div>
         {error ? <div className="p-5"><ErrorState error={error} onRetry={() => mutate()} /></div> : !data ? <div className="p-5"><SkeletonRows rows={6} /></div> : (

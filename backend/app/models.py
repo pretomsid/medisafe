@@ -45,6 +45,10 @@ class User(db.Model):
     conditions = db.Column(db.JSON, default=list)
     ec_name = db.Column(db.String(120))
     ec_phone = db.Column(db.String(20))
+    chronic_conditions = db.Column(db.JSON, default=list)   # long-term conditions (conditions = other/current ones)
+    medical_history = db.Column(db.Text)                    # free text: past illnesses, surgeries, hospital stays
+    photo = db.deferred(db.Column(db.LargeBinary))          # profile photo, served only to the owner
+    photo_type = db.Column(db.String(20))
     role = db.Column(db.String(10), default="patient")        # "patient" or "admin"
     created = db.Column(db.DateTime, default=datetime.now)
     disabled = db.Column(db.Boolean, default=False)          # set by an admin; blocks login
@@ -60,7 +64,9 @@ class User(db.Model):
                 "dob": self.dob or "", "gender": self.gender or "", "blood": self.blood or "",
                 "height": self.height, "weight": self.weight,
                 "allergies": self.allergies or [], "conditions": self.conditions or [],
-                "ecName": self.ec_name or "", "ecPhone": self.ec_phone or "", "role": self.role or "patient"}
+                "ecName": self.ec_name or "", "ecPhone": self.ec_phone or "", "role": self.role or "patient",
+                "chronicConditions": self.chronic_conditions or [], "medicalHistory": self.medical_history or "",
+                "hasPhoto": bool(self.photo_type)}
 
 
 class Record(db.Model):
@@ -106,15 +112,16 @@ class Medication(db.Model):
                 "prescription_item_id": self.prescription_item_id}
 
 
-# The bundled MedEx catalogue has no recorded collection date; this is the date it was added to MediSafe.
-PRICE_SNAPSHOT_SOURCE = "MedEx dataset snapshot (listed price, not live)"
-PRICE_SNAPSHOT_DATE = "2026-11-20"
+# Shown when an imported product has no price source/date of its own.
+PRICE_SNAPSHOT_SOURCE = "Imported dataset (listed price, not live)"
+PRICE_SNAPSHOT_DATE = ""
 
 
 class Product(db.Model):
-    """ওষুধের catalog (সব user-এর জন্য এক)। Data আসে model2/medicine.csv থেকে।"""
+    """Medicine catalogue (shared by all users). Filled by the CSV import pipeline (seed.py) or by admins.
+    is_demo marks the fictional demo catalogue, which the UI always badges as DEMO."""
     id = db.Column(db.Integer, primary_key=True)
-    source_id = db.Column(db.String(20), index=True)          # medicine.csv-এর brand id (model-এর সাথে মেলানোর জন্য)
+    source_id = db.Column(db.String(20), index=True)          # id in the source dataset, if it has one
     brand = db.Column(db.String(120), nullable=False, index=True)
     generic = db.Column(db.String(255), nullable=False, index=True)
     strength = db.Column(db.String(120))
@@ -123,20 +130,21 @@ class Product(db.Model):
     type = db.Column(db.String(20), default="allopathic")
     price = db.Column(db.Float)                               # package-এর প্রথম তালিকাভুক্ত দাম (৳)
     package = db.Column(db.String(255))                       # যেমন "Unit Price: ৳ 15.00,(20's pack...)"
-    source = db.Column(db.String(40), default="medicine.csv")
+    source = db.Column(db.String(40), default="imported")      # import label, "admin" or "demo"
     price_source = db.Column(db.String(120))                  # empty = the bundled MedEx snapshot
-    price_updated = db.Column(db.String(10))                  # YYYY-MM-DD; empty = snapshot import date
+    price_updated = db.Column(db.String(10))                  # YYYY-MM-DD
+    is_demo = db.Column(db.Boolean, default=False, index=True)
 
     def to_dict(self):
         return {"id": self.id, "brand": self.brand, "generic": self.generic, "strength": self.strength,
                 "form": self.form, "maker": self.maker, "type": self.type, "price": self.price,
                 "package": self.package or "",
                 "price_source": self.price_source or PRICE_SNAPSHOT_SOURCE,
-                "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE}
+                "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo)}
 
 
 class Generic(db.Model):
-    """Generic (active ingredient)-এর তথ্য। Data আসে model2/generic.csv থেকে।
+    """Generic (active ingredient) monograph, from the CSV import pipeline or admin edits.
     interaction/contraindication লেখা monograph-এর বর্ণনা, কোনো risk label নয়।"""
     id = db.Column(db.Integer, primary_key=True)
     source_id = db.Column(db.String(20))
@@ -146,7 +154,7 @@ class Generic(db.Model):
     indication = db.Column(db.String(255))
     interaction_text = db.Column(db.Text)
     contraindication_text = db.Column(db.Text)
-    # Monograph sections (MedEx generic.csv, HTML stripped). Shown as published; never AI-generated.
+    # Monograph sections (imported dataset, HTML stripped). Shown as published; never AI-generated.
     therapeutic_class = db.Column(db.String(255))
     indication_text = db.Column(db.Text)
     pharmacology = db.Column(db.Text)
@@ -154,6 +162,7 @@ class Generic(db.Model):
     precautions = db.Column(db.Text)
     pregnancy = db.Column(db.Text)
     storage = db.Column(db.Text)
+    source = db.Column(db.String(120))
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "drug_class": self.drug_class or "",
@@ -162,12 +171,11 @@ class Generic(db.Model):
                 "side_effects": self.side_effects or "", "precautions": self.precautions or "",
                 "contraindications": self.contraindication_text or "", "interactions": self.interaction_text or "",
                 "pregnancy": self.pregnancy or "", "storage": self.storage or "",
-                "source": "MedEx generic monograph (generic.csv)"}
+                "source": self.source or "Imported monograph"}
 
 
 class KnownInteraction(db.Model):
-    """যাচাই করা (verified) drug interaction। AI model আসার আগেও এটা কাজ করে।
-    DDInter 2.0-এর Major/Moderate/Minor pair-গুলো import-data দিয়ে এখানে আসে।"""
+    """Verified drug-interaction record (imported dataset or added by an admin from a published source)."""
     __table_args__ = (db.Index("ix_known_pair", "generic_a", "generic_b"),)
     id = db.Column(db.Integer, primary_key=True)
     generic_a = db.Column(db.String(120), nullable=False)  # সবসময় ছোট নামটা a-তে (A+B = B+A)

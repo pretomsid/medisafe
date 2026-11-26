@@ -4,7 +4,7 @@
   Allergy   : রোগীর লেখা allergy (যেমন "Penicillin") ওষুধের উপাদান, তার drug class, বা নিচের
               allergy-group তালিকার সাথে মেলে কিনা। যেমন penicillin allergy → amoxicillin।
   Condition : রোগীর রোগ (যেমন "Kidney disease") ওষুধের monograph-এর contraindication অংশে
-              (generic.csv, MedEx) লেখা আছে কিনা। প্রতিশব্দ দিয়েও খোঁজা হয় (kidney → renal)।
+              (imported monograph) লেখা আছে কিনা। প্রতিশব্দ দিয়েও খোঁজা হয় (kidney → renal)।
 এটা keyword screening, সম্পূর্ণ তালিকা নয়: কিছু না পাওয়া মানে "নিরাপদ" নয়।
 """
 import re
@@ -102,7 +102,7 @@ def condition_hits(conditions, brand, ingredient_keys):
             if hit:
                 out.append({"brand": brand, "kind": "condition", "severity": "moderate",
                             "text": f"Your condition “{cond}”: {gen.name} monograph contraindications mention it: “{hit}”",
-                            "source": "generic.csv (MedEx monograph)"})
+                            "source": gen.source or "Imported monograph"})
                 break
     return out
 
@@ -112,5 +112,5 @@ def screen(user, items):
     found = []
     for brand, ings in items:
         found += allergy_hits(user.allergies, brand, ings)
-        found += condition_hits(user.conditions, brand, ings)
+        found += condition_hits((user.conditions or []) + (getattr(user, "chronic_conditions", None) or []), brand, ings)
     return found

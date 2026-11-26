@@ -5,16 +5,16 @@ import {
 
 /** Real numbers from the bundled datasets (backend/instance/medisafe.db). Update if the data is re-imported. */
 export const DATA_STATS = [
-  { value: "21,712", label: "Medicine brands indexed", note: "DGDA / MedEx catalogue" },
-  { value: "50,000+", label: "Verified interaction records", note: "DDInter 2.0" },
-  { value: "1,711", label: "Generic monographs", note: "Uses, side effects, precautions" },
+  { value: "4", label: "Live medical data services", note: "DDInter, OpenFDA, RxNav, DailyMed" },
+  { value: "1+0+1", label: "Local schedule notation understood", note: "You confirm every line" },
+  { value: "PDF", label: "Reports for your doctor", note: "Prescription and safety reports" },
 ];
 
 export const DATA_SOURCES = [
-  { name: "DGDA / MedEx", what: "Bangladeshi brands, generics, manufacturers and listed prices (dataset snapshot)" },
-  { name: "DDInter 2.0", what: "Curated drug–drug interactions with severity grades" },
-  { name: "OpenFDA", what: "U.S. drug label warnings and interaction text (live, optional)" },
-  { name: "NIH RxNav", what: "Ingredient name normalisation (live, optional)" },
+  { name: "DDInter", what: "Drug–drug interaction checker with severity grades (live)" },
+  { name: "OpenFDA", what: "U.S. drug labels: uses, side effects, warnings, interactions (live)" },
+  { name: "NIH RxNav", what: "Ingredient name normalisation (live)" },
+  { name: "DailyMed", what: "Links to full prescribing information (live)" },
 ];
 
 export type Feature = { icon: LucideIcon; title: string; text: string; points: string[] };
@@ -76,7 +76,7 @@ export const FAQ = [
   },
   {
     q: "Where do the prices come from?",
-    a: "From the DGDA / MedEx catalogue snapshot bundled with MediSafe. They are listed prices, not live pharmacy prices, and each price shows its source and date.",
+    a: "From MediSafe's medicine catalogue, which is being rebuilt from a new Bangladeshi dataset. Until it's loaded, a small demo catalogue with made-up prices is shown, clearly badged DEMO. Prices are never shown as live pharmacy prices, and each one shows its source and date.",
   },
   {
     q: "If no interaction is found, is the combination safe?",

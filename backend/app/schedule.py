@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, g, jsonify, request
 
 from .auth import error, login_required
-from .models import DoseLog, Medication, db, log
+from .models import DoseLog, Medication, Notification, db, log
 
 bp = Blueprint("schedule", __name__, url_prefix="/api")
 
@@ -62,10 +62,53 @@ def schedule():
                           "status": row.status if row else None, "snooze_until": (row.snooze_until or "") if row else "",
                           "reminders": bool(m.reminders), "course": _course(m, day)})
     doses.sort(key=lambda x: (x["time"] or "99", SLOTS.index(x["slot"])))
+    if day == date.today():
+        _reminder_notifications(doses)
     return jsonify(date=day.isoformat(), doses=doses, unscheduled=unscheduled,
                    summary={"total": len(doses), "taken": sum(1 for d in doses if d["status"] == "taken"),
                             "missed": sum(1 for d in doses if d["status"] == "missed"),
                             "pending": sum(1 for d in doses if d["status"] in (None, "snoozed"))})
+
+
+def _reminder_notifications(doses):
+    """In-app reminders: for each due dose (reminders on, time reached, not yet recorded) add one notification,
+    so it shows in the bell even without browser notification permission. A reminder never marks a dose taken."""
+    now = datetime.now().strftime("%H:%M")
+    today = date.today().isoformat()
+    added = False
+    for d in doses:
+        due = d["snooze_until"] if d["status"] == "snoozed" else d["time"]
+        if not d["reminders"] or d["status"] in ("taken", "missed") or not due or due > now:
+            continue
+        title = f"Time for {d['name']} ({d['slot']}, {due})"[:200]
+        if Notification.query.filter_by(user_id=g.user.id, type="Reminder", title=title, created=date.today()).first():
+            continue
+        db.session.add(Notification(user_id=g.user.id, type="Reminder", title=title,
+                                    text=f"Take {d['qty']} {d['dose'] or 'unit(s)'} as prescribed, then mark it taken on "
+                                         f"your schedule ({today})."[:255]))
+        added = True
+    if added:
+        db.session.commit()
+
+
+@bp.get("/reminders")
+@login_required
+def reminders():
+    """Every current medicine with its reminder times and on/off state."""
+    meds = Medication.query.filter_by(user_id=g.user.id, status="Current").order_by(Medication.name).all()
+    return jsonify([{**m.to_dict(), "has_times": bool(m.slots)} for m in meds])
+
+
+@bp.put("/meds/<int:mid>/reminders")
+@login_required
+def toggle_reminders(mid):
+    m = Medication.query.filter_by(id=mid, user_id=g.user.id).first_or_404()
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    if on and not m.slots:
+        return error("Set the times for this medicine first")
+    m.reminders = on
+    db.session.commit()
+    return jsonify(m.to_dict())
 
 
 @bp.put("/meds/<int:mid>/schedule")

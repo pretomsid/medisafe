@@ -1,14 +1,14 @@
-"""Drug interaction check।
+"""Drug interaction check.
 
-প্রতিটা ওষুধ-জোড়ার জন্য তিন ধাপে প্রমাণ খোঁজা হয়, ভরসার ক্রম অনুযায়ী:
-  ১. Verified    : KnownInteraction টেবিল (যাচাই করা উৎস, severity সহ)।
-  ২. Documented  : generic.csv-এর monograph-এ একটা ওষুধের interaction অংশে অন্যটার নাম আছে কি না।
-                   এটা "লেখা আছে" প্রমাণ, ঝুঁকির মাত্রা নয়; তাই category = "documented"।
-  ৩. Predicted   : Model 1 (semi-supervised Label Spreading, DDInter 2.0 data; set_predictor দিয়ে লাগানো)।
-                   DDInter-এ যে pair-এর severity "Unknown", সেগুলোর risk অনুমান করে। Documented pair-এও
-                   prediction থাকলে সেটা যোগ হয়। Model-এর JSON না থাকলে connected = false।
-  DDInter-এর জানা severity (Major/Moderate/Minor) import-data দিয়ে KnownInteraction-এ আসে, তাই ওগুলো Verified।
-কিছু না পেলে "unknown" — কখনো "safe" বলা হয় না।
+For every pair of medicines, evidence is collected in order of trust:
+  1. Duplicate : both contain the same active ingredient (rule).
+  2. Verified  : KnownInteraction records (imported dataset or admin-entered, with severity and source), and,
+                 when the patient asks for it, the live DDInter and OpenFDA APIs.
+  3. Documented: an imported monograph's interaction section names the other medicine or its class
+                 ("mentioned", not graded).
+  4. Predicted : only if an interaction-risk model is registered with set_predictor(). None is registered now:
+                 the previous model was removed and a new one will be integrated later (docs/AI_INTEGRATION.md).
+Nothing found = "unknown", never "safe".
 """
 import re
 from datetime import date
@@ -27,7 +27,7 @@ bp = Blueprint("interactions", __name__, url_prefix="/api/interactions")
 _predictor = None
 CONFIDENCE_THRESHOLD = 0.6
 ORDER = ["low", "moderate", "high"]
-LIVE_PAIR_LIMIT = 6  # live online lookups only when asked for, and only up to this many pairs
+LIVE_PAIR_LIMIT = 15  # live online lookups only when asked for, and only up to this many pairs
 MAX_ITEMS = 10  # ১০টা ওষুধ = ৪৫টা জোড়া; এর বেশি হলে request ধীর হয়
 
 
@@ -105,7 +105,7 @@ def documented(ings_a, ings_b):
                 hit, kind = mention(text, ct), f"mentions the class of {gb.name} ({gb.drug_class})"
             if hit:
                 label = f"names {gb.name if gb else b}" if kind == "names" else kind
-                found.append(f"{ga.name} monograph {label}: “{hit}” (Source: generic.csv)")
+                found.append(f"{ga.name} monograph {label}: “{hit}” (Source: {ga.source or 'imported monograph'})")
     return found
 
 
@@ -156,14 +156,14 @@ def check_pair(a, b, live=True):
         if ddinter_live:
             break
 
-    # 3. Documented (local generic.csv monographs)
+    # 3. Documented (imported monographs)
     docs = documented(ia, ib) + documented(ib, ia)
     if docs:
         if result["category"] == "unknown":
             result["category"] = "documented"
         result["verified"].extend(docs[:3])
 
-    # 4. Model 1 semi-supervised prediction (DDInter 2.0)
+    # 4. Optional interaction-risk model (integration hook; nothing is registered at the moment)
     best = predict_pair(ia, ib)
     if best:
         # A model estimate never overrides a verified severity; it only grades pairs with no verified grade.
@@ -171,7 +171,7 @@ def check_pair(a, b, live=True):
             result["category"] = best["category"]
             result["basis"] = "predicted"
         result["predicted"] = (f"{best['category'].title()} (confidence {best['confidence']:.0%}; "
-                               f"{best['a'].title()} + {best['b'].title()}; semi-supervised model, DDInter 2.0)")
+                               f"{best['a'].title()} + {best['b'].title()}; model estimate)")
 
     # 5. OpenFDA Live Drug Interactions
     for x in (ia if live else []):
@@ -242,7 +242,11 @@ def as_item(med):
               # "Amoxicillin" -> "Amoxicillin Trihydrate" (salt form), never a "+" combination product
               or Generic.query.filter(Generic.name_key.like(key + " %"), ~Generic.name_key.contains("+"))
               .order_by(db.func.length(Generic.name_key)).first())
-        generic = gm.name if gm else ""
+        if gm:
+            generic = gm.name
+        else:   # or a generic that a catalogue product lists (no monograph imported for it)
+            p = Product.query.filter(db.func.lower(Product.generic) == key).first()
+            generic = p.generic if p else ""
     return SimpleNamespace(brand=med.name, generic=generic) if generic.strip() else None
 
 

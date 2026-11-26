@@ -40,15 +40,17 @@ check("register", r.status_code == 201, r.text)
 r = s.put(BASE + "/api/user", json={"allergies": ["Penicillin"], "conditions": ["Hypertension"], "dob": "1990-01-01"})
 check("profile save", r.status_code == 200 and r.json()["allergies"] == ["Penicillin"], r.text)
 
-cat = s.get(BASE + "/api/catalog", params={"q": "Napa"}).json()
-check("catalog search", any(p["brand"] == "Napa" for p in cat), [p["brand"] for p in cat][:5])
-napa = next(p for p in cat if p["brand"] == "Napa")
-d = s.get(BASE + f"/api/catalog/{napa['id']}?live=0").json()
-check("medicine detail monograph", d["generics"] and d["generics"][0]["side_effects"], list(d.keys()))
-alt = s.get(BASE + f"/api/alternatives/{napa['id']}").json()
-check("brand comparison", len(alt["alternatives"]) > 3, len(alt.get("alternatives", [])))
+cat = s.get(BASE + "/api/catalog", params={"q": "DEMO Paramol"}).json()
+check("catalog search (demo catalogue)", any(p["brand"] == "DEMO Paramol" and p["is_demo"] for p in cat), [p["brand"] for p in cat][:5])
+para = next(p for p in cat if p["brand"] == "DEMO Paramol")
+info = s.get(BASE + "/api/medicine-info", params={"name": "Paracetamol"}).json()
+check("medicine info from live OpenFDA label", info["label"] and info["label"]["found"], (info.get("label") or {}).get("source"))
+alt = s.get(BASE + f"/api/alternatives/{para['id']}").json()
+check("brand comparison", len(alt["alternatives"]) >= 2, len(alt.get("alternatives", [])))
+mi = s.get(BASE + "/api/model-info").json()
+check("no trained model connected", not any(m["connected"] for m in mi["models"].values()), mi["models"])
 
-rec = s.post(BASE + "/api/records/typed", json={"title": "E2E Rx 1", "text": "Napa 500 mg 1+0+1 5 days\nSeclo 20 mg 1+0+0 before meal 14 days\nZzqx 5 mg"}).json()
+rec = s.post(BASE + "/api/records/typed", json={"title": "E2E Rx 1", "text": "DEMO Paramol 500 mg 1+0+1 5 days\nDEMO Omez 20 mg 1+0+0 before meal 14 days\nZzqx 5 mg"}).json()
 draft = s.get(BASE + f"/api/records/{rec['id']}/draft").json()
 names = [(i["name"], i["uncertain"], i["duration_days"]) for i in draft["items"]]
 check("draft parsed", names[0][2] == 5 and names[2][1] is True and names[2][2] is None, names)
@@ -59,7 +61,7 @@ rx1 = r.json()["prescription"]["id"]
 det = s.get(BASE + f"/api/prescriptions/{rx1}").json()
 check("cost estimate", det["cost_total"] is not None and det["items"][2]["cost"]["estimate"] is None, det["cost_total"])
 
-rec2 = s.post(BASE + "/api/records/typed", json={"title": "E2E Rx 2", "text": "Ace 500 mg 1+1+1 3 days\nAmoxil 500 mg 1+1+1 7 days"}).json()
+rec2 = s.post(BASE + "/api/records/typed", json={"title": "E2E Rx 2", "text": "DEMO Feverin 500 mg 1+1+1 3 days\nDEMO Amoxa 500 mg 1+1+1 7 days"}).json()
 d2 = s.get(BASE + f"/api/records/{rec2['id']}/draft").json()
 rx2 = s.post(BASE + "/api/prescriptions", json={"record_id": rec2["id"], "title": "E2E Rx 2", "rx_date": time.strftime("%Y-%m-%d"),
                                                 "items": d2["items"]}).json()["prescription"]["id"]

@@ -401,3 +401,49 @@ def get_live_apis_status() -> dict:
             "capabilities": ["Package Inserts", "Full Prescribing Information Links"]
         }
     }
+
+
+_LABEL_CACHE = {}
+_LABEL_SECTIONS = [
+    ("indications", "indications_and_usage", "Uses (indications)"),
+    ("how_it_works", "mechanism_of_action", "How it works"),
+    ("dosage_info", "dosage_and_administration", "Dosage information on the label (general, not your prescription)"),
+    ("side_effects", "adverse_reactions", "Side effects (adverse reactions)"),
+    ("warnings", "warnings_and_cautions", "Warnings and precautions"),
+    ("warnings_otc", "warnings", "Warnings"),
+    ("contraindications", "contraindications", "Do not use if (contraindications)"),
+    ("interactions", "drug_interactions", "Interactions"),
+    ("pregnancy", "pregnancy", "Pregnancy"),
+    ("storage", "storage_and_handling", "Storage"),
+    ("boxed_warning", "boxed_warning", "Boxed warning"),
+]
+
+
+def get_openfda_label(generic_name: str) -> dict:
+    """Live U.S. FDA drug label (openFDA) for a generic name: the main sections, verbatim and trimmed.
+    Added alongside get_live_drug_monograph (which is unchanged). Returns found=False when nothing matches."""
+    clean = _clean_term(generic_name)
+    if clean in _LABEL_CACHE:
+        return _LABEL_CACHE[clean]
+    result = {"generic": generic_name, "found": False, "sections": [], "brand_names": [], "source":
+              "OpenFDA drug label (U.S. FDA), live", "label_url": None, "dailymed_link": None}
+    for v in get_synonym_variants(generic_name):
+        for field in ("openfda.generic_name", "openfda.substance_name"):
+            query = f'{field}:"{v}"'
+            data = _http_get_json(f"https://api.fda.gov/drug/label.json?search={urllib.parse.quote(query)}&limit=5")
+            if not (data and data.get("results")):
+                continue
+            # prefer the most complete label (prescription labels have more sections than OTC ones)
+            doc = max(data["results"], key=lambda d: sum(1 for _, f, _ in _LABEL_SECTIONS if d.get(f)))
+            for key, fda_field, title in _LABEL_SECTIONS:
+                if doc.get(fda_field):
+                    result["sections"].append({"key": key, "title": title, "text": " ".join(doc[fda_field])[:2500]})
+            result["brand_names"] = (doc.get("openfda") or {}).get("brand_name", [])[:5]
+            result["found"] = bool(result["sections"])
+            result["dailymed_link"] = f"https://dailymed.nlm.nih.gov/dailymed/search.cfm?labeltype=all&query={urllib.parse.quote(v)}"
+            result["label_url"] = f"https://api.fda.gov/drug/label.json?search={urllib.parse.quote(query)}&limit=1"
+            break
+        if result["found"]:
+            break
+    _LABEL_CACHE[clean] = result
+    return result

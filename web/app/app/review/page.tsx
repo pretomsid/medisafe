@@ -152,7 +152,7 @@ function EditExisting({ id }: { id: number }) {
   const items: DraftItem[] = data.items.map((i) => ({ ...i, uncertain: false }));
   return (
     <>
-      <PageHeader title="Correct prescription" description="Changes replace the saved lines. Medicines already in My medicines keep their own details." />
+      <PageHeader eyebrow="Prescriptions" title="Correct prescription" description="Changes replace the saved lines. Medicines already in My medicines keep their own details." />
       <ReviewEditor initialHeader={{ title: data.title, doctor: data.doctor, patient_name: data.patient_name, rx_date: data.rx_date }}
         initialItems={items} submitLabel="Save corrections" image={rec.data?.has_file ? <OriginalFile rec={rec.data} /> : undefined}
         onSubmit={async (h, its) => {

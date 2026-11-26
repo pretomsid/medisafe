@@ -31,7 +31,7 @@ def create_app(config=Config):
     app.config.from_object(config)
     db.init_app(app)
 
-    from . import admin, auth, interactions, prescriptions, routes, schedule, seed
+    from . import admin, assistant, auth, interactions, prescriptions, routes, schedule, seed
     app.register_blueprint(auth.bp)
     app.register_blueprint(routes.bp)
     app.register_blueprint(interactions.bp)
@@ -39,10 +39,12 @@ def create_app(config=Config):
     app.register_blueprint(schedule.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(admin.public)
+    app.register_blueprint(assistant.bp)
     app.cli.add_command(admin.create_admin_command)
-    app.cli.add_command(seed.import_command)
+    app.cli.add_command(seed.import_catalog_command)
+    app.cli.add_command(seed.clear_legacy_data_command)
+    app.cli.add_command(seed.demo_data_command)
     app.cli.add_command(seed.check_live_apis_command)
-    app.cli.add_command(seed.import_monographs_command)
 
     with app.app_context():
         from sqlalchemy import event
@@ -63,9 +65,9 @@ def create_app(config=Config):
         except Exception:
             pass
         _add_missing_columns()
-        # Model 1 (interaction risk) JSON থাকলে তবেই লাগানো হয়, তাই "connected" সবসময় সত্যি কথা বলে
-        from .ai import interaction_adapter
-        interactions.set_predictor(interaction_adapter.predict if interaction_adapter.available() else None)
+        # No trained model is plugged in (the old ones were removed). New models register through ai.MODELS /
+        # interactions.set_predictor; see docs/AI_INTEGRATION.md.
+        interactions.set_predictor(None)
 
     @app.errorhandler(404)
     def not_found(e):

@@ -4,7 +4,7 @@
  * so the HttpOnly session cookie is sent automatically.
  */
 import type {
-  Activity, AlternativesResponse, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
+  Activity, AlternativesResponse, AssistantAnswer, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
   Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
@@ -111,6 +111,24 @@ export const api = {
     request<Medication>("PUT", `/meds/${medId}/schedule`, { slots, ...(reminders === undefined ? {} : { reminders }) }),
   recordDose: (d: { medication_id: number; slot: string; status: "taken" | "missed" | "snoozed" | "clear"; date?: string; minutes?: number }) =>
     request<{ status: string | null }>("POST", "/doses", d),
+
+  // reminders & notifications
+  reminders: () => request<(Medication & { has_times: boolean })[]>("GET", "/reminders"),
+  setReminders: (medId: number, on: boolean) => request<Medication>("PUT", `/meds/${medId}/reminders`, { on }),
+  readNotification: (id: number) => request<Notification>("PUT", `/notifications/${id}/read`),
+  deleteNotification: (id: number) => request<{ ok: true }>("DELETE", `/notifications/${id}`),
+
+  // profile photo
+  uploadPhoto: (file: File) => { const fd = new FormData(); fd.append("photo", file); return request<User>("POST", "/user/photo", fd); },
+  deletePhoto: () => request<User>("DELETE", "/user/photo"),
+
+  // assistant (uses the configured Gemini / Claude key on the server)
+  assistantStatus: () => request<{ configured: boolean; message: string | null }>("GET", "/assistant/status"),
+  ask: (question: string, lang: "en" | "bn") => request<AssistantAnswer>("POST", "/assistant", { question, lang }),
+
+  // admin data
+  adminImport: (fd: FormData) => request<{ imported: Record<string, number>; skipped: string[] }>("POST", "/admin/import", fd),
+  adminDemo: (action: "load" | "remove") => request<{ ok: true; products: number }>("POST", "/admin/demo-data", { action }),
 
   notifications: () => request<Notification[]>("GET", "/notifications"),
   readAllNotifications: () => request<{ ok: true }>("POST", "/notifications/read-all"),

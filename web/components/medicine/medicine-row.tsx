@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, Pill } from "lucide-react";
 import type { CatalogItem } from "@/lib/types";
+import { DemoBadge } from "@/components/ui/feedback";
 import { taka } from "@/lib/utils";
 
 export const UNIT_LABEL: Record<string, string> = { unit: "per unit", ml: "per ml", gm: "per gm", dose: "per dose" };
@@ -10,8 +11,9 @@ export function MedicineRow({ m, href, right }: { m: CatalogItem & { unit_price?
     <>
       <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600"><Pill className="size-5" /></div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold text-ink">
-          {m.brand} <span className="font-normal text-slate-500">{m.strength}</span>
+        <p className="flex items-center gap-1.5 truncate font-semibold text-ink">
+          <span className="truncate">{m.brand} <span className="font-normal text-slate-500">{m.strength}</span></span>
+          {m.is_demo && <DemoBadge />}
         </p>
         <p className="truncate text-sm text-slate-500">{m.generic} · {m.form} · {m.maker}</p>
       </div>
