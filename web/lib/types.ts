@@ -152,6 +152,8 @@ export interface InteractionReport {
   checked_at?: string;
   unmatched: string[];
   truncated: boolean;
+  /** the same medicine appears in more than one list (could be taken twice) */
+  repeats?: { name: string; origins: string[] }[];
   pairs: InteractionPair[];
   safety: SafetyWarning[];
   counts: Record<Severity, number>;

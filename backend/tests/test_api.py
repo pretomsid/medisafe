@@ -727,6 +727,8 @@ def test_admin_edits_prices_and_interactions(client):
                                                         "text": "x", "source": "y"}).status_code == 400
     r = check(client, "Alpha", "Epsi")["pairs"][0]
     assert r["category"] == "moderate" and r["basis"] == "verified"
+    found = client.get("/api/admin/interactions?q=acyclovir+paracetamol").get_json()
+    assert found["total"] == 1 and found["items"][0]["text"] == "Test"
     iid = ix.get_json()["id"]
     assert client.delete(f"/api/admin/interactions/{iid}").status_code == 200
     assert client.delete(f"/api/admin/products/{new['id']}").status_code == 200
@@ -759,3 +761,23 @@ def test_brand_match_prefers_written_strength_and_oral_form(client):
     second =client.get(f"/api/records/{_typed(client, 'Seclo')}/draft").get_json()["items"][0]
     assert first["form"].startswith("Capsule") and first["strength"] == "20 mg" and first["uncertain"] is False
     assert second["form"].startswith("Capsule") and second["uncertain"] is True     # 20 mg or 40 mg? ask the patient
+
+
+def test_same_medicine_in_two_lists_is_reported_once_with_both_origins(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1"), title="Rx A", add_to_medicines=True).get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1"), title="Rx B").get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a, b]}).get_json()
+    # Rx A's Alpha is the one already in My medicines -> not a repeat by itself; Rx B lists it again -> repeat
+    assert [r["name"] for r in d["repeats"]] == ["Alpha"] and len(d["repeats"][0]["origins"]) == 2
+    assert d["level"] in ("moderate", "high")
+    only_a = client.post("/api/interactions/report", json={"prescription_ids": [a]}).get_json()
+    assert only_a["repeats"] == []
+
+
+def test_checker_understands_typed_generic_names(client):
+    register(client)
+    d = client.post("/api/interactions/report", json={"include_current": False,
+                                                      "extra": [{"name": "Acyclovir", "source": "manual"},
+                                                                {"name": "Delta", "source": "manual"}]}).get_json()
+    assert d["unmatched"] == [] and d["pairs"][0]["category"] != "unknown"

@@ -53,7 +53,7 @@ export default function InteractionsAdmin() {
         actions={<Button onClick={() => { setEdit({ generic_a: "", generic_b: "", severity: "moderate", text: "", source: "" }); setErr(""); }}><Plus className="size-4" /> Add record</Button>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[1fr_200px]">
-          <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search ingredient" />
+          <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search ingredient(s), e.g. warfarin aspirin" />
           <Select value={sev} onChange={(e) => { setSev(e.target.value); setPage(1); }} aria-label="Severity">
             <option value="">All severities</option><option value="high">High</option><option value="moderate">Moderate</option><option value="low">Low</option>
           </Select>

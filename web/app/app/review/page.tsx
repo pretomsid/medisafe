@@ -106,6 +106,8 @@ function FromRecord({ id }: { id: number }) {
   const [editorKey, setEditorKey] = useState(0);
   const [manual, setManual] = useState(false);
 
+  // once confirmed, keep showing the result dialog even though the record now reads as "already confirmed"
+  if (done) return <Done warnings={done.warnings} skipped={done.skipped} onClose={() => router.push(`/app/prescriptions/view/?id=${done.id}`)} />;
   if (rec.error || draft.error) return <ErrorState error={rec.error || draft.error} onRetry={() => { rec.mutate(); draft.mutate(); }} />;
   if (!rec.data || !draft.data) return <div className="grid gap-5 xl:grid-cols-2"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>;
   const r = rec.data, d = draft.data;
@@ -136,7 +138,6 @@ function FromRecord({ id }: { id: number }) {
             setDone({ id: res.prescription.id, warnings: res.warnings, skipped: res.skipped });
           }} />
       )}
-      {done && <Done warnings={done.warnings} skipped={done.skipped} onClose={() => router.push(`/app/prescriptions/view/?id=${done.id}`)} />}
     </>
   );
 }

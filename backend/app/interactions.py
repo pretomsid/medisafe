@@ -232,8 +232,17 @@ def check():
 def as_item(med):
     """রোগীর Medication → check_pair যা বোঝে (brand + generic)। Catalog-এ brand মিললে সেটার generic,
     না মিললে রোগীর লেখা active ingredient।"""
-    p = Product.query.filter(db.func.lower(Product.brand) == (med.name or "").strip().lower()).first()
+    name = (med.name or "").strip()
+    p = Product.query.filter(db.func.lower(Product.brand) == name.lower()).first()
     generic = p.generic if p else (med.ingredient or "")
+    if not generic.strip() and len(name) >= 4:
+        # the patient typed a generic name (e.g. "Amoxicillin") rather than a brand
+        key = name.casefold()
+        gm = (Generic.query.filter_by(name_key=key).first()
+              # "Amoxicillin" -> "Amoxicillin Trihydrate" (salt form), never a "+" combination product
+              or Generic.query.filter(Generic.name_key.like(key + " %"), ~Generic.name_key.contains("+"))
+              .order_by(db.func.length(Generic.name_key)).first())
+        generic = gm.name if gm else ""
     return SimpleNamespace(brand=med.name, generic=generic) if generic.strip() else None
 
 
@@ -247,7 +256,7 @@ def screen_medication(user, med, others):
         o = as_item(other)
         if not o:
             continue
-        r = check_pair(item, o)
+        r = check_pair(item, o, live=False)   # automatic screen: local verified data only, never slow network calls
         if r["category"] != "unknown":
             label = r["category"].title() if r["category"] in ORDER else r["category"]
             if r.get("basis") == "predicted":   # say plainly that this is a model estimate, not a record
@@ -279,16 +288,24 @@ def report():
     rx_ids = d.get("prescription_ids") or []
     if not isinstance(rx_ids, list) or len(rx_ids) > 10:
         return error("prescription_ids must be a list of at most 10 prescriptions")
-    entries, seen = [], set()   # (item, name, source code, origin label)
+    entries, seen = [], {}   # (item, name, source code, origin label); seen: name -> index in entries
+    origins = {}             # name -> every list it appears in (a medicine listed twice may be taken twice)
+    linked_items = set()     # prescription items already added to "My medicines" (same medicine, not a repeat)
 
-    def add(item, name, src, origin):
+    def add(item, name, src, origin, item_id=None):
         key = (name or "").strip().lower()
-        if name and key not in seen:
-            seen.add(key)
+        if not name:
+            return
+        if item_id is None or item_id not in linked_items:
+            origins.setdefault(key, {"name": name, "origins": []})["origins"].append(origin)
+        if key not in seen:
+            seen[key] = len(entries)
             entries.append((item, name, src, origin))
 
     if d.get("include_current", True):
         for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
+            if m.prescription_item_id:
+                linked_items.add(m.prescription_item_id)
             add(as_item(m), m.name, "current", "Current medicines")
     for rid in rx_ids:
         rx = Prescription.query.filter_by(id=int(rid) if str(rid).isdigit() else -1, user_id=g.user.id).first()
@@ -296,7 +313,7 @@ def report():
             return error("Prescription not found", 404)
         for it in rx.items:
             add(as_item(SimpleNamespace(name=it.name, ingredient=it.generic or "")), it.name, "prescription",
-                f"{rx.title} ({rx.rx_date or 'no date'})")
+                f"{rx.title} ({rx.rx_date or 'no date'})", item_id=it.id)
     for x in extra:
         if not isinstance(x, dict):
             continue
@@ -304,6 +321,7 @@ def report():
         add(as_item(SimpleNamespace(name=name, ingredient=str(x.get("ingredient") or "")[:120])), name,
             str(x.get("source") or "prescription") if x.get("source") in ("manual", "prescription") else "prescription",
             "Added manually" if x.get("source") == "manual" else "This prescription")
+    repeats = [v for v in origins.values() if len(v["origins"]) > 1]
     checked = [(it, n, src, o) for it, n, src, o in entries if it]
     unmatched = [n for it, n, _, _ in entries if not it]
     truncated = len(checked) > MAX_ITEMS
@@ -329,11 +347,12 @@ def report():
     warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
     counts = {k: sum(1 for p in pairs if p["category"] == k)
               for k in ("high", "moderate", "low", "duplicate", "documented", "unknown")}
-    level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings
+    level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings or repeats
              else "low" if counts["low"] or counts["documented"] else "none")
-    log(g.user.id, f"Ran safety report on {len(checked)} medicines")
-    db.session.commit()
+    if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
+        log(g.user.id, f"Ran safety report on {len(checked)} medicines")
+        db.session.commit()
     return jsonify(connected=_predictor is not None, checked_at=date.today().isoformat(),
                    medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
-                   unmatched=unmatched, truncated=truncated, pairs=pairs, safety=warnings, counts=counts,
+                   unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
                    level=level, live_checked=live, live_apis=live_api.get_live_apis_status())

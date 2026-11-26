@@ -277,8 +277,9 @@ def _apply_ix(r, d):
 @admin_required
 def interactions_list():
     q = KnownInteraction.query
-    if term := (request.args.get("q") or "").strip().casefold()[:100]:
-        q = q.filter(db.or_(KnownInteraction.generic_a.like(f"%{term}%"), KnownInteraction.generic_b.like(f"%{term}%")))
+    # every word must match one side of the pair, so "warfarin aspirin" finds that exact pair
+    for term in (request.args.get("q") or "").replace("+", " ").casefold().split()[:4]:
+        q = q.filter(db.or_(KnownInteraction.generic_a.like(f"%{term[:60]}%"), KnownInteraction.generic_b.like(f"%{term[:60]}%")))
     if (sev := request.args.get("severity")) in SEVERITIES:
         q = q.filter_by(severity=sev)
     return page_of(q.order_by(KnownInteraction.generic_a, KnownInteraction.generic_b), _ix)

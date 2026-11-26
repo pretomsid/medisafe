@@ -132,7 +132,7 @@ function Checker() {
     setRunning(true);
     try {
       setReport(await api.report(manual.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
-        { prescription_ids: rxIds, include_current: includeCurrent }));
+        { prescription_ids: rxIds, include_current: includeCurrent, log: true }));
     } catch (e) { toast.error(e); } finally { setRunning(false); }
   }
 
@@ -227,6 +227,19 @@ function Checker() {
                 {report.level === "none" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
                 {report.truncated && <Alert tone="warning" className="mt-3">Only the first 10 medicines were checked. Run smaller groups to check the rest.</Alert>}
               </Card>
+
+              {!!report.repeats?.length && (
+                <Card>
+                  <CardHeader icon={<FileText className="size-4.5" />} title="Listed more than once" description="The same medicine appears in several of the lists you checked" />
+                  <CardBody className="space-y-2">
+                    {report.repeats.map((r) => (
+                      <Alert key={r.name} tone="warning" title={r.name}>
+                        Appears in: {r.origins.join(" · ")}. Make sure you aren&apos;t taking it twice. If both prescriptions are current, ask your doctor or pharmacist which one to follow.
+                      </Alert>
+                    ))}
+                  </CardBody>
+                </Card>
+              )}
 
               {report.safety.length > 0 && (
                 <Card>

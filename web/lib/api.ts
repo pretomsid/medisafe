@@ -8,6 +8,16 @@ import type {
   Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
+import { mutate } from "swr";
+
+/** After any change, refetch every cached GET so no page shows stale data (e.g. right after a correction). */
+// Skipped: read-only POSTs, and auth/account calls (the page navigates away; refetching would race with it)
+const NO_REFRESH = ["/interactions/report", "/interactions/check", "/auth/"];
+function refreshCaches(method: string, path: string) {
+  if (method === "GET" || NO_REFRESH.some((p) => path.startsWith(p)) || (method === "DELETE" && path === "/user")) return;
+  void mutate(() => true);
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -36,6 +46,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   const data = isJson ? await res.json().catch(() => ({})) : null;
   if (!isJson) throw new ApiError(res.ok ? "Unexpected server response" : `Server error (${res.status})`, res.status);
   if (!res.ok) throw new ApiError((data as { error?: string })?.error || "Request failed", res.status);
+  refreshCaches(method, path);
   return data as T;
 }
 
@@ -92,7 +103,7 @@ export const api = {
 
   // safety
   report: (extra: { name: string; ingredient?: string; source?: "manual" | "prescription" }[] = [], live = false,
-    opts: { prescription_ids?: number[]; include_current?: boolean } = {}) =>
+    opts: { prescription_ids?: number[]; include_current?: boolean; log?: boolean } = {}) =>
     request<InteractionReport>("POST", "/interactions/report", { extra, live, ...opts }),
 
   // schedule
@@ -120,7 +131,7 @@ export function uploadWithProgress(fd: FormData, onProgress: (pct: number) => vo
     xhr.onload = () => {
       let data: { error?: string } = {};
       try { data = JSON.parse(xhr.responseText); } catch { /* not json */ }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(data as RecordItem);
+      if (xhr.status >= 200 && xhr.status < 300) { refreshCaches("POST", "/records"); resolve(data as RecordItem); }
       else reject(new ApiError(data.error || (xhr.status === 413 ? "File is larger than 10 MB" : `Upload failed (${xhr.status})`), xhr.status));
     };
     xhr.onerror = () => reject(new ApiError(UNREACHABLE, 0));
