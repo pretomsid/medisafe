@@ -12,13 +12,12 @@ import { cn, fmtDate, initials } from "@/lib/utils";
 import { ADMIN_MENUS, PATIENT_MENUS, type NavMenu } from "./nav-items";
 import type { User } from "@/lib/types";
 
-/** Same look as the public site: sticky white top bar, logo, pill-style menus. No sidebar. */
+/** Logged-in layout: left sidebar (drawer on mobile) + top bar, using the same design system as the public site. */
 
 function isActive(path: string, href: string) {
   const root = href === "/app/" || href === "/admin/";
   return root ? path === href || path === href.slice(0, -1) : path.startsWith(href.replace(/\/$/, ""));
 }
-const menuActive = (path: string, m: NavMenu) => (m.href ? isActive(path, m.href) : !!m.items?.some((i) => isActive(path, i.href)));
 
 function useOutside(onOutside: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,78 +29,38 @@ function useOutside(onOutside: () => void) {
   return ref;
 }
 
-function DesktopMenu({ menu }: { menu: NavMenu }) {
-  const path = usePathname();
-  const [open, setOpen] = useState(false);
-  const ref = useOutside(() => setOpen(false));
-  const active = menuActive(path, menu);
-  const pill = cn("relative flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
-    active ? "text-ink" : "text-slate-500 hover:text-ink");
-  const underline = active && <span className="absolute inset-x-3.5 -bottom-0.5 mx-auto block h-0.5 w-4 rounded-full bg-brand-600" />;
-  if (menu.href) {
-    return <Link href={menu.href} className={pill} aria-current={active ? "page" : undefined}>{menu.label}{underline}</Link>;
-  }
-  return (
-    <div className="relative" ref={ref} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button className={pill} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true">
-        {menu.label} <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />{underline}
-      </button>
-      {open && (
-        <div className="absolute left-1/2 z-50 mt-2 w-80 -translate-x-1/2 animate-fade-in rounded-3xl border border-slate-200/80 bg-white p-2 shadow-lift">
-          {menu.items!.map((it) => {
-            const a = isActive(path, it.href);
-            return (
-              <Link key={it.href} href={it.href} onClick={() => setOpen(false)} aria-current={a ? "page" : undefined}
-                className={cn("flex items-start gap-3 rounded-2xl px-3 py-2.5 transition-colors", a ? "bg-brand-50" : "hover:bg-slate-50")}>
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", a ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-600")}>
-                  <it.icon className="size-4.5" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-ink">{it.label}</span>
-                  {it.description && <span className="block text-xs text-slate-500">{it.description}</span>}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MobilePanel({ menus, user, onClose }: { menus: NavMenu[]; user?: User; onClose: () => void }) {
+function SideNav({ menus, user, onNavigate }: { menus: NavMenu[]; user?: User; onNavigate?: () => void }) {
   const path = usePathname();
   const inAdmin = path.startsWith("/admin");
+  const link = (href: string, label: string, Icon: NavMenu["icon"]) => {
+    const active = isActive(path, href);
+    return (
+      <Link key={href} href={href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+        className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors",
+          active ? "bg-brand-600 text-white shadow-[0_6px_16px_-8px_rgb(79_91_213/0.8)]" : "text-slate-600 hover:bg-brand-50 hover:text-brand-800")}>
+        <Icon className={cn("size-4.5 shrink-0", active ? "text-white" : "text-brand-600")} />
+        {label}
+      </Link>
+    );
+  };
+  const singles = menus.filter((m) => m.href);
+  const groups = menus.filter((m) => m.items);
   return (
-    <div className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto border-t border-slate-100 bg-white px-5 pb-10 pt-4 lg:hidden">
-      <nav className="space-y-5" aria-label="Mobile">
-        {menus.map((m) => m.href ? (
-          <Link key={m.label} href={m.href} onClick={onClose}
-            className={cn("flex items-center gap-3 rounded-2xl px-3 py-3 text-[15px] font-semibold", isActive(path, m.href) ? "bg-brand-50 text-brand-700" : "text-ink")}>
-            <m.icon className="size-5 text-brand-600" /> {m.label}
-          </Link>
-        ) : (
-          <div key={m.label}>
-            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">{m.label}</p>
-            <div className="grid gap-1 sm:grid-cols-2">
-              {m.items!.map((it) => (
-                <Link key={it.href} href={it.href} onClick={onClose}
-                  className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[15px] font-medium",
-                    isActive(path, it.href) ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-50")}>
-                  <it.icon className="size-4.5 text-brand-600" /> {it.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
-        {user?.role === "admin" && (
-          <Link href={inAdmin ? "/app/" : "/admin/"} onClick={onClose}
-            className="flex items-center gap-2 rounded-2xl border border-dashed border-brand-300 px-3 py-3 text-sm font-semibold text-brand-700">
-            <ArrowLeftRight className="size-4" /> {inAdmin ? "Patient view" : "Admin panel"}
-          </Link>
-        )}
-      </nav>
-    </div>
+    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pb-6" aria-label="App">
+      <div className="space-y-0.5">{singles.map((m) => link(m.href!, m.label, m.icon))}</div>
+      {groups.map((g) => (
+        <div key={g.label}>
+          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.label}</p>
+          <div className="space-y-0.5">{g.items!.map((it) => link(it.href, it.label, it.icon))}</div>
+        </div>
+      ))}
+      {user?.role === "admin" && (
+        <Link href={inAdmin ? "/app/" : "/admin/"} onClick={onNavigate}
+          className="mx-1 mt-auto flex items-center gap-2 rounded-2xl border border-dashed border-brand-300 px-3 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+          <ArrowLeftRight className="size-4" /> {inAdmin ? "Patient view" : "Admin panel"}
+        </Link>
+      )}
+    </nav>
   );
 }
 
@@ -211,53 +170,67 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
   const blocking = !user && (!error || (error instanceof ApiError && error.status === 401));
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white print:bg-white">
-      <header className="no-print sticky top-0 z-40 border-b border-slate-100 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-5 lg:px-8">
-          <div className="flex items-center gap-2">
-            <Logo href={variant === "admin" ? "/admin/" : "/app/"} />
-            {variant === "admin" && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">Admin</span>}
-          </div>
-          <nav className="hidden flex-1 items-center justify-center gap-0.5 lg:flex" aria-label="Main">
-            {menus.map((m) => <DesktopMenu key={m.label} menu={m} />)}
-          </nav>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
-            {user ? (<>{variant === "patient" && <NotificationBell />}<UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
-            <button className="rounded-full p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setPanel((p) => !p)}
-              aria-label={panel ? "Close menu" : "Open menu"} aria-expanded={panel}>
-              {panel ? <X className="size-5" /> : <Menu className="size-5" />}
-            </button>
-          </div>
+    <div className="min-h-dvh bg-canvas print:bg-white">
+      {/* desktop sidebar */}
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-68 flex-col border-r border-slate-200/70 bg-white lg:flex">
+        <div className="flex h-16 items-center gap-2 px-6">
+          <Logo href={variant === "admin" ? "/admin/" : "/app/"} />
+          {variant === "admin" && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">Admin</span>}
         </div>
-      </header>
-      {panel && <MobilePanel menus={menus} user={user} onClose={() => setPanel(false)} />}
+        <SideNav menus={menus} user={user} />
+      </aside>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-14 pt-4 sm:px-5 lg:px-8">
-        {error && !(error instanceof ApiError && error.status === 401) ? (
-          <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white p-8 text-center shadow-soft">
-            <p className="font-semibold text-ink">Couldn&apos;t reach MediSafe</p>
-            <p className="mt-1 text-sm text-slate-500">{error.message}</p>
-          </div>
-        ) : blocking ? (
-          <div className="space-y-4" aria-busy="true"><Skeleton className="h-40 rounded-[2rem]" /><Skeleton className="h-64" /></div>
-        ) : forbidden ? (
-          <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white p-10 text-center shadow-soft">
-            <ShieldCheck className="mx-auto size-8 text-slate-400" />
-            <p className="mt-3 font-semibold text-ink">Admins only</p>
-            <p className="mt-1 text-sm text-slate-500">Your account doesn&apos;t have access to the admin panel.</p>
-            <Link href="/app/" className="mt-4 inline-block text-sm font-semibold text-brand-600">Back to dashboard</Link>
-          </div>
-        ) : (
-          children
-        )}
-      </main>
-
-      <footer className="no-print border-t border-slate-100 bg-canvas">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-          <span className="flex items-center gap-1.5"><ShieldAlert className="size-3.5" /> MediSafe is for information only and doesn&apos;t replace your doctor or pharmacist.</span>
-          <span>In an emergency, contact a doctor or call 999.</span>
+      {/* mobile drawer */}
+      {panel && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setPanel(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-[84%] max-w-xs animate-fade-in flex-col bg-white">
+            <div className="flex h-16 items-center justify-between px-5">
+              <Logo href={variant === "admin" ? "/admin/" : "/app/"} />
+              <button onClick={() => setPanel(false)} className="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label="Close menu"><X className="size-5" /></button>
+            </div>
+            <SideNav menus={menus} user={user} onNavigate={() => setPanel(false)} />
+          </aside>
         </div>
-      </footer>
+      )}
+
+      <div className="flex min-h-dvh flex-col lg:pl-68 print:pl-0">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/70 bg-white/85 px-4 backdrop-blur-md sm:px-6">
+          <button className="rounded-full p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setPanel(true)} aria-label="Open menu">
+            <Menu className="size-5" />
+          </button>
+          <div className="lg:hidden"><Logo href={variant === "admin" ? "/admin/" : "/app/"} /></div>
+          <div className="flex-1" />
+          {user ? (<>{variant === "patient" && <NotificationBell />}<UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
+        </header>
+
+        <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pb-12 pt-5 sm:px-6 lg:px-8">
+          {error && !(error instanceof ApiError && error.status === 401) ? (
+            <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white p-8 text-center shadow-soft">
+              <p className="font-semibold text-ink">Couldn&apos;t reach MediSafe</p>
+              <p className="mt-1 text-sm text-slate-500">{error.message}</p>
+            </div>
+          ) : blocking ? (
+            <div className="space-y-4" aria-busy="true"><Skeleton className="h-40 rounded-[2rem]" /><Skeleton className="h-64" /></div>
+          ) : forbidden ? (
+            <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white p-10 text-center shadow-soft">
+              <ShieldCheck className="mx-auto size-8 text-slate-400" />
+              <p className="mt-3 font-semibold text-ink">Admins only</p>
+              <p className="mt-1 text-sm text-slate-500">Your account doesn&apos;t have access to the admin panel.</p>
+              <Link href="/app/" className="mt-4 inline-block text-sm font-semibold text-brand-600">Back to dashboard</Link>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
+
+        <footer className="no-print border-t border-slate-200/70 bg-white">
+          <div className="mx-auto flex max-w-[1240px] flex-col gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <span className="flex items-center gap-1.5"><ShieldAlert className="size-3.5" /> MediSafe is for information only and doesn&apos;t replace your doctor or pharmacist.</span>
+            <span>In an emergency, contact a doctor or call 999.</span>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
