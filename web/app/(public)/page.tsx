@@ -72,11 +72,12 @@ export default function Landing() {
           <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f, i) => {
               const big = i === 0;
+              const wide = i === FEATURES.length - 1;   // fills the last row next to the tall first card
               return (
                 <article key={f.title}
-                  className={big
+                  className={(wide ? "lg:col-span-2 " : "") + (big
                     ? "relative overflow-hidden rounded-3xl bg-brand-600 p-7 text-white md:row-span-2"
-                    : "group rounded-3xl border border-slate-200/80 bg-white p-7 transition-shadow hover:shadow-lift"}>
+                    : "group rounded-3xl border border-slate-200/80 bg-white p-7 transition-shadow hover:shadow-lift")}>
                   <div className={big ? "grid size-12 place-items-center rounded-2xl bg-white/15" : "grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-600"}>
                     <f.icon className="size-5.5" />
                   </div>

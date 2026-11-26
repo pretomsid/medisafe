@@ -1,6 +1,7 @@
 """Patient data API: profile, records, medications, catalog, notifications, activity।
 প্রতিটা query-তে user_id দিয়ে filter করা হয়, তাই কেউ অন্যের data দেখতে পারে না।"""
 import io
+import re
 import os
 import uuid
 from datetime import date
@@ -184,18 +185,42 @@ def _read_prescription(data, ext):
     """Run the AI reader and match each medicine to the catalog (so ingredient/strength can be filled in)."""
     res = prescription_extract.extract(data, ext)
     for m in res.get("medicines", []):
-        m["match"] = _catalog_match(m.get("name"))
+        m["match"] = _catalog_match(m.get("name"), m.get("strength"))
     res["imported"] = False
     return res
 
 
-def _catalog_match(name):
+def _norm_strength(v):
+    return re.sub(r"\s+", "", (v or "").lower())
+
+
+ORAL_SOLID = ("tablet", "capsule")
+
+
+def _catalog_match(name, strength=None):
+    """Brand name -> catalogue product. A brand often has several products (e.g. capsule and injection), so prefer
+    the written strength, then oral tablets/capsules. If the products left still differ in form or strength, the
+    match is marked ambiguous and the review screen asks the patient to check it."""
     n = (name or "").strip()
     if len(n) < 2:
         return None
-    p = (Product.query.filter(db.func.lower(Product.brand) == n.lower()).first()
-         or Product.query.filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first())
-    return {"id": p.id, "brand": p.brand, "generic": p.generic, "strength": p.strength} if p else None
+    cands = Product.query.filter(db.func.lower(Product.brand) == n.lower()).all()
+    if not cands:
+        p = Product.query.filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first()
+        cands = [p] if p else []
+    if not cands:
+        return None
+    want = _norm_strength(strength)
+
+    def score(p):
+        st = _norm_strength(p.strength)
+        return (2 if want and (st == want or st.startswith(want)) else 0) +                (1 if any(f in (p.form or "").lower() for f in ORAL_SOLID) else 0)
+    best = max(score(p) for p in cands)
+    top = [p for p in cands if score(p) == best]
+    p = top[0]
+    ambiguous = len({(x.form, x.strength) for x in top}) > 1 or (want and best < 2 and len(cands) > 1)
+    return {"id": p.id, "brand": p.brand, "generic": p.generic, "strength": p.strength, "form": p.form,
+            "ambiguous": bool(ambiguous)}
 
 
 _BRANDS = {}
@@ -236,7 +261,7 @@ def typed_prescription():
     if not meds:
         return error("Type at least one medicine name")
     for m in meds:
-        m["match"] = _catalog_match(m["name"]) or _generic_match(m["name"])
+        m["match"] = _catalog_match(m["name"], m.get("strength")) or _generic_match(m["name"])
     r = Record(user_id=g.user.id, title=title, category="Prescription", record_date=rdate,
                extracted={"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
                           "medicines": meds, "imported": False, "engine": "manual"})
@@ -260,7 +285,7 @@ def read_record_text(rid):
     manual = bool((request.get_json(silent=True) or {}).get("manual"))   # typed by the user: keep every name
     meds = (text_match.parse_manual if manual else text_match.find_medicines)(txt, _brand_index())
     for m in meds:
-        m["match"] = _catalog_match(m["name"]) or (_generic_match(m["name"]) if manual else None)
+        m["match"] = _catalog_match(m["name"], m.get("strength")) or (_generic_match(m["name"]) if manual else None)
     if meds:
         r.extracted = {"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
                        "medicines": meds, "imported": False, "engine": "manual" if manual else "browser-ocr"}
@@ -562,5 +587,7 @@ def read_all():
 @bp.get("/activity")
 @login_required
 def activity():
-    q = Activity.query.filter_by(user_id=g.user.id).order_by(Activity.id.desc()).limit(10)
+    limit = request.args.get("limit", "10")
+    limit = max(1, min(int(limit), 200)) if limit.isdigit() else 10
+    q = Activity.query.filter_by(user_id=g.user.id).order_by(Activity.id.desc()).limit(limit)
     return jsonify([a.to_dict() for a in q])

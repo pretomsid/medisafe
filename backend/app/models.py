@@ -74,6 +74,7 @@ class Record(db.Model):
     note = db.Column(db.String(255), default="")
     extracted = db.Column(db.JSON)                          # AI-read prescription (suggestion only, user confirms)
     file_data = db.deferred(db.Column(db.LargeBinary))      # file bytes kept in the DB so it survives serverless /tmp loss
+    created = db.Column(db.DateTime, default=datetime.now)
 
     def to_dict(self):
         return {"id": self.id, "title": self.title, "cat": self.category,
@@ -282,3 +283,37 @@ class PrescriptionItem(db.Model):
                 "pattern": self.pattern(), "duration_text": self.duration_text or "",
                 "duration_days": self.duration_days, "meal": self.meal or "", "instructions": self.instructions or "",
                 "uncertain": bool(self.uncertain)}
+
+
+class AuditLog(db.Model):
+    """Every admin change. Stores what changed in the catalogue/accounts, never patient health data."""
+    id = db.Column(db.Integer, primary_key=True)
+    admin_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), index=True)
+    action = db.Column(db.String(40), nullable=False)       # create / update / delete / role / disable ...
+    entity = db.Column(db.String(40), nullable=False)       # product / generic / interaction / user / report
+    entity_id = db.Column(db.Integer)
+    detail = db.Column(db.JSON)
+    created = db.Column(db.DateTime, default=datetime.now, index=True)
+
+    def to_dict(self, admin_email=""):
+        return {"id": self.id, "admin": admin_email, "action": self.action, "entity": self.entity,
+                "entity_id": self.entity_id, "detail": self.detail or {}, "created": self.created.isoformat()}
+
+
+class DataReport(db.Model):
+    """A patient's report that some medicine information looks wrong. Reviewed by admins."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="SET NULL"))
+    field = db.Column(db.String(40))
+    message = db.Column(db.String(1000), nullable=False)
+    status = db.Column(db.String(10), default="open", index=True)     # open / resolved / rejected
+    admin_note = db.Column(db.String(500))
+    created = db.Column(db.DateTime, default=datetime.now)
+    resolved = db.Column(db.DateTime)
+
+    def to_dict(self):
+        return {"id": self.id, "product_id": self.product_id, "field": self.field or "", "message": self.message,
+                "status": self.status, "admin_note": self.admin_note or "",
+                "created": self.created.isoformat() if self.created else "",
+                "resolved": self.resolved.isoformat() if self.resolved else ""}

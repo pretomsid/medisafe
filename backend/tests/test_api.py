@@ -452,6 +452,8 @@ def test_static_export_is_served(tmp_path):
     (out / "login" / "index.html").write_text("login page")
     (out / "404.html").write_text("missing")
     (out / "_next" / "static" / "a.js").write_text("js")
+    (out / "app" / "upload" / "__next.app" / "upload").mkdir(parents=True)
+    (out / "app" / "upload" / "__next.app" / "upload" / "__PAGE__.txt").write_text("rsc")
 
     class C(TestConfig):
         FRONTEND_DIR = str(out)
@@ -459,6 +461,7 @@ def test_static_export_is_served(tmp_path):
     assert c.get("/").data == b"home"
     assert c.get("/login/").data == b"login page"
     assert c.get("/_next/static/a.js").data == b"js"
+    assert c.get("/app/upload/__next.app.upload.__PAGE__.txt").data == b"rsc"
     r = c.get("/nope/")
     assert r.status_code == 404 and r.data == b"missing"
     assert c.get("/api/nope").get_json()["error"] == "Not found"
@@ -661,3 +664,98 @@ def test_model_prediction_never_overrides_verified_severity(client_ddi, monkeypa
     monkeypatch.setattr(interactions, "_predictor", lambda a, b: {"category": "low", "confidence": 0.99})
     r = check(client_ddi, "Alpha", "Delta")["pairs"][0]
     assert r["category"] == "high" and r["basis"] == "verified" and r["predicted"]
+
+
+def test_dashboard_summary(client):
+    from datetime import date
+    register(client)
+    rid = _typed(client, "Alpha 500 mg 1+0+1 7 days")
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": date.today().isoformat(),
+                                            "items": draft["items"], "add_to_medicines": True})
+    d = client.get("/api/dashboard").get_json()
+    assert d["prescriptions"] == 1 and d["active_medicines"] == 1 and d["pending_review"] == 0
+    assert d["today"]["summary"]["total"] == 2 and d["next_dose"]["name"] == "Alpha"
+    assert d["expense"]["total"] == 16.8
+
+
+# ---------- Admin ----------
+def _make_admin(client, email="admin@test.com"):
+    register(client, email)
+    out = client.application.test_cli_runner().invoke(args=["create-admin", email])
+    assert "now an admin" in out.output
+
+
+def test_admin_endpoints_reject_patients(client):
+    register(client)
+    for path in ("/api/admin/stats", "/api/admin/users", "/api/admin/products", "/api/admin/interactions",
+                 "/api/admin/reports", "/api/admin/audit", "/api/admin/generics", "/api/admin/manufacturers"):
+        assert client.get(path).status_code == 403, path
+    assert client.put("/api/admin/users/1", json={"role": "admin"}).status_code == 403
+    client.post("/api/auth/logout")
+    assert client.get("/api/admin/stats").status_code == 401
+
+
+def test_admin_users_have_no_health_data_and_role_changes_are_audited(client):
+    register(client, "p@test.com")
+    client.put("/api/user", json={"allergies": ["Penicillin"], "conditions": ["Asthma"]})
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    rows = client.get("/api/admin/users").get_json()["items"]
+    patient = next(r for r in rows if r["email"] == "p@test.com")
+    assert "allergies" not in patient and "conditions" not in patient
+    me = next(r for r in rows if r["email"] == "admin@test.com")
+    assert client.put(f"/api/admin/users/{me['id']}", json={"disabled": True}).status_code == 400
+    assert client.put(f"/api/admin/users/{patient['id']}", json={"disabled": True}).get_json()["disabled"] is True
+    assert client.get("/api/admin/audit").get_json()["items"][0]["action"] == "disable"
+    assert client.get("/api/admin/stats").get_json()["users"] == 2
+
+
+def test_admin_edits_prices_and_interactions(client):
+    _make_admin(client)
+    p = pid(client, "Alpha")
+    r = client.put(f"/api/admin/products/{p}", json={"price": 1.5, "price_source": "Pharmacy survey"})
+    assert r.status_code == 200 and r.get_json()["price"] == 1.5 and r.get_json()["price_source"] == "Pharmacy survey"
+    assert client.put(f"/api/admin/products/{p}", json={"price": -1}).status_code == 400
+    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "strength": "500 mg",
+                                                   "form": "Tablet", "maker": "Maker Z", "price": 2}).get_json()
+    assert new["price_source"] == "Entered by admin"
+    ix = client.post("/api/admin/interactions", json={"generic_a": "Paracetamol", "generic_b": "Acyclovir",
+                                                      "severity": "moderate", "text": "Test", "source": "Admin review"})
+    assert ix.status_code == 201 and ix.get_json()["generic_a"] == "acyclovir"   # stored sorted, lower case
+    assert client.post("/api/admin/interactions", json={"generic_a": "a", "generic_b": "b", "severity": "safe",
+                                                        "text": "x", "source": "y"}).status_code == 400
+    r = check(client, "Alpha", "Epsi")["pairs"][0]
+    assert r["category"] == "moderate" and r["basis"] == "verified"
+    iid = ix.get_json()["id"]
+    assert client.delete(f"/api/admin/interactions/{iid}").status_code == 200
+    assert client.delete(f"/api/admin/products/{new['id']}").status_code == 200
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "update:product" in actions and "create:interaction" in actions and "delete:product" in actions
+
+
+def test_data_reports_flow(client):
+    register(client)
+    p = pid(client, "Alpha")
+    assert client.post("/api/data-reports", json={"product_id": p, "message": ""}).status_code == 400
+    assert client.post("/api/data-reports", json={"product_id": p, "field": "price", "message": "Price is wrong"}).status_code == 201
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    items = client.get("/api/admin/reports?status=open").get_json()["items"]
+    assert items[0]["product"]["brand"] == "Alpha"
+    r = client.put(f"/api/admin/reports/{items[0]['id']}", json={"status": "resolved", "admin_note": "Fixed"})
+    assert r.get_json()["status"] == "resolved"
+
+
+def test_brand_match_prefers_written_strength_and_oral_form(client):
+    from app.models import Product, db
+    with client.application.app_context():
+        db.session.add_all([Product(source_id="s1", brand="Seclo", generic="Omeprazole", strength="40 mg/vial", form="IV Injection"),
+                            Product(source_id="s2", brand="Seclo", generic="Omeprazole", strength="40 mg", form="Capsule (Delayed Release)"),
+                            Product(source_id="s3", brand="Seclo", generic="Omeprazole", strength="20 mg", form="Capsule (Delayed Release)")])
+        db.session.commit()
+    register(client)
+    first = client.get(f"/api/records/{_typed(client, 'Seclo 20 mg 1+0+0')}/draft").get_json()["items"][0]
+    second =client.get(f"/api/records/{_typed(client, 'Seclo')}/draft").get_json()["items"][0]
+    assert first["form"].startswith("Capsule") and first["strength"] == "20 mg" and first["uncertain"] is False
+    assert second["form"].startswith("Capsule") and second["uncertain"] is True     # 20 mg or 40 mg? ask the patient

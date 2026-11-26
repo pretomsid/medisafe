@@ -50,9 +50,9 @@ export function Alert({ tone = "info", title, children, className, action }: {
 }) {
   const { box, icon: Icon } = alertStyle[tone];
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={cn("flex gap-3 rounded-2xl border p-4 text-sm", box, className)}>
+    <div role={tone === "danger" ? "alert" : "status"} className={cn("flex flex-wrap items-start gap-3 rounded-2xl border p-4 text-sm", box, className)}>
       <Icon className="mt-0.5 size-4.5 shrink-0" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         {title && <p className="font-semibold">{title}</p>}
         {children && <div className={cn(title && "mt-0.5", "leading-relaxed opacity-90")}>{children}</div>}
       </div>

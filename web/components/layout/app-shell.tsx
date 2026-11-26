@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { useNotifications, useUser } from "@/lib/hooks";
 import { cn, fmtDate, initials } from "@/lib/utils";
-import type { NavGroup } from "./nav-items";
+import { ADMIN_NAV, PATIENT_NAV, type NavGroup } from "./nav-items";
 import type { User } from "@/lib/types";
 
 function isActive(path: string, href: string) {
@@ -139,7 +139,9 @@ function NotificationBell() {
   );
 }
 
-export function AppShell({ groups, children, requireAdmin }: { groups: NavGroup[]; children: React.ReactNode; requireAdmin?: boolean }) {
+export function AppShell({ variant, children }: { variant: "patient" | "admin"; children: React.ReactNode }) {
+  const groups = variant === "admin" ? ADMIN_NAV : PATIENT_NAV;
+  const requireAdmin = variant === "admin";
   const { data: user, error } = useUser();
   const router = useRouter();
   const path = usePathname();

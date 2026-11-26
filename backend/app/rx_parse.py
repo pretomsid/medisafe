@@ -74,7 +74,7 @@ def draft_item(m, position=0):
         "product_id": match.get("id"),
         "generic": match.get("generic") or "",
         "strength": (m.get("strength") or match.get("strength") or "")[:60],
-        "form": "",
+        "form": match.get("form") or "",
         "dose": (m.get("dose") or "")[:60],
         "frequency": freq[:60],
         "pattern": pattern,
@@ -82,7 +82,8 @@ def draft_item(m, position=0):
         "duration_days": parse_duration(dur),
         "meal": parse_meal(m.get("instructions"), freq, m.get("raw")),
         "instructions": (m.get("instructions") or "")[:255],
-        # unsure if the reader said so, or if the name couldn't be matched to the catalogue
-        "uncertain": bool(m.get("uncertain")) or not match,
+        # unsure if the reader said so, the name isn't in the catalogue, or the brand has several products
+        # (e.g. capsule and injection) that the written strength doesn't tell apart
+        "uncertain": bool(m.get("uncertain")) or not match or bool(match.get("ambiguous")),
         "matched": bool(match),
     }

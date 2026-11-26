@@ -1,6 +1,8 @@
 import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
 
-export const cn = (...v: ClassValue[]) => clsx(v);
+/** Joins class names; later Tailwind classes win over conflicting earlier ones (e.g. bg-white vs bg-brand-950). */
+export const cn = (...v: ClassValue[]) => twMerge(clsx(v));
 
 export const taka = (n: number | null | undefined, digits = 2) =>
   n == null || Number.isNaN(n) ? "—" : `৳${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;

@@ -250,8 +250,13 @@ def screen_medication(user, med, others):
         r = check_pair(item, o)
         if r["category"] != "unknown":
             label = r["category"].title() if r["category"] in ORDER else r["category"]
-            found.append({"title": f"Possible interaction: {item.brand} + {o.brand}",
-                          "text": f"{label}. {(r['predicted'] or (r['verified'] or [''])[0])}"[:255]})
+            if r.get("basis") == "predicted":   # say plainly that this is a model estimate, not a record
+                found.append({"title": f"Model estimate (not verified): {item.brand} + {o.brand}",
+                              "text": f"{label} risk estimated by a statistical model; no verified record. "
+                                      f"Ask your pharmacist. ({r['predicted']})"[:255]})
+            else:
+                found.append({"title": f"Possible interaction: {item.brand} + {o.brand}",
+                              "text": f"{label}. {(r['verified'] or [r['predicted'] or ''])[0]}"[:255]})
     for w in safety.screen(user, [(item.brand, ingredients(item))]):
         found.append({"title": f"{w['kind'].title()} warning: {item.brand}", "text": w["text"][:255]})
     for f in found:

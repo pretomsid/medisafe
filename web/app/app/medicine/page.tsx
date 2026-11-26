@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpenText, Building2, FlaskConical, Info, Pill, Plus, Scale, ShieldAlert, ThermometerSnowflake,
+  ArrowLeft, BookOpenText, Building2, Flag, FlaskConical, Info, Pill, Plus, Scale, ShieldAlert, ThermometerSnowflake,
 } from "lucide-react";
+import { ReportIssueModal } from "@/components/medicine/report-issue-modal";
 import { Card } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Badge, Disclaimer, EmptyState, ErrorState, Skeleton, SourceTag } from "@/components/ui/feedback";
@@ -53,6 +54,7 @@ function Detail() {
     id ? `/catalog/${id}?live=0` : null);
   const [tab, setTab] = useState<Tab>("overview");
   const [adding, setAdding] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   if (!id) return <EmptyState icon={Pill} title="No medicine selected" action={<ButtonLink href="/app/search/">Search medicines</ButtonLink>} />;
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
@@ -93,6 +95,7 @@ function Detail() {
           <ButtonLink href={`/app/compare-brands/?id=${m.id}`} variant="secondary"><Scale className="size-4" /> Compare brands</ButtonLink>
           <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" /> Add to my medicines</Button>
           <ButtonLink href={`/app/interactions/?add=${encodeURIComponent(m.brand)}`} variant="ghost"><ShieldAlert className="size-4" /> Check interactions</ButtonLink>
+          <Button variant="ghost" className="ml-auto text-slate-500" onClick={() => setReporting(true)}><Flag className="size-4" /> Report an issue</Button>
         </div>
       </Card>
 
@@ -163,6 +166,7 @@ function Detail() {
         </div>
       </Card>
 
+      {reporting && <ReportIssueModal productId={m.id} name={m.brand} onClose={() => setReporting(false)} />}
       {adding && (
         <MedicineFormModal open onClose={() => setAdding(false)}
           initial={{ name: m.brand, ingredient: m.generic, strength: m.strength }} />

@@ -76,10 +76,25 @@ else:
           "New accounts will be lost on cold start / between instances.")
 
 
+def _session_secret():
+    """Must be identical on every serverless instance. Never a value written in the source code:
+    1. SECRET_KEY env var (recommended); 2. derived from the private DATABASE_URL, which every instance shares;
+    3. otherwise a random key (demo mode: sessions may not survive across instances)."""
+    import hashlib
+    import secrets
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    if EXTERNAL_DB:
+        print("WARNING: SECRET_KEY not set; deriving the session key from DATABASE_URL. Set SECRET_KEY.")
+        return hashlib.sha256(("medisafe-session:" + EXTERNAL_DB).encode()).hexdigest()
+    print("WARNING: SECRET_KEY not set; using a random per-instance key (demo only).")
+    return secrets.token_hex(32)
+
+
 class VercelConfig(Config):
     # Must be identical on every serverless instance, otherwise session cookies from one
     # instance are rejected by another (looks like "login not working").
-    SECRET_KEY = os.environ.get("SECRET_KEY", "medisafe-production-session-secret-key-2026")
+    SECRET_KEY = _session_secret()
     SQLALCHEMY_DATABASE_URI = DB_URI
     SQLALCHEMY_ENGINE_OPTIONS = ENGINE_OPTIONS
     UPLOAD_FOLDER = TMP_UPLOADS

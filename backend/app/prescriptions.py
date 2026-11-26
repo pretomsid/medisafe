@@ -375,3 +375,37 @@ def compare_prescriptions():
     return jsonify(a=a.to_dict(items=False), b=b.to_dict(items=False), added=added, removed=removed,
                    changed=changed, unchanged=unchanged,
                    note="This lists differences only. Ask the prescribing clinician about any change.")
+
+
+# ---------- Dashboard summary ----------
+@bp.get("/dashboard")
+@login_required
+def dashboard():
+    from .models import Notification
+    from .schedule import schedule as _schedule_view
+    rxs = Prescription.query.filter_by(user_id=g.user.id).order_by(Prescription.rx_date.desc(), Prescription.created.desc()).all()
+    since = (date.today() - timedelta(days=30)).isoformat()
+    recent_cost, priced, items = 0.0, 0, 0
+    for rx in rxs:
+        if (rx.rx_date or "") >= since:
+            for it in rx.items:
+                items += 1
+                c = _cost(it)
+                if c.get("estimate") is not None:
+                    recent_cost += c["estimate"]
+                    priced += 1
+    today = _schedule_view().get_json()
+    now = datetime.now().strftime("%H:%M")
+    upcoming = [d for d in today["doses"] if d["status"] in (None, "snoozed")]
+    nxt = next((d for d in upcoming if (d["snooze_until"] or d["time"]) >= now), upcoming[0] if upcoming else None)
+    warnings = Notification.query.filter_by(user_id=g.user.id, type="Interaction", read=False).order_by(
+        Notification.id.desc()).limit(5).all()
+    pending = Record.query.filter_by(user_id=g.user.id, category="Prescription").count() - sum(1 for r in rxs if r.record_id)
+    return jsonify(
+        prescriptions=len(rxs), pending_review=max(pending, 0),
+        active_medicines=Medication.query.filter_by(user_id=g.user.id, status="Current").count(),
+        today=today, next_dose=nxt,
+        recent=[{**r.to_dict(items=False), "medicines": [i.name for i in r.items]} for r in rxs[:3]],
+        warnings=[w.to_dict() for w in warnings],
+        expense={"total": round(recent_cost, 2) if priced else None, "priced": priced, "items": items, "since": since},
+        profile_complete=bool(g.user.dob or g.user.allergies or g.user.conditions))
