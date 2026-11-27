@@ -4,7 +4,7 @@
  * so the HttpOnly session cookie is sent automatically.
  */
 import type {
-  Activity, AlternativesResponse, AssistantAnswer, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
+  Activity, AlternativesResponse, AssistantAnswer, PriceEstimate, PriceRequestItem, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
   Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
@@ -125,6 +125,9 @@ export const api = {
   // assistant (uses the configured Gemini / Claude key on the server)
   assistantStatus: () => request<{ configured: boolean; message: string | null }>("GET", "/assistant/status"),
   ask: (question: string, lang: "en" | "bn") => request<AssistantAnswer>("POST", "/assistant", { question, lang }),
+
+  // whole-prescription price calculator (nothing is saved)
+  estimatePrices: (items: PriceRequestItem[]) => request<PriceEstimate>("POST", "/prices/estimate", { items }),
 
   // admin data
   adminImport: (fd: FormData) => request<{ imported: Record<string, number>; skipped: string[] }>("POST", "/admin/import", fd),

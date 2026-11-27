@@ -31,7 +31,7 @@ def create_app(config=Config):
     app.config.from_object(config)
     db.init_app(app)
 
-    from . import admin, assistant, auth, interactions, prescriptions, routes, schedule, seed
+    from . import admin, assistant, auth, interactions, prescriptions, prices, routes, schedule, seed
     app.register_blueprint(auth.bp)
     app.register_blueprint(routes.bp)
     app.register_blueprint(interactions.bp)
@@ -40,6 +40,7 @@ def create_app(config=Config):
     app.register_blueprint(admin.bp)
     app.register_blueprint(admin.public)
     app.register_blueprint(assistant.bp)
+    app.register_blueprint(prices.bp)
     app.cli.add_command(admin.create_admin_command)
     app.cli.add_command(seed.import_catalog_command)
     app.cli.add_command(seed.clear_legacy_data_command)

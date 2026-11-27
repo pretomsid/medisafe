@@ -902,3 +902,33 @@ def test_checker_resolves_generic_names_from_catalogue_without_monographs(client
     d = client.post("/api/interactions/report", json={"include_current": False, "extra": [
         {"name": "Paracetamol", "source": "manual"}, {"name": "Alpha", "source": "manual"}]}).get_json()
     assert d["unmatched"] == [] and d["pairs"][0]["category"] == "duplicate"
+
+
+# ---------- Whole-prescription price calculator ----------
+def test_prescription_price_estimate(client):
+    register(client)
+    r = client.post("/api/prices/estimate", json={"items": [
+        {"name": "Alpha", "strength": "500 mg", "pattern": {"morning": 1, "noon": 0, "evening": 0, "night": 1}, "duration_days": 7},
+        {"name": "Epsi", "pattern": {"morning": 1, "noon": 0, "evening": 0, "night": 0}},          # no duration
+        {"name": "Epsi", "quantity": 10},                                                           # quantity typed
+        {"name": "Gamma"},                                                                          # syrup
+        {"name": "Mysterium", "duration_days": 5},                                                  # not in catalogue
+    ]}).get_json()
+    a, no_dur, typed, syrup, unknown = r["items"]
+    assert a["quantity"] == 14 and a["quantity_source"] == "prescription" and a["estimate"] == 16.8   # 1.20 x 14
+    assert a["cheapest"]["product"]["brand"] == "Beta" and a["cheapest"]["saving"] == 4.2               # 0.90 x 14 = 12.60
+    assert no_dur["estimate"] is None and "Duration not specified" in no_dur["reason"]                # never guessed
+    assert typed["quantity_source"] == "entered" and typed["estimate"] == 90.0
+    assert syrup["estimate"] is None and "per tablet" in syrup["reason"]
+    assert unknown["product"] is None and "catalogue" in unknown["reason"]
+    assert r["total"] == 106.8 and r["priced"] == 2 and r["count"] == 5
+    assert r["cheapest_total"] == 102.6 and r["saving"] == 4.2
+
+
+def test_prescription_price_estimate_validation(client):
+    register(client)
+    assert client.post("/api/prices/estimate", json={"items": []}).status_code == 400
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "quantity": -3}]}).status_code == 400
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "duration_days": 999}]}).status_code == 400
+    client.post("/api/auth/logout")
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha"}]}).status_code == 401

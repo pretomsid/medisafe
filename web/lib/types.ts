@@ -349,3 +349,38 @@ export interface AssistantAnswer {
   label?: string;
   lang?: "en" | "bn";
 }
+
+export interface PriceLine {
+  name: string;
+  strength: string;
+  product: CatalogItem | null;
+  unit_price: number | null;
+  unit: string | null;
+  per_day: number | null;
+  duration_days: number | null;
+  quantity: number | null;
+  quantity_source: "prescription" | "entered" | null;
+  estimate: number | null;
+  reason: string | null;
+  cheapest: { product: CatalogItem; unit_price: number; estimate: number | null; saving: number | null } | null;
+}
+
+export interface PriceEstimate {
+  items: PriceLine[];
+  total: number | null;
+  priced: number;
+  count: number;
+  cheapest_total: number | null;
+  saving: number | null;
+  demo: boolean;
+  note: string;
+}
+
+export interface PriceRequestItem {
+  name: string;
+  strength?: string;
+  product_id?: number | null;
+  pattern?: Pattern | null;
+  duration_days?: number | null;
+  quantity?: number | null;
+}

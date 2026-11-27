@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Calculator, Plus, Scale, Search, Trash2 } from "lucide-react";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Calculator, FileText, Pill, Plus, Scale, Search, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DemoBadge, DemoBanner, Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
+import { PrescriptionPrice } from "@/components/prices/prescription-price";
+import { Tabs } from "@/components/ui/tabs";
 import { useApi } from "@/lib/hooks";
 import { useDebounced } from "@/lib/use-debounce";
 import type { CatalogItem } from "@/lib/types";
@@ -15,7 +18,7 @@ import { taka } from "@/lib/utils";
 
 type Line = { item: CatalogItem; qty: number };
 
-export default function PricesPage() {
+function SingleMedicines() {
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 300);
   const { data, isLoading } = useApi<CatalogItem[]>(dq.length >= 2 ? `/catalog?${new URLSearchParams({ q: dq, limit: "8" })}` : null);
@@ -30,9 +33,6 @@ export default function PricesPage() {
 
   return (
     <>
-      <PageHeader icon={Scale} eyebrow="Medicines" title="Medicine price checker"
-        description="Look up listed prices and estimate what a course will cost. Enter the quantity from your prescription; MediSafe never guesses it." />
-
       {(data?.some((p) => p.is_demo) || lines.some((l) => l.item.is_demo)) && <DemoBanner className="mb-5" />}
       <div className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
         <Card>
@@ -114,4 +114,28 @@ export default function PricesPage() {
       </div>
     </>
   );
+}
+
+type Mode = "prescription" | "single";
+
+function PricesInner() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const mode: Mode = params.get("mode") === "single" ? "single" : "prescription";
+  return (
+    <>
+      <PageHeader icon={Scale} eyebrow="Medicines" title="Medicine price checker"
+        description="Work out what a whole prescription costs, or look up single medicines. Quantities come from your prescription or what you enter; MediSafe never guesses them.">
+        <Tabs value={mode} onChange={(m) => router.replace(m === "single" ? "/app/prices/?mode=single" : "/app/prices/", { scroll: false })} className="w-fit bg-white/80" tabs={[
+          { id: "prescription", label: <span className="flex items-center gap-1.5"><FileText className="size-4" /> Whole prescription</span> },
+          { id: "single", label: <span className="flex items-center gap-1.5"><Pill className="size-4" /> Single medicines</span> },
+        ]} />
+      </PageHeader>
+      {mode === "prescription" ? <PrescriptionPrice /> : <SingleMedicines />}
+    </>
+  );
+}
+
+export default function PricesPage() {
+  return <Suspense fallback={<SkeletonRows rows={4} />}><PricesInner /></Suspense>;
 }
