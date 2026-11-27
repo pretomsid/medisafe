@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Bell, ChevronDown, LogOut, Menu, Settings, ShieldAlert, ShieldCheck, UserRound, X } from "lucide-react";
+import {
+  ArrowLeftRight, Bell, ChevronDown, ChevronRight, ClipboardCheck, FileText, LogOut, Menu, Pill, Printer, Settings, ShieldAlert, ShieldCheck,
+  UserRound, X, type LucideIcon,
+} from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
@@ -27,6 +30,61 @@ function useOutside(onOutside: () => void) {
     return () => document.removeEventListener("mousedown", close);
   }, [onOutside]);
   return ref;
+}
+
+/** Pages that aren't in the sidebar: [path prefix, section, title, icon]. */
+const EXTRA_PAGES: [string, string, string, LucideIcon][] = [
+  ["/app/review", "Prescriptions", "Review prescription", ClipboardCheck],
+  ["/app/prescriptions/view", "Prescriptions", "Prescription details", FileText],
+  ["/app/report", "Prescriptions", "Prescription report", Printer],
+  ["/app/medicine/", "Medicines", "Medicine details", Pill],
+  ["/app/profile", "Account", "Profile", UserRound],
+  ["/app/settings", "Account", "Settings", Settings],
+];
+
+/** Where clicking a section name in the breadcrumb goes. */
+const SECTION_HOME: Record<string, string> = {
+  Prescriptions: "/app/prescriptions/", Medicines: "/app/medicines/", Schedule: "/app/schedule/", Safety: "/app/interactions/",
+  Catalogue: "/admin/medicines/", Quality: "/admin/reports/",
+};
+
+/** "Section › Page" for the top bar, worked out from the sidebar structure. */
+function useCrumb(menus: NavMenu[]): { section?: string; title: string; icon: LucideIcon; sectionHref?: string } | null {
+  const path = usePathname();
+  const extra = EXTRA_PAGES.find(([prefix]) => path.startsWith(prefix));
+  if (extra) {
+    const [, section, title, icon] = extra;
+    return { section, title, icon, sectionHref: SECTION_HOME[section] };
+  }
+  for (const m of menus) {
+    if (m.href && isActive(path, m.href)) return { title: m.label, icon: m.icon };
+    const it = m.items?.find((i) => isActive(path, i.href));
+    if (it) return { section: m.label, title: it.label, icon: it.icon, sectionHref: SECTION_HOME[m.label] };
+  }
+  return null;
+}
+
+function Breadcrumb({ menus }: { menus: NavMenu[] }) {
+  const c = useCrumb(menus);
+  if (!c) return <div className="flex-1" />;
+  return (
+    <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 items-center gap-3 lg:flex">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><c.icon className="size-4.5" /></span>
+      <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+        {c.section && (
+          <>
+            <li className="shrink-0">
+              {c.sectionHref
+                ? <Link href={c.sectionHref} className="font-medium text-slate-500 hover:text-brand-700">{c.section}</Link>
+                : <span className="font-medium text-slate-500">{c.section}</span>}
+            </li>
+            <li aria-hidden className="shrink-0 text-slate-300"><ChevronRight className="size-4" /></li>
+          </>
+        )}
+        <li className="truncate font-display text-base font-bold text-ink" aria-current="page">{c.title}</li>
+      </ol>
+    </nav>
+  );
 }
 
 function SideNav({ menus, user, onNavigate }: { menus: NavMenu[]; user?: User; onNavigate?: () => void }) {
@@ -200,7 +258,8 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
             <Menu className="size-5" />
           </button>
           <div className="lg:hidden"><Logo href={variant === "admin" ? "/admin/" : "/app/"} /></div>
-          <div className="flex-1" />
+          <div className="flex-1 lg:hidden" />
+          <Breadcrumb menus={menus} />
           {user ? (<>{variant === "patient" && <NotificationBell />}<UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
         </header>
 
