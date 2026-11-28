@@ -58,6 +58,11 @@ def create_app(config=Config):
     app.cli.add_command(api_doc.export_api_docs_command)
     from . import catalog_import
     app.cli.add_command(catalog_import.import_hf_catalog_command)
+    from . import ddinter_import
+    app.cli.add_command(ddinter_import.import_ddinter_command)
+    app.cli.add_command(ddinter_import.map_ingredients_command)
+    from .sources import oushodh as oushodh_source
+    app.cli.add_command(oushodh_source.sync_oushodh_command)
 
     with app.app_context():
         from sqlalchemy import event

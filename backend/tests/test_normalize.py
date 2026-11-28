@@ -52,10 +52,10 @@ def test_look_alikes_are_never_accepted():
 
 
 def test_admin_synonyms_are_used():
-    idx = N.build_index(["Valaciclovir"])
-    assert N.match_ingredient("Valacyclovir", idx)["status"] == N.CANDIDATE
-    approved = N.match_ingredient("Valacyclovir", idx, synonyms={"valacyclovir": "valaciclovir"})
-    assert (approved["status"], approved["target"]) == (N.SYNONYM, "Valaciclovir")
+    idx = N.build_index(["Somatotropin"])
+    assert N.match_ingredient("Somatropin", idx)["status"] == N.CANDIDATE
+    approved = N.match_ingredient("Somatropin", idx, synonyms={"somatropin": "somatotropin"})
+    assert (approved["status"], approved["target"]) == (N.SYNONYM, "Somatotropin")
 
 
 def test_parse_strength_never_guesses():
@@ -86,3 +86,13 @@ def test_duplicate_key():
     a = N.duplicate_key("Isabgul Plus", "(3 gm+1 gm)/4 gm", "Powder", "Ibn Sina Pharmaceuticals Ltd.")
     b = N.duplicate_key("Isabgul Plus ", "(3 gm+1 gm)/4 gm", "powder", "Ibn Sina Pharmaceuticals Ltd.")
     assert a == b
+
+
+def test_salt_words_are_removed_one_at_a_time():
+    idx = N.build_index(["Zinc sulfate", "Zinc", "Clopidogrel", "Ethinylestradiol", "Scopolamine"])
+    r = N.match_ingredient("Zinc Sulfate Monohydrate", idx)
+    assert (r["status"], r["target"]) == (N.NORMALIZED, "Zinc sulfate")              # not just "zinc"
+    assert N.match_ingredient("Clopidogrel Bisulphate", idx)["target"] == "Clopidogrel"
+    assert N.match_ingredient("Ethinyl Estradiol", idx)["target"] == "Ethinylestradiol"
+    # hyoscine butylbromide is a different substance from scopolamine (hyoscine): never matched
+    assert N.match_ingredient("Hyoscine Butylbromide", idx)["status"] not in N.ACCEPTED

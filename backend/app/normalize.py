@@ -51,6 +51,20 @@ VERIFIED_SYNONYMS = {
     "thyroxine": "levothyroxine",
     "sodium valproate": "valproic acid",
     "esomeprazole magnesium": "esomeprazole",
+    # INN / USAN spelling or spacing variants of one substance
+    "ethinyl estradiol": "ethinylestradiol",
+    "phenoxymethyl penicillin": "phenoxymethylpenicillin",
+    "benzyl penicillin": "benzylpenicillin",
+    "glycerine": "glycerin",
+    "glycerol": "glycerin",
+    "betacarotene": "beta carotene",
+    "valacyclovir": "valaciclovir",
+    "torsemide": "torasemide",
+    "polymixin b": "polymyxin b",
+    "ibandronic acid": "ibandronate",
+    "alendronic acid": "alendronate",
+    "risedronic acid": "risedronate",
+    "ferrous sulfate": "ferrous sulfate anhydrous",
 }
 
 # Salt, ester and hydrate words that may follow the active moiety. Removed only from the end of the name, and only
@@ -63,7 +77,8 @@ SALT_WORDS = {
     "hemihydrate", "pentahydrate", "anhydrous", "axetil", "proxetil", "medoxomil", "tromethamine", "trometamol",
     "dipropionate", "propionate", "valerate", "furoate", "pivoxil", "cilexetil", "malate", "lactate", "gluconate",
     "nitrate", "oxalate", "pamoate", "embonate", "stearate", "palmitate", "estolate", "ethylsuccinate", "xinafoate",
-    "dimesylate", "carbonate", "bicarbonate", "chloride", "iodide", "sulfide", "base",
+    "dimesylate", "carbonate", "bicarbonate", "chloride", "iodide", "sulfide", "base", "bisulfate", "bisulphate",
+    "acetonide", "dihydrochloride", "hydrogen", "decanoate", "enanthate", "cypionate",
 }
 
 
@@ -194,9 +209,16 @@ def match_ingredient(name, index, synonyms=None, candidate_cutoff=0.88):
     n = norm_name(base)
     if n in normed:
         return res(NORMALIZED, normed[n], "spelling / notes")
+    # drop trailing salt / hydrate words one at a time, most specific first:
+    # "zinc sulfate monohydrate" -> "zinc sulfate" (a DDInter drug) before "zinc"
+    words = n.split(" ")
+    for cut in range(len(words) - 1, 0, -1):
+        if words[cut] not in SALT_WORDS:
+            break
+        head = " ".join(words[:cut])
+        if head in normed:
+            return res(NORMALIZED, normed[head], "salt separated", " ".join(words[cut:]))
     moiety, salt = salt_moiety(base)
-    if salt and moiety in normed:
-        return res(NORMALIZED, normed[moiety], "salt separated", salt)
     for key in (n, moiety, *[norm_name(x) for x in notes]):
         alt = syn.get(key)
         if alt and alt in normed:
