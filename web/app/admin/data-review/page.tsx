@@ -21,10 +21,11 @@ import { fmtDate, taka } from "@/lib/utils";
 type TabId = "sources" | "imports" | "ingredients" | "duplicates" | "prices" | "verification";
 
 type Sources = {
-  hf: { name: string; products: number; license: string };
+  bddrugbank: { name: string; products: number; license: string };
+  hf: { name: string; products: number; license: string; active: number };
   ddinter: { name: string; license: string; records: number; mapped_ingredients: number; ingredients: number };
   oushodh: { configured: boolean; ok: boolean | null; message: string | null; products: number; medicines?: number };
-  dgda: { available: boolean | null; message: string | null; checked_at?: string };
+  dgda: { available: boolean | null; message: string | null; checked_at?: string; entries: number };
   verification: Record<string, number>;
 };
 type Run = { id: number; source: string; kind: string; file: string; sha256: string; revision: string; started: string;
@@ -38,15 +39,18 @@ function SourcesTab() {
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
   if (!data) return <SkeletonRows rows={4} />;
   const rows: [string, React.ReactNode, React.ReactNode][] = [
+    [data.bddrugbank.name, <Badge key="s" tone={data.bddrugbank.products ? "teal" : "neutral"}>{data.bddrugbank.products ? "Imported" : "Not imported"}</Badge>,
+      `Primary catalogue · ${data.bddrugbank.products.toLocaleString()} products · licence ${data.bddrugbank.license}`],
     [data.hf.name, <Badge key="s" tone={data.hf.products ? "teal" : "neutral"}>{data.hf.products ? "Imported" : "Not imported"}</Badge>,
-      `${data.hf.products.toLocaleString()} products · licence ${data.hf.license}`],
+      `Supplementary · ${data.hf.products.toLocaleString()} products, ${data.hf.active.toLocaleString()} not in BDDrugBank and shown · licence ${data.hf.license}`],
     [data.ddinter.name, <Badge key="s" tone={data.ddinter.records ? "teal" : "neutral"}>{data.ddinter.records ? "Imported" : "Not imported"}</Badge>,
       `${data.ddinter.records.toLocaleString()} interaction records · ${data.ddinter.mapped_ingredients.toLocaleString()} of ${data.ddinter.ingredients.toLocaleString()} ingredients matched · licence ${data.ddinter.license} (non-commercial)`],
-    ["Oushodh API", <Badge key="s" tone={!data.oushodh.configured ? "neutral" : data.oushodh.ok === false ? "rose" : "teal"}>
-      {!data.oushodh.configured ? "Not configured" : data.oushodh.ok === false ? "Error" : "Configured"}</Badge>,
+    ["Oushodh API (optional, paid)", <Badge key="s" tone={!data.oushodh.configured ? "neutral" : data.oushodh.ok === false ? "rose" : "teal"}>
+      {!data.oushodh.configured ? "Disabled" : data.oushodh.ok === false ? "Error" : "Enabled"}</Badge>,
       data.oushodh.message || `${data.oushodh.products.toLocaleString()} products synced`],
     ["DGDA registry (DGHS FHIR / OCL)", <Badge key="s" tone={data.dgda.available ? "teal" : data.dgda.available === false ? "rose" : "neutral"}>
-      {data.dgda.available ? "Reachable" : data.dgda.available === false ? "Unavailable" : "Not checked"}</Badge>, data.dgda.message || "Answering"],
+      {data.dgda.available ? "Reachable" : data.dgda.available === false ? "Unavailable" : "Not checked"}</Badge>,
+      `${data.dgda.message || "Answering"} · ${data.dgda.entries.toLocaleString()} registry entries stored`],
   ];
   return (
     <div className="space-y-4">
@@ -58,7 +62,7 @@ function SourcesTab() {
           <span key={k} className="inline-flex items-center gap-1.5 text-sm"><VerificationBadge status={k as VerificationStatus} /> {v.toLocaleString()}</span>
         ))}
       </div>
-      <p className="px-1 text-xs text-slate-500">Imports run from the command line (<code>flask --app run import-hf-catalog</code>, <code>import-ddinter</code>, <code>sync-oushodh</code>) so large files don&apos;t time out.</p>
+      <p className="px-1 text-xs text-slate-500">Imports run from the command line (<code>flask --app run import-bddrugbank</code>, <code>import-hf-catalog</code>, <code>import-ddinter</code>, <code>import-dgda-valueset</code>) so large files don&apos;t time out.</p>
     </div>
   );
 }
@@ -243,7 +247,7 @@ function VerificationTab() {
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
         <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search brand or generic" />
         <Select aria-label="Verification status" value={status} onChange={(e) => { setStatus(e.target.value as VerificationStatus); setPage(1); }}>
-          {(["unverified", "verified_registry", "listed_oushodh", "not_found"] as const).map((s) => (
+          {(["unverified", "possible_match", "verified_registry", "not_matched"] as const).map((s) => (
             <option key={s} value={s}>{s.replace(/_/g, " ")} ({data?.counts[s] ?? 0})</option>
           ))}
         </Select>
@@ -269,11 +273,11 @@ function VerificationTab() {
           <div className="grid gap-3">
             {err && <Alert tone="danger">{err}</Alert>}
             <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VerificationStatus })}>
-              <option value="verified_registry">Verified in the DGDA registry</option>
-              <option value="not_found">Not found in the DGDA registry</option>
-              <option value="unverified">Unverified</option>
+              <option value="verified_registry">Verified registered (I checked the DGDA registry)</option>
+              <option value="not_matched">Not matched (does not mean unregistered)</option>
+              <option value="unverified">Verification unavailable</option>
             </Select>
-            <Input label="Registry reference (needed for verified)" value={form.ref} maxLength={120} onChange={(e) => setForm({ ...form, ref: e.target.value })} placeholder="DGDA registration number or registry code" />
+            <Input label="DGDA registry code (needed for verified)" value={form.ref} maxLength={120} onChange={(e) => setForm({ ...form, ref: e.target.value })} placeholder="DGDA registration number or registry code" />
           </div>
         </Modal>
       )}

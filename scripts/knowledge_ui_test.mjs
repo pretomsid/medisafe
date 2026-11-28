@@ -47,10 +47,14 @@ try {
   await step("medicine detail", async () => {
     await p.goto(`${BASE}/app/medicine/?id=${napa.id}`, { waitUntil: "networkidle0" });
     await waitText("Napa Extra");
+    await waitText("Price outdated");
     let t = await text();
-    check("price date unknown label", t.includes("Price date unknown, may be outdated"));
-    check("registry status shown as unverified", t.includes("Unverified"));
-    check("source with licence on the overview", t.includes("Hugging Face all-Bangladeshi-medicines") && t.includes("CC-BY-2.0"));
+    check("price shown as outdated with its date (BDDrugBank snapshot)", /Price outdated \(27 Sept? 2025\)/.test(t));
+    check("registry status: verification unavailable (never 'unregistered')", t.includes("Verification unavailable") && !/unregistered/i.test(t.replace("does not mean unregistered", "")));
+    check("primary source with licence on the overview", t.includes("BDDrugBank v1.0.0") && t.includes("CC BY 4.0"));
+    await clickText("Uses", "[role=tab]");
+    await sleep(500);
+    check("product label text shown with its source and review note", /product label/i.test(await text()) && (await text()).includes("under review"));
     await clickText("Ingredients", "[role=tab]");
     await waitText("Interaction data available");
     t = await text();
@@ -78,7 +82,7 @@ try {
   await step("brand comparison labels", async () => {
     await p.goto(`${BASE}/app/search/?q=napa`, { waitUntil: "networkidle0" });
     await waitText("matches", 20000);
-    check("search rows flag undated prices", (await text()).includes("price date unknown"));
+    check("search rows flag old prices", (await text()).includes("price outdated"));
   });
 } finally {
   await api("DELETE", "/user", { password: "Kbtester12345" });
@@ -97,7 +101,7 @@ await step("admin data review", async () => {
   await waitText("Data sources & review");
   await waitText("Imported", 30000);
   let t = await text();
-  check("sources tab: catalogue and DDInter imported, Oushodh not configured", t.includes("21,712 products") && t.includes("interaction records") && t.includes("Not configured"), t.slice(0, 600));
+  check("sources tab: BDDrugBank primary, HF supplementary, DDInter, Oushodh disabled", t.includes("Primary catalogue") && t.includes("Supplementary") && t.includes("interaction records") && t.includes("Disabled"), t.slice(0, 800));
   await clickText("Import history", "[role=tab]");
   await waitText("hf_catalog".replace("hf_catalog", "Hugging Face"), 20000);
   check("import history lists the runs", (await text()).includes("DDInter 2.0"));

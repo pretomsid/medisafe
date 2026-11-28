@@ -46,7 +46,9 @@ def config():
 
 
 def configured():
-    return bool(config()["key"])
+    """Free-first policy: this paid provider runs only when an operator explicitly allows paid providers
+    (ALLOW_PAID_PROVIDERS=1) AND sets a key. MediSafe never needs it: the catalogue comes from local datasets."""
+    return bool(config()["key"]) and os.environ.get("ALLOW_PAID_PROVIDERS") == "1"
 
 
 def _http(url, key):
@@ -63,7 +65,7 @@ def _http(url, key):
 def get(path, params=None, sleep=time.sleep):
     cfg = config()
     if not cfg["key"]:
-        raise OushodhError("Oushodh is not configured (set OUSHODH_API_KEY)", "not_configured")
+        raise OushodhError("Oushodh is disabled (paid provider; needs ALLOW_PAID_PROVIDERS=1 and OUSHODH_API_KEY)", "not_configured")
     url = cfg["base"] + path + ("?" + urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v not in (None, "")})
                                 if params else "")
     for attempt in range(MAX_RETRIES + 1):
@@ -92,7 +94,8 @@ def get(path, params=None, sleep=time.sleep):
 def status():
     """{"configured", "ok", "medicines", "last_import", "message"}: calls /v1/meta only when a key is set."""
     if not configured():
-        return {"configured": False, "ok": False, "message": "Not configured: add OUSHODH_API_KEY on the server."}
+        return {"configured": False, "ok": False,
+                "message": "Disabled: optional paid provider, not used (free-first data policy)."}
     try:
         m = get("/v1/meta")
         return {"configured": True, "ok": True, "medicines": m.get("medicines"), "last_import": m.get("last_import"),
@@ -202,7 +205,8 @@ def sync(updated_since=None, max_pages=None, triggered_by="cli", sleep=time.slee
 def sync_oushodh_command(since, max_pages):
     """Sync medicines from the Oushodh API (needs OUSHODH_API_KEY)."""
     if not configured():
-        raise click.ClickException("Oushodh is not configured: set OUSHODH_API_KEY (see backend/.env.example)")
+        raise click.ClickException("Oushodh is disabled: it is an optional paid provider (free-first policy). "
+                                   "Set ALLOW_PAID_PROVIDERS=1 and OUSHODH_API_KEY only if a licence is obtained.")
     try:
         run = sync(since, max_pages)
     except OushodhError as e:

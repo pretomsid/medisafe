@@ -5,11 +5,12 @@ import { Badge } from "@/components/ui/feedback";
 import type { CatalogItem, ProductIngredient, Provenance, VerificationStatus } from "@/lib/types";
 import { fmtDate } from "@/lib/utils";
 
-const VERIFY: Record<VerificationStatus, { label: string; tone: "teal" | "sky" | "neutral" | "rose" }> = {
-  verified_registry: { label: "Verified by official registry", tone: "teal" },
+const VERIFY: Record<VerificationStatus, { label: string; tone: "teal" | "sky" | "neutral" | "amber" }> = {
+  verified_registry: { label: "Verified registered", tone: "teal" },
+  possible_match: { label: "Possible match — manual review required", tone: "amber" },
+  not_matched: { label: "Not matched (does not mean unregistered)", tone: "neutral" },
+  unverified: { label: "Verification unavailable", tone: "neutral" },
   listed_oushodh: { label: "Listed as DGDA-registered (Oushodh)", tone: "sky" },
-  unverified: { label: "Unverified", tone: "neutral" },
-  not_found: { label: "Not found in the DGDA registry", tone: "rose" },
 };
 
 /** Registry status of a product. "Verified" appears only when a registry reference was checked. */

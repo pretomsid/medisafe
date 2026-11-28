@@ -50,7 +50,7 @@ def test_medicine_detail_has_ingredients_provenance_and_price_status(client):
     assert [(i["name"], i["strength_value"], i["interaction_data"]["status"], i["interaction_data"]["ddinter_name"])
             for i in d["ingredients"]] == [("Paracetamol", 500, "synonym", "Acetaminophen"), ("Caffeine", 65, "exact", "Caffeine")]
     assert d["provenance"]["license"] == "CC-BY-2.0" and d["provenance"]["record_id"] == "10592"
-    assert d["verification"]["label"] == "Unverified"
+    assert d["verification"]["label"] == "Verification unavailable"
     assert d["generics"] == [] and d["missing_generics"] == ["Paracetamol", "Caffeine"]     # no monograph text invented
     gid = d["ingredients"][0]["generic_id"]
     brands = client.get(f"/api/generics/{gid}/brands").get_json()
@@ -106,6 +106,7 @@ def test_duplicates_prices_verification_sources(client):
     assert ok.status_code == 200 and ok.get_json()["dgda_status"] == "verified_registry"
     v = client.get("/api/admin/review/verification?status=verified_registry").get_json()
     assert v["total"] == 1 and v["counts"]["unverified"] == 3
+    assert client.put(f"/api/admin/products/{pid}/verification", json={"status": "possible_match", "ref": "x"}).status_code == 400
     s = client.get("/api/admin/sources").get_json()
     assert s["hf"]["products"] == 4 and s["ddinter"]["records"] == 3 and s["oushodh"]["configured"] is False
     runs = client.get("/api/admin/import-runs").get_json()
