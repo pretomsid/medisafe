@@ -20,7 +20,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from . import ddinter_import, extra_checks, normalize, safety
 from .ai import live_api
 from .auth import error, login_required
-from .models import Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
+from .models import ClinicalInfo, Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
 
 bp = Blueprint("interactions", __name__, url_prefix="/api/interactions")
 
@@ -106,6 +106,25 @@ def documented(ings_a, ings_b):
             if hit:
                 label = f"names {gb.name if gb else b}" if kind == "names" else kind
                 found.append(f"{ga.name} monograph {label}: “{hit}” (Source: {ga.source or 'imported monograph'})")
+    return found
+
+
+def label_mentions(a, b, ia, ib):
+    """Sentences in product A's own label interaction section that name an ingredient of B (quoted, not graded)."""
+    pid = getattr(a, "id", None)
+    if not pid:
+        return []
+    info = ClinicalInfo.query.filter_by(product_id=pid).first()
+    if not info or not info.interaction:
+        return []
+    text = info.interaction.replace("-", "")
+    found = []
+    for y in ib:
+        names = {y, normalize.salt_moiety(normalize.strip_notes(y)[0])[0]}
+        hit = next((s for t in sorted(names, key=len, reverse=True) if (s := mention(text, t))), None)
+        if hit:
+            found.append(f"{a.brand} product label names {y.title()}: “{hit}” (Source: {info.source}; "
+                         f"label text as published, rights under review)")
     return found
 
 
@@ -233,8 +252,8 @@ def check_pair(a, b, live=True):
             if hit.get("management"):
                 result["management"] = result["management"] or hit["management"]
 
-    # 3. Documented (imported monographs)
-    docs = documented(ia, ib) + documented(ib, ia)
+    # 3. Documented (imported monographs, and each product's own label text)
+    docs = documented(ia, ib) + documented(ib, ia) + label_mentions(a, b, ia, ib) + label_mentions(b, a, ib, ia)
     if docs:
         if result["category"] == "unknown":
             result["category"] = "documented"
@@ -320,7 +339,7 @@ def as_item(med):
     """রোগীর Medication → check_pair যা বোঝে (brand + generic)। Catalog-এ brand মিললে সেটার generic,
     না মিললে রোগীর লেখা active ingredient।"""
     name = (med.name or "").strip()
-    p = Product.query.filter(db.func.lower(Product.brand) == name.lower()).first()
+    p = Product.active().filter(db.func.lower(Product.brand) == name.lower()).first()
     generic = p.generic if p else (med.ingredient or "")
     if not generic.strip() and len(name) >= 4:
         # the patient typed a generic name (e.g. "Amoxicillin") rather than a brand
@@ -332,7 +351,7 @@ def as_item(med):
         if gm:
             generic = gm.name
         else:   # or a generic that a catalogue product lists (no monograph imported for it)
-            p = Product.query.filter(db.func.lower(Product.generic) == key).first()
+            p = Product.active().filter(db.func.lower(Product.generic) == key).first()
             generic = p.generic if p else ""
     return SimpleNamespace(brand=med.name, generic=generic) if generic.strip() else None
 

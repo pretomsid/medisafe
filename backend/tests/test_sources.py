@@ -13,6 +13,7 @@ from app.sources import dgda, oushodh
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.delenv("OUSHODH_API_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_PAID_PROVIDERS", raising=False)
 
     class C(TestConfig):
         UPLOAD_FOLDER = str(tmp_path / "up")
@@ -53,11 +54,14 @@ def test_oushodh_not_configured_calls_nothing(app, monkeypatch):
         oushodh.get("/v1/meta")
     assert e.value.code == "not_configured"
     out = app.test_cli_runner().invoke(args=["sync-oushodh"])
-    assert out.exit_code != 0 and "not configured" in out.output
+    assert out.exit_code != 0 and "disabled" in out.output
+    monkeypatch.setenv("OUSHODH_API_KEY", "oush_test")                   # a key alone is not enough (free-first policy)
+    assert oushodh.configured() is False
 
 
 def test_oushodh_sync_pages_retries_and_upserts(app, monkeypatch):
     monkeypatch.setenv("OUSHODH_API_KEY", "oush_test")
+    monkeypatch.setenv("ALLOW_PAID_PROVIDERS", "1")
     calls = []
     pages = [429, {"items": [med(1)], "next": "c2", "total": 2},
              {"items": [med(2, generic_name="Paracetamol + Caffeine", strength="500 mg+65 mg", dgda_listed=False)],
@@ -81,6 +85,7 @@ def test_oushodh_sync_pages_retries_and_upserts(app, monkeypatch):
 
 def test_oushodh_errors_are_reported(app, monkeypatch):
     monkeypatch.setenv("OUSHODH_API_KEY", "oush_test")
+    monkeypatch.setenv("ALLOW_PAID_PROVIDERS", "1")
     monkeypatch.setattr(oushodh, "_http", lambda url, key: (401, {}, b'{"error": {"code": "unauthorized", "message": "bad key"}}'))
     st = oushodh.status()
     assert st["ok"] is False and "bad key" in st["message"]
@@ -95,5 +100,6 @@ def test_dgda_status_and_verification_rules():
     assert dgda.status(force=True, probe=lambda url: 200)["available"] is True
     assert dgda.validate_verification("verified_registry", "") is not None              # needs a reference
     assert dgda.validate_verification("verified_registry", "DAR 123-456-789") is None
-    assert dgda.validate_verification("listed_oushodh", "x") is not None                # only the sync sets it
+    assert dgda.validate_verification("listed_oushodh", "x") is not None                # only the provider sets it
+    assert dgda.validate_verification("not_matched", "") is None
     assert dgda.validate_verification("bogus", "") is not None

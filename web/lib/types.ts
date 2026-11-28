@@ -93,7 +93,7 @@ export interface CatalogItem {
   price_status?: "date_unknown" | "outdated" | "dated";
 }
 
-export type VerificationStatus = "unverified" | "listed_oushodh" | "verified_registry" | "not_found";
+export type VerificationStatus = "unverified" | "possible_match" | "verified_registry" | "not_matched" | "listed_oushodh";
 
 export interface ProductIngredient {
   position: number;

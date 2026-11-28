@@ -149,7 +149,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `GET` | `/api/admin/review/ingredients` | Admin | Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first. |
 | `PUT` | `/api/admin/review/ingredients/{gid}` | Admin | Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged. |
 | `GET` | `/api/admin/review/prices` | Admin | Products whose latest prices from different sources disagree. |
-| `GET` | `/api/admin/review/verification` | Admin | Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found). |
+| `GET` | `/api/admin/review/verification` | Admin | Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh). |
 | `GET` | `/api/admin/sources` | Admin | Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry. |
 | `GET` | `/api/generics/{gid}/brands` | Logged in | Catalogue products that contain this ingredient. |
 

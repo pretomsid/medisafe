@@ -29,7 +29,7 @@ def _norm(v):
 
 def _cheapest(p):
     """Lowest per-unit price among exact equivalents (same generic, strength, form, type), including p itself."""
-    cands = Product.query.filter(db.func.lower(Product.generic) == p.generic.lower()).all()
+    cands = Product.active().filter(db.func.lower(Product.generic) == p.generic.lower()).all()
     best = None
     for x in cands:
         if _norm(x.strength) != _norm(p.strength) or _norm(x.form) != _norm(p.form) or _norm(x.type) != _norm(p.type):

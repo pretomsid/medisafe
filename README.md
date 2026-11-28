@@ -177,7 +177,7 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 113 API tests
+cd backend && python -m pytest -q            # 121 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
 python scripts/e2e_smoke.py                  # with the server running: 29 end-to-end API checks
 ```
@@ -242,13 +242,18 @@ Real catalogue and interaction data, imported from the command line (raw files a
 
 ```bash
 cd backend
-python ../scripts/data/download_sources.py      # HF all-Bangladeshi-medicines + DDInter 2.0 files -> data/raw/
-flask --app run import-hf-catalog               # 21,712 products with ingredients and provenance (re-runnable)
+python ../scripts/data/download_sources.py      # BDDrugBank (Zenodo, MD5-checked), HF dataset, DDInter 2.0 -> data/raw/
+flask --app run import-bddrugbank               # primary catalogue: 24,725 products + label text (re-runnable)
+flask --app run import-hf-catalog               # supplementary; duplicates of BDDrugBank are superseded, not deleted
 flask --app run import-ddinter                  # 160,235 DDInter 2.0 pairs + ingredient mapping (re-runnable)
-flask --app run sync-oushodh                    # optional, needs OUSHODH_API_KEY (paid)
+flask --app run coverage-report                 # docs/DATA_COVERAGE_REPORT.md
 ```
 
-Data licences: HF dataset CC-BY-2.0; DDInter 2.0 CC BY-NC-SA 4.0 (non-commercial). Listed prices from the dataset
+Free-first policy: no paid API is needed (the Oushodh adapter is disabled unless `ALLOW_PAID_PROVIDERS=1`).
+BDDrugBank is CC BY 4.0 but derived from medex.com.bd, so its label text is flagged for licence review and the import
+refuses a production database without `--licence-reviewed`. Details: [`docs/FREE_FIRST_DATA_REPORT.md`](docs/FREE_FIRST_DATA_REPORT.md).
+
+Data licences: BDDrugBank CC BY 4.0 (MedEx-derived, under review); HF dataset CC-BY-2.0; DDInter 2.0 CC BY-NC-SA 4.0 (non-commercial). Listed prices from the dataset
 have no date and are labelled as possibly outdated. No product is shown as registry-verified unless an admin checked
 the DGDA registry and recorded the reference. Admins review uncertain ingredient matches, duplicates, prices and
 verification under *Catalogue → Data sources & review*. Full results: [`docs/PRIORITY_1_FINAL_REPORT.md`](docs/PRIORITY_1_FINAL_REPORT.md).

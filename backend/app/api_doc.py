@@ -103,7 +103,7 @@ SUMMARIES = {
     "PUT /api/admin/review/ingredients/{gid}": "Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged.",
     "GET /api/admin/review/duplicates": "Suspected duplicate products: same brand, strength, form and manufacturer.",
     "GET /api/admin/review/prices": "Products whose latest prices from different sources disagree.",
-    "GET /api/admin/review/verification": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
+    "GET /api/admin/review/verification": "Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh).",
     "PUT /api/admin/products/{pid}/verification": "Set a product's registry status; 'verified_registry' needs the registry reference that was checked.",
     "GET /api/admin/sources": "Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry.",
     "PUT /api/admin/content/{key}": "Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about).",

@@ -27,6 +27,11 @@ SOURCES = {
         "url": f"https://huggingface.co/datasets/Mahadih534/all-Bangladeshi-medicines/resolve/{HF_REVISION}/medicine.csv",
         "source": "Hugging Face Mahadih534/all-Bangladeshi-medicines", "license": "CC-BY-2.0", "revision": HF_REVISION,
     },
+    "bddrugbank/BDDrugBank_v1.0.0_zenodo.zip": {
+        "url": "https://zenodo.org/api/records/20749707/files/BDDrugBank_v1.0.0_zenodo.zip/content",
+        "source": "BDDrugBank v1.0.0 (Zenodo 10.5281/zenodo.20749707)", "license": "CC-BY-4.0", "revision": "1.0.0",
+        "md5": "c08ceacc44da77f3ec53cf25518df78f",
+    },
     **{f"ddinter/ddinter_downloads_code_{c}.csv": {
         "url": f"https://ddinter2.scbdd.com/static/media/download/ddinter_downloads_code_{c}.csv",
         "source": "DDInter 2.0 (https://ddinter2.scbdd.com/download/)", "license": "CC BY-NC-SA 4.0", "atc_group": c,
@@ -67,6 +72,13 @@ def main():
             failed.append(f"{rel}: {e}")
             print(f"FAIL  {rel}: {e}")
             continue
+        if meta.get("md5"):                          # publisher's checksum (Zenodo): refuse a damaged file
+            md5 = hashlib.md5(open(dest, "rb").read()).hexdigest()
+            if md5 != meta["md5"]:
+                failed.append(f"{rel}: MD5 {md5} does not match the published {meta['md5']}")
+                print(f"FAIL  {rel}: checksum mismatch")
+                os.remove(dest)
+                continue
         manifest[rel] = {**meta, "bytes": size, "sha256": sha,
                          "retrieved_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         print(f"got   {rel}  {size:,} bytes  sha256 {sha[:12]}…")
