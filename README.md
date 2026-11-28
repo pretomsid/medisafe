@@ -24,8 +24,8 @@ starting, stopping or switching a medicine.
 | Area | Pages |
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
-| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Printable report (PDF), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail, Brand comparison, Price checker, Interaction checker, Safety report (PDF), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
-| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Data import, Reported issues, Data sources & AI, Audit log |
+| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail (with price history), Brand comparison, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
+| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Daily dose limits & food, Data import, Reported issues, Data sources & AI, Site text (FAQ / About), Audit log |
 
 ### Safety rules built into the code
 
@@ -38,6 +38,9 @@ starting, stopping or switching a medicine.
 - **No data is not safe.** Interaction results are graded high / moderate / low / duplicate / mentioned in
   monograph / no data. Model 1 estimates are labelled "Model estimate (not verified)" and never override
   a verified grade.
+- **Same class, daily totals and food are sourced.** Two medicines of the same drug class are flagged. Each
+  ingredient's daily total (from explicit schedules only) is compared with a published maximum, and food/drink
+  records are listed, but only when a limit or record with a source exists. Otherwise the report says "no data".
 - **Nothing is auto-logged.** A reminder never marks a dose as taken.
 - **Prices are labelled.** Every price shows its source and date; demo prices are badged DEMO, and none is shown as
   live prices. Each one shows its source and date.
@@ -80,9 +83,8 @@ medisafe/
 │   ├── tests/test_api.py     pytest suite
 │   └── run.py                development server
 ├── api/index.py              Vercel entry point (same Flask app)
-├── docs/AI_INTEGRATION.md     how the new dataset and models plug in
-├── scripts/                  e2e smoke test, Postgres migration helper
-└── docs/                     architecture, backend plan, video script
+├── scripts/                  browser tests, e2e smoke test, Postgres migration helper
+└── docs/                     API reference, schema.sql, SQL queries, AI integration, architecture
 ```
 
 ---
@@ -139,7 +141,7 @@ python -m flask --app run create-admin you@example.com
   added (`backend/app/__init__.py`), so pulling new code and restarting is enough.
 - **Load a dataset** (CSV schemas in `docs/AI_INTEGRATION.md`; also available in the admin panel at *Catalogue → Data import*):
   ```bash
-  python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv --source "Dataset v1"
+  python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv \n      --limits limits.csv --food food.csv --source "Dataset v1"
   ```
 - **Demo catalogue:** `python -m flask --app run demo-data load` or `demo-data remove`.
 - **Remove old reference data from an existing database** (e.g. the hosted Neon database still holds the old
@@ -153,7 +155,8 @@ python -m flask --app run create-admin you@example.com
 |---|---|
 | Brands, prices, manufacturers | Imported dataset or admin entries; until then the DEMO catalogue |
 | Uses, side effects, warnings | Imported monographs if present, otherwise the live U.S. FDA label (OpenFDA), labelled as such |
-| Interactions | Duplicate-ingredient rule, verified records (imported or admin-entered), live DDInter and OpenFDA |
+| Interactions | Duplicate-ingredient and same-class rules, verified records (imported or admin-entered), live DDInter and OpenFDA |
+| Maximum daily doses, food and drink | Imported or admin-entered records with their source; food sentences from the FDA label are quoted on Medicine information |
 | Allergy and condition warnings | Your profile, matched against ingredients and monograph text |
 
 ## Environment variables
@@ -167,22 +170,41 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 | `SESSION_COOKIE_SECURE=1` | HTTPS deployments |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | Optional server-side prescription reader (better for handwriting and PDFs) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` | Emailing password-reset links. Without them, links go to the server log. |
+| `RATELIMIT_ENABLED=0` | Turns off the per-minute request limits (on by default) |
 
 ---
 
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 61 API tests
+cd backend && python -m pytest -q            # 77 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
-python scripts/e2e_smoke.py                  # with the server running: 28 end-to-end checks
+python scripts/e2e_smoke.py                  # with the server running: 29 end-to-end API checks
 ```
+
+**Browser tests** (headless Chrome, clicking through every page like a user). They create accounts, upload files
+and change prices, so run them against a test server on a **copy** of the database:
+
+```bash
+cp backend/instance/medisafe.db /tmp/test.db
+DATABASE_URL=sqlite:////tmp/test.db PORT=5002 python backend/run.py > server.log 2>&1 &
+cd scripts && npm install
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node ui_test.mjs ../server.log   # 65 steps
+BASE=http://127.0.0.1:5002 node price_ui_test.mjs                                              # 14 steps
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_test.mjs           # 15 steps
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs         # 12 steps (run after price_ui_test: it changes a demo price)
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs                # WCAG 2.1 AA check of 28 pages (axe-core)
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node bangla_ui_test.mjs           # every page in Bangla; lists English left on screen
+```
+
+Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
 
 The pytest suite covers auth, password reset, ownership (another user's data returns 404), admin access
 (patients get 403), upload validation, prescription parsing and confirmation, cost estimates with missing
 data, prescription comparison, schedules and dose logs, interaction grading (including "model never
 overrides verified"), allergy/condition screening, admin catalogue/price/interaction edits with audit
-logging, account deletion and static file serving.
+logging, account deletion, static file serving, PDF reports (owner only, not cached), price history,
+rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` match the code.
 
 ---
 
@@ -195,11 +217,13 @@ logging, account deletion and static file serving.
 | AI prescription reader (handwriting, PDFs) | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` |
 | Medicine information | Works (live OpenFDA label; imported monographs when loaded) |
 | Brand comparison, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
-| Interaction checker and safety report | Works: duplicate rule, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet) |
+| Interaction checker and safety report | Works: duplicate and same-class rules, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet). Daily-dose and food checks work once limits/food records are imported or entered (none are bundled). |
 | Schedule, dose tracking, reminders | Works. Reminders appear in the bell; browser notifications only while MediSafe is open in a tab (no push server). |
-| PDF report | Works through the browser's "Save as PDF" |
+| PDF reports | Downloaded as real PDFs made on the server (prescription report and safety report). Printing still works too. The built-in PDF fonts are Latin-only, so Bangla text in a PDF shows as "?" (the on-screen report shows it correctly). |
+| Price history | Every listed price is kept with its source and date (imports, demo data and admin edits) and shown on the medicine page |
+| Site text | Admins edit the FAQ and the About text under *Quality → Site text*; the built-in text is used until then |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |
-| Bangla | Safety labels, schedule times and disclaimers switch to বাংলা in Settings. Monographs are English-only in the source data and are not machine-translated. |
+| Bangla | The whole site (public pages, patient app, admin panel, messages and errors) switches to বাংলা with the button in the top bar or in Settings; the choice is saved in the browser. About 1,500 hand-written translations live in `web/lib/bn.ts`. Medicine names, monographs, label text, AI answers and user-entered text stay as written, and PDF reports stay in English. |
 | Medicine assistant | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`; without one it shows only facts from your records and labels |
 | AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 
@@ -230,6 +254,22 @@ Check the first preview deployment: open a page under `/app/` and make sure the 
   admin change is written to an audit log. Admins see account details, not health records.
 - Uploads are limited to PDF/JPG/PNG up to 10 MB and verified by file signature. They're stored privately
   and served only to the owner with `no-store` caching.
+- Per-minute rate limits on sign-in (20), AI reading (10), uploads (15), reports and price estimates (20) and
+  other writes (120), per user or per IP before login. Counters are kept in the database so they hold on Vercel.
+  Over the limit: HTTP 429 with `Retry-After`.
+
+## Documentation
+
+| File | What it is |
+|---|---|
+| [`docs/API.md`](docs/API.md), [`docs/openapi.json`](docs/openapi.json) | Every API endpoint, who may call it and what it does. Generated: `flask --app run export-api-docs` |
+| [`docs/schema.sql`](docs/schema.sql) | All 20 tables as plain SQL (PostgreSQL). Generated: `flask --app run export-schema` |
+| [`docs/SQL_QUERIES.md`](docs/SQL_QUERIES.md) | The main queries the app runs, written as plain SQL |
+| [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md) | CSV schemas and how the new dataset and models plug in |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture and ER diagram |
+
+A pytest test fails if `schema.sql` or `API.md` is out of date with the code, so regenerate them after changing
+models or routes.
 
 ## License and acknowledgements
 

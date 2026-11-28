@@ -7,6 +7,7 @@ import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { LanguageToggle } from "@/components/i18n/language-toggle";
 
 const LINKS = [
   { href: "/", label: "Home" },
@@ -33,6 +34,7 @@ export function PublicNav() {
             </Link>
           ))}
         </nav>
+        <LanguageToggle className="ml-auto md:ml-0" />
         <div className="hidden items-center gap-2 md:flex">
           <ButtonLink href="/login/" variant="ghost">Log in</ButtonLink>
           <ButtonLink href="/register/">Get started</ButtonLink>

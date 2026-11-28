@@ -39,3 +39,7 @@ Thumbs.db
 *.swp
 *.swo
 .vercel
+
+# browser test output and dependencies
+test-output/
+scripts/node_modules/

@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
   History, ClipboardList, Bot, BookOpenText, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
-  FileUp, Bell, type LucideIcon,
+  FileUp, Bell, Gauge, PenLine, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; description?: string };
@@ -53,12 +53,18 @@ export const ADMIN_MENUS: NavMenu[] = [
       { href: "/admin/import/", label: "Data import", icon: FileUp, description: "Load the new dataset (CSV)" },
     ],
   },
-  { label: "Interactions", icon: ShieldAlert, href: "/admin/interactions/" },
+  {
+    label: "Safety data", icon: ShieldAlert, items: [
+      { href: "/admin/interactions/", label: "Interaction records", icon: ShieldAlert, description: "Verified drug pairs" },
+      { href: "/admin/safety/", label: "Doses & food", icon: Gauge, description: "Max daily doses, food and drink" },
+    ],
+  },
   { label: "Users", icon: Users, href: "/admin/users/" },
   {
     label: "Quality", icon: ShieldCheck, items: [
       { href: "/admin/reports/", label: "Reported issues", icon: Flag, description: "Patients' corrections" },
       { href: "/admin/sources/", label: "Data sources & AI", icon: ShieldCheck, description: "What's connected" },
+      { href: "/admin/content/", label: "Site text", icon: PenLine, description: "FAQ and About page" },
       { href: "/admin/activity/", label: "Audit log", icon: Activity, description: "Every admin change" },
     ],
   },

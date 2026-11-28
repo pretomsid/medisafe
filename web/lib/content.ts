@@ -65,6 +65,14 @@ export const STEPS = [
   { title: "Check prices and interactions", text: "Compare brands and see potential interactions across all your prescriptions." },
 ];
 
+/** Built-in "Our purpose" text on the About page. Admins can replace it under Admin → Quality → Site text. */
+export const ABOUT_PURPOSE = [
+  "MediSafe is an AI-assisted medicine and prescription management platform. It reads prescriptions, explains each medicine using published monograph data, compares listed prices of equivalent brands and highlights potential interactions.",
+  "It is not a diagnostic or prescribing tool. Every page reminds you to confirm decisions with your doctor or pharmacist, and the app never recommends stopping, starting or switching a medicine.",
+  "MediSafe began as a Software Engineering capstone project and is built to be maintainable by a small student team.",
+];
+
+/** Built-in FAQ. Admins can replace it under Admin → Quality → Site text. */
 export const FAQ = [
   {
     q: "Does MediSafe replace my doctor or pharmacist?",

@@ -932,3 +932,210 @@ def test_prescription_price_estimate_validation(client):
     assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "duration_days": 999}]}).status_code == 400
     client.post("/api/auth/logout")
     assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha"}]}).status_code == 401
+
+
+# ---------- Same drug class, total daily dose, food/drink ----------
+# Fictional test values only (not medical data): they exercise the rules, not real limits.
+SAME_CLASS_CSV = """name,drug_class,source
+Probenecid,Test class X,Test monographs
+Acyclovir,Test class X,Test monographs
+"""
+LIMITS_CSV = """ingredient,max_daily_mg,source,note
+Paracetamol,1000,Test limits,Test note
+"""
+FOOD_CSV = """ingredient,food,severity,advice,source
+Acyclovir,Test drink,moderate,Test advice,Test food source
+"""
+
+
+def test_same_drug_class_is_flagged_only_when_both_have_a_class(client, tmp_path):
+    register(client)
+    r = check(client, "Delta", "Epsi")["pairs"][0]
+    assert r["category"] == "documented" and "same_class" not in r   # Probenecid has no class yet: no claim
+    _import(client.application, tmp_path, generics=SAME_CLASS_CSV)
+    d = check(client, "Delta", "Epsi")
+    r = d["pairs"][0]
+    assert r["category"] == "class_duplicate" and r["basis"] == "rule" and r["same_class"] == "Test class X"
+    rep = client.post("/api/interactions/report", json={"extra": [{"name": "Delta"}, {"name": "Epsi"}]}).get_json()
+    assert rep["counts"]["class_duplicate"] == 1 and rep["level"] == "moderate"
+
+
+def test_verified_grade_is_kept_when_classes_match(client_ddi, tmp_path):
+    _import(client_ddi.application, tmp_path, generics="name,drug_class,source\nParacetamol,Test class X,T\n"
+                                                      "Probenecid,Test class X,T\n")
+    r = check(client_ddi, "Alpha", "Delta")["pairs"][0]
+    assert r["category"] == "high" and r["basis"] == "verified" and r["same_class"] == "Test class X"
+
+
+def test_total_daily_dose_uses_only_sourced_limits(client, tmp_path):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1")).get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a], "include_current": False}).get_json()
+    assert d["dose_checks"] == [] and d["dose_no_limit"] == ["Paracetamol"] and d["level"] == "none"
+    _import(client.application, tmp_path, limits=LIMITS_CSV)
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a], "include_current": False}).get_json()
+    c = d["dose_checks"][0]
+    assert c["ingredient"] == "Paracetamol" and c["total_mg"] == 1500 and c["limit_mg"] == 1000 and c["over"]
+    assert c["source"] == "Test limits" and d["level"] == "high"
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+0+0")).get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [b], "include_current": False}).get_json()
+    assert d["dose_checks"][0]["over"] is False and d["dose_checks"][0]["total_mg"] == 500
+
+
+def test_dose_helpers_never_guess():
+    from app import extra_checks
+    assert extra_checks.strength_mg("500 mg", 1) == [500]
+    assert extra_checks.strength_mg("1 g", 1) == [1000]
+    assert extra_checks.strength_mg("120 mg/5 ml", 1) is None           # per volume: can't total without volume
+    assert extra_checks.strength_mg("500 mg", 2) is None                # doesn't match the ingredient list
+    assert extra_checks.units_per_day(freq="twice daily") is None       # not explicit notation
+    assert extra_checks.units_per_day(freq="1+0+1") == 2
+
+
+def test_food_interactions_in_report_and_medicine_info(client, tmp_path):
+    register(client)
+    d = client.post("/api/interactions/report", json={"extra": [{"name": "Epsi"}]}).get_json()
+    assert d["food"] == []
+    _import(client.application, tmp_path, food=FOOD_CSV)
+    d = client.post("/api/interactions/report", json={"extra": [{"name": "Epsi"}]}).get_json()
+    f = d["food"][0]
+    assert f["medicine"] == "Epsi" and f["food"] == "Test drink" and f["source"] == "Test food source"
+    assert d["level"] == "moderate"
+    info = client.get("/api/medicine-info?name=Acyclovir").get_json()
+    assert info["food"][0]["advice"] == "Test advice" and info["label_food"] == []
+
+
+def test_label_food_mentions_quote_label_text():
+    from app import extra_checks
+    label = {"found": True, "sections": [{"text": "Take this tablet with food to reduce stomach upset. Store dry."}]}
+    assert extra_checks.label_food_mentions(label) == ["Take this tablet with food to reduce stomach upset."]
+    assert extra_checks.label_food_mentions({"found": False}) == []
+
+
+def test_admin_manages_limits_and_food(client):
+    register(client, "p@test.com")
+    assert client.get("/api/admin/limits").status_code == 403
+    assert client.post("/api/admin/food", json={}).status_code == 403
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    lim = client.post("/api/admin/limits", json={"ingredient": "Paracetamol", "max_daily_mg": 1000, "source": "T"})
+    assert lim.status_code == 201 and lim.get_json()["ingredient"] == "paracetamol"
+    assert client.post("/api/admin/limits", json={"ingredient": "paracetamol", "max_daily_mg": 900,
+                                                  "source": "T"}).status_code == 400          # one per ingredient
+    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 0, "source": "T"}).status_code == 400
+    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 5}).status_code == 400  # no source
+    lid = lim.get_json()["id"]
+    assert client.put(f"/api/admin/limits/{lid}", json={"max_daily_mg": 800}).get_json()["max_daily_mg"] == 800
+    food = client.post("/api/admin/food", json={"ingredient": "Acyclovir", "food": "Test", "severity": "low",
+                                                "advice": "Test advice", "source": "T"})
+    assert food.status_code == 201
+    assert client.post("/api/admin/food", json={"ingredient": "a", "food": "b", "severity": "safe", "advice": "c",
+                                                "source": "d"}).status_code == 400
+    assert client.get("/api/admin/food?q=acy").get_json()["total"] == 1
+    assert client.delete(f"/api/admin/food/{food.get_json()['id']}").status_code == 200
+    up = client.post("/api/admin/import", data={"source": "Test", "limits": (io.BytesIO(
+        b"ingredient,max_daily_mg,source\nAcyclovir,100,Test\n"), "limits.csv")}, content_type="multipart/form-data")
+    assert up.status_code == 200 and up.get_json()["imported"] == {"limits": 1}
+    st = client.get("/api/admin/data-status").get_json()
+    assert st["limits"] == 2 and "food" in st["schemas"]
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "create:dose limit" in actions and "update:dose limit" in actions and "delete:food interaction" in actions
+
+
+def test_pdf_reports_are_owner_only_and_not_cached(client, tmp_path):
+    register(client)
+    _import(client.application, tmp_path, limits=LIMITS_CSV, food=FOOD_CSV)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1 5 days\nEpsi 400 mg 1+0+1")).get_json()["prescription"]["id"]
+    r = client.get(f"/api/prescriptions/{a}/report.pdf")
+    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data.startswith(b"%PDF")
+    assert r.headers["Cache-Control"] == "no-store" and "attachment" in r.headers["Content-Disposition"]
+    s = client.post("/api/interactions/report.pdf", json={"prescription_ids": [a], "include_current": False})
+    assert s.status_code == 200 and s.data.startswith(b"%PDF") and s.headers["Cache-Control"] == "no-store"
+    assert client.post("/api/interactions/report.pdf", json={"prescription_ids": [99999]}).status_code == 404
+    client.post("/api/auth/logout")
+    register(client, "other@test.com")
+    assert client.get(f"/api/prescriptions/{a}/report.pdf").status_code == 404     # someone else's prescription
+    client.post("/api/auth/logout")
+    assert client.get(f"/api/prescriptions/{a}/report.pdf").status_code == 401
+
+
+def test_pdf_text_is_safe_for_builtin_fonts():
+    from app import pdf
+    assert pdf.clean("৳ 5 <b>") == "Tk  5 &lt;b&gt;"
+    assert set(pdf.clean("প্যারা")) == {"?"}
+
+
+def test_price_history_keeps_every_price_with_source(client):
+    register(client, "p@test.com")
+    alpha = pid(client, "Alpha")
+    h = client.get(f"/api/prices/history/{alpha}").get_json()
+    assert len(h["items"]) == 1 and h["items"][0]["unit_price"] == 1.2 and h["items"][0]["source"] == "Test list"
+    assert h["items"][0]["date"] == "2026-11-01"
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    assert client.put(f"/api/admin/products/{alpha}", json={"package": "Unit Price: ৳ 1.50,", "price": 1.5,
+                                                            "price_source": "Test list 2"}).status_code == 200
+    client.put(f"/api/admin/products/{alpha}", json={"brand": "Alpha"})        # no price change: no new row
+    items = client.get(f"/api/prices/history/{alpha}").get_json()["items"]
+    assert [i["unit_price"] for i in items] == [1.5, 1.2] and items[0]["source"] == "Test list 2"
+    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "package": "Unit Price: ৳ 2.00,"})
+    assert len(client.get(f"/api/prices/history/{new.get_json()['id']}").get_json()["items"]) == 1
+    assert client.delete(f"/api/admin/products/{new.get_json()['id']}").status_code == 200
+    from app.models import PriceRecord
+    with client.application.app_context():
+        assert PriceRecord.query.filter_by(product_id=new.get_json()["id"]).count() == 0
+    assert client.get("/api/prices/history/99999").status_code == 404
+
+
+def test_rate_limit_on_writes(client, monkeypatch):
+    from app import ratelimit
+    monkeypatch.setattr(ratelimit.time, "time", lambda: 1_000_040.0)           # stay inside one window
+    client.application.config["RATELIMIT_ENABLED"] = True
+    assert ratelimit.rule_for("/api/catalog", "GET") is None                       # reads are never limited
+    assert ratelimit.rule_for("/api/auth/login", "POST") == ("auth", 20)
+    assert ratelimit.rule_for("/api/records/5/extract", "POST")[0] == "ai"
+    assert ratelimit.rule_for("/api/meds", "POST") == ("write", ratelimit.WRITE_LIMIT)
+    codes = [client.post("/api/auth/login", json={"email": f"x{i}@test.com", "password": "x"}).status_code
+             for i in range(21)]
+    assert codes[:20] == [401] * 20 and codes[20] == 429
+    r = client.post("/api/auth/login", json={"email": "y@test.com", "password": "x"})
+    assert r.status_code == 429 and r.headers["Retry-After"] == "40"
+    assert client.get("/api/health").status_code != 429
+    client.application.config["RATELIMIT_ENABLED"] = False
+
+
+def test_admin_edits_site_text(client):
+    assert client.get("/api/content/faq").get_json()["value"] is None          # built-in text until edited
+    register(client, "p@test.com")
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": "A"}]}).status_code == 403
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": ""}]}).status_code == 400
+    assert client.put("/api/admin/content/faq", json={"value": []}).status_code == 400
+    assert client.put("/api/admin/content/about", json={"value": ["x" * 1501]}).status_code == 400
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": " Q1 ", "a": "A1"}]}).status_code == 200
+    assert client.put("/api/admin/content/about", json={"value": ["Para 1", "Para 2"]}).status_code == 200
+    client.post("/api/auth/logout")
+    assert client.get("/api/content/faq").get_json()["value"] == [{"q": "Q1", "a": "A1"}]     # public, no login
+    assert client.get("/api/content/about").get_json()["value"] == ["Para 1", "Para 2"]
+    assert client.get("/api/content/other").status_code == 404
+    client.post("/api/auth/login", json={"email": "admin@test.com", "password": "secret123"})
+    assert client.delete("/api/admin/content/faq").status_code == 200
+    assert client.get("/api/content/faq").get_json()["value"] is None
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "update:site text" in actions and "reset:site text" in actions
+
+
+def test_generated_docs_match_the_code(client):
+    """docs/schema.sql and docs/API.md are generated; regenerate them after changing models or routes:
+    flask --app run export-schema && flask --app run export-api-docs"""
+    import os
+    from app import api_doc, schema_doc
+    docs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "docs")
+    with client.application.app_context():
+        with open(os.path.join(docs, "schema.sql"), encoding="utf-8") as f:
+            assert f.read() == schema_doc.schema_sql("postgresql"), "run: flask --app run export-schema"
+        rows = api_doc.routes()
+        with open(os.path.join(docs, "API.md"), encoding="utf-8") as f:
+            assert f.read() == api_doc.markdown(rows), "run: flask --app run export-api-docs"
+    assert all(r["summary"] for r in rows), [r["path"] for r in rows if not r["summary"]]

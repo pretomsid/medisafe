@@ -11,10 +11,10 @@ import click
 from flask import Blueprint, g, jsonify, request
 from flask.cli import with_appcontext
 
-from . import seed
+from . import pricing, seed
 from .auth import admin_required, error, login_required
-from .models import (Activity, AuditLog, DataReport, Generic, KnownInteraction, Prescription, PrescriptionItem,
-                     Product, Record, SearchLog, User, db)
+from .models import (Activity, AuditLog, DataReport, FoodInteraction, Generic, IngredientLimit, KnownInteraction,
+                     Prescription, PrescriptionItem, Product, Record, SearchLog, SiteContent, User, db)
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 public = Blueprint("data_reports", __name__, url_prefix="/api")
@@ -157,6 +157,7 @@ def create_product():
     p.price_source = p.price_source or "Entered by admin"
     db.session.add(p)
     db.session.flush()
+    pricing.record_price(p)
     audit("create", "product", p.id, brand=p.brand)
     db.session.commit()
     return jsonify(p.to_dict()), 201
@@ -168,6 +169,7 @@ def update_product(pid):
     p = db.get_or_404(Product, pid)
     d = request.get_json(silent=True) or {}
     before = p.to_dict()
+    pricing.record_price(p)          # keeps the old price in the history if it wasn't recorded yet (older data)
     try:
         _apply_product(p, d)
     except (ValueError, TypeError) as e:
@@ -176,6 +178,7 @@ def update_product(pid):
     if "price" in d or "package" in d or "price_source" in d:
         p.price_updated = date.today().isoformat()
         p.price_source = p.price_source or "Entered by admin"
+        pricing.record_price(p)
     changes = {k: [before[k], v] for k, v in p.to_dict().items() if before.get(k) != v}
     audit("update", "product", p.id, brand=p.brand, changes=changes)
     db.session.commit()
@@ -188,6 +191,7 @@ def delete_product(pid):
     p = db.get_or_404(Product, pid)
     PrescriptionItem.query.filter_by(product_id=p.id).update({"product_id": None})
     DataReport.query.filter_by(product_id=p.id).update({"product_id": None})
+    pricing.delete_history([p.id])
     audit("delete", "product", p.id, brand=p.brand, generic=p.generic)
     db.session.delete(p)
     db.session.commit()
@@ -326,6 +330,162 @@ def delete_interaction(iid):
     return jsonify(ok=True)
 
 
+# ---------- Safety data: maximum daily doses, food/drink interactions ----------
+def _apply_limit(r, d):
+    r.ingredient = _s(d, "ingredient", 120, True).casefold()
+    try:
+        mg = float(d.get("max_daily_mg"))
+    except (TypeError, ValueError):
+        raise ValueError("Maximum daily dose must be a number (mg)")
+    if mg <= 0:
+        raise ValueError("Maximum daily dose must be more than 0 mg")
+    r.max_daily_mg = mg
+    r.source = _s(d, "source", 120, True)
+    r.note = _s(d, "note", 255)
+
+
+def _apply_food(r, d):
+    r.ingredient = _s(d, "ingredient", 120, True).casefold()
+    r.food = _s(d, "food", 120, True)
+    if d.get("severity") not in SEVERITIES:
+        raise ValueError("Severity must be high, moderate or low")
+    r.severity = d["severity"]
+    r.advice = _s(d, "advice", 500, True)
+    r.source = _s(d, "source", 120, True)
+
+
+SAFETY_TABLES = {"limits": (IngredientLimit, _apply_limit, "dose limit"),
+                 "food": (FoodInteraction, _apply_food, "food interaction")}
+
+
+@bp.get("/<any(limits, food):kind>")
+@admin_required
+def safety_list(kind):
+    model = SAFETY_TABLES[kind][0]
+    q = model.query
+    if term := (request.args.get("q") or "").strip().casefold()[:60]:
+        q = q.filter(model.ingredient.like(f"%{term}%"))
+    return page_of(q.order_by(model.ingredient, model.id), lambda r: r.to_dict())
+
+
+@bp.post("/<any(limits, food):kind>")
+@admin_required
+def safety_create(kind):
+    model, apply, label = SAFETY_TABLES[kind]
+    r = model()
+    try:
+        apply(r, request.get_json(silent=True) or {})
+    except ValueError as e:
+        return error(str(e))
+    if kind == "limits" and IngredientLimit.query.filter_by(ingredient=r.ingredient).first():
+        return error("A limit for this ingredient already exists: edit it instead")
+    db.session.add(r)
+    db.session.flush()
+    audit("create", label, r.id, **r.to_dict())
+    db.session.commit()
+    return jsonify(r.to_dict()), 201
+
+
+@bp.put("/<any(limits, food):kind>/<int:rid>")
+@admin_required
+def safety_update(kind, rid):
+    model, apply, label = SAFETY_TABLES[kind]
+    r = db.get_or_404(model, rid)
+    before = r.to_dict()
+    try:
+        apply(r, {**before, **(request.get_json(silent=True) or {})})
+    except ValueError as e:
+        db.session.rollback()
+        return error(str(e))
+    if kind == "limits" and IngredientLimit.query.filter(IngredientLimit.ingredient == r.ingredient,
+                                                        IngredientLimit.id != r.id).first():
+        db.session.rollback()
+        return error("A limit for this ingredient already exists")
+    audit("update", label, r.id, before=before, after=r.to_dict())
+    db.session.commit()
+    return jsonify(r.to_dict())
+
+
+@bp.delete("/<any(limits, food):kind>/<int:rid>")
+@admin_required
+def safety_delete(kind, rid):
+    model, _, label = SAFETY_TABLES[kind]
+    r = db.get_or_404(model, rid)
+    audit("delete", label, r.id, **r.to_dict())
+    db.session.delete(r)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+# ---------- Site text (FAQ, About) ----------
+def _faq(v):
+    if not isinstance(v, list) or not 1 <= len(v) <= 30:
+        raise ValueError("Add 1 to 30 questions")
+    out = []
+    for i, x in enumerate(v, start=1):
+        if not isinstance(x, dict):
+            raise ValueError(f"Question {i} is not valid")
+        q, a = str(x.get("q") or "").strip(), str(x.get("a") or "").strip()
+        if not q or not a:
+            raise ValueError(f"Question {i} needs both a question and an answer")
+        if len(q) > 200 or len(a) > 1500:
+            raise ValueError(f"Question {i}: question up to 200 and answer up to 1500 characters")
+        out.append({"q": q, "a": a})
+    return out
+
+
+def _about(v):
+    if not isinstance(v, list) or not 1 <= len(v) <= 8:
+        raise ValueError("Add 1 to 8 paragraphs")
+    out = [str(x or "").strip() for x in v]
+    if any(not x for x in out):
+        raise ValueError("Paragraphs can't be empty")
+    if any(len(x) > 1500 for x in out):
+        raise ValueError("Each paragraph can be up to 1500 characters")
+    return out
+
+
+CONTENT = {"faq": _faq, "about": _about}
+
+
+@public.get("/content/<any(faq, about):key>")
+def get_content(key):
+    """Public: the edited text, or null so the website shows its built-in text."""
+    c = SiteContent.query.filter_by(key=key).first()
+    resp = jsonify(c.to_dict() if c else {"key": key, "value": None, "updated": ""})
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@bp.put("/content/<any(faq, about):key>")
+@admin_required
+def put_content(key):
+    d = request.get_json(silent=True) or {}
+    try:
+        value = CONTENT[key](d.get("value"))
+    except ValueError as e:
+        return error(str(e))
+    c = SiteContent.query.filter_by(key=key).first() or SiteContent(key=key, value=value)
+    before = c.value if c.id else None
+    c.value, c.updated_by = value, g.user.id
+    db.session.add(c)
+    audit("update", "site text", None, key=key, before=before, after=value)
+    db.session.commit()
+    return jsonify(c.to_dict())
+
+
+@bp.delete("/content/<any(faq, about):key>")
+@admin_required
+def reset_content(key):
+    """Back to the built-in text."""
+    c = SiteContent.query.filter_by(key=key).first()
+    if c:
+        audit("reset", "site text", None, key=key, before=c.value)
+        db.session.delete(c)
+        db.session.commit()
+    return jsonify(ok=True)
+
+
 # ---------- Reported inaccuracies ----------
 @public.post("/data-reports")
 @login_required
@@ -412,7 +572,8 @@ def create_admin_command(email):
 def data_status():
     from . import ai
     return jsonify(products=Product.query.count(), demo_products=Product.query.filter_by(is_demo=True).count(),
-                   generics=Generic.query.count(), interactions=KnownInteraction.query.count(), models=ai.status(),
+                   generics=Generic.query.count(), interactions=KnownInteraction.query.count(),
+                   limits=IngredientLimit.query.count(), food=FoodInteraction.query.count(), models=ai.status(),
                    schemas={k: {"required": v["required"], "optional": v["optional"]} for k, v in seed.SCHEMAS.items()})
 
 
@@ -425,7 +586,7 @@ def import_data():
         return error("Describe where this data comes from (source)")
     replace = request.form.get("replace") == "1"
     done, problems = {}, []
-    fns = {"products": seed.import_products, "generics": seed.import_generics, "interactions": seed.import_interactions}
+    fns = seed.IMPORTERS
     files = {k: request.files.get(k) for k in fns if request.files.get(k)}
     if not files:
         return error("Choose at least one CSV file")

@@ -13,11 +13,11 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
 type Status = {
-  products: number; demo_products: number; generics: number; interactions: number;
+  products: number; demo_products: number; generics: number; interactions: number; limits?: number; food?: number;
   models: Record<string, { connected: boolean; note: string }>;
   schemas: Record<string, { required: string[]; optional: string[] }>;
 };
-const KINDS = ["products", "generics", "interactions"] as const;
+const KINDS = ["products", "generics", "interactions", "limits", "food"] as const;
 
 export default function ImportPage() {
   const toast = useToast();
@@ -57,8 +57,8 @@ export default function ImportPage() {
     <>
       <PageHeader icon={FileUp} eyebrow="Catalogue" title="Data import"
         description="Load MediSafe's new medicine dataset from CSV files. The previous datasets and trained models were removed; nothing is imported automatically.">
-        <div className="grid gap-3 sm:grid-cols-4">
-          {[["Products", s?.products], ["of which demo", s?.demo_products], ["Monographs", s?.generics], ["Interaction records", s?.interactions]].map(([k, v]) => (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[["Products", s?.products], ["of which demo", s?.demo_products], ["Monographs", s?.generics], ["Interaction records", s?.interactions], ["Max daily doses", s?.limits], ["Food records", s?.food]].map(([k, v]) => (
             <div key={k as string} className="rounded-3xl bg-white p-4 shadow-soft">
               <p className="text-xs text-slate-500">{k}</p>
               {v === undefined ? <Skeleton className="mt-1 h-7 w-14" /> : <p className="font-display text-2xl font-bold text-ink">{Number(v).toLocaleString()}</p>}

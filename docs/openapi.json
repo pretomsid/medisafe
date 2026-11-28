@@ -1,0 +1,3004 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MediSafe API",
+    "version": "1.0",
+    "description": "Generated from the Flask routes. Request and response bodies are described in each endpoint's summary and in the code."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/change-password": {
+      "post": {
+        "summary": "Change the password; needs the current password.",
+        "description": "Change the password; needs the current password.",
+        "operationId": "auth.change_password_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/auth/forgot": {
+      "post": {
+        "summary": "Email a one-time password-reset link. Always answers the same way, so it can't reveal which emails are registered.",
+        "description": "Email a one-time password-reset link. Always answers the same way, so it can't reveal which emails are registered.",
+        "operationId": "auth.forgot_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Sign in with email and password; sets the session cookie. Repeated failures are locked for 15 minutes.",
+        "description": "Sign in with email and password; sets the session cookie. Repeated failures are locked for 15 minutes.",
+        "operationId": "auth.login_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Sign out (clears the session).",
+        "description": "Sign out (clears the session).",
+        "operationId": "auth.logout_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "summary": "Create a patient account (name, email, password) and sign in.",
+        "description": "Create a patient account (name, email, password) and sign in.",
+        "operationId": "auth.register_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/auth/reset": {
+      "post": {
+        "summary": "Set a new password with a one-time reset token from the email link.",
+        "description": "Set a new password with a one-time reset token from the email link.",
+        "operationId": "auth.reset_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/activity": {
+      "get": {
+        "summary": "Recent activity in the user's account.",
+        "description": "Recent activity in the user's account.",
+        "operationId": "data.activity_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/alternatives/{pid}": {
+      "get": {
+        "summary": "Products with exactly the same generic, strength, dosage form and type, compared by price per unit. Plain database match",
+        "description": "Products with exactly the same generic, strength, dosage form and type, compared by price per unit. Plain database matching; an equivalent-brand ranking model can be plugged in later (ai.MODELS).",
+        "operationId": "data.alternatives_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/catalog": {
+      "get": {
+        "summary": "Search the medicine catalogue (?q=, ?form=, ?limit=).",
+        "description": "Search the medicine catalogue (?q=, ?form=, ?limit=).",
+        "operationId": "data.catalog_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/catalog/{pid}": {
+      "get": {
+        "summary": "One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup.",
+        "description": "One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup.",
+        "operationId": "data.catalog_item_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/catalog/{pid}/live": {
+      "get": {
+        "summary": "Live monograph for the product's first generic.",
+        "description": "Live monograph for the product's first generic.",
+        "operationId": "data.catalog_live_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/catalog/forms": {
+      "get": {
+        "summary": "Dosage forms in the catalogue, most common first.",
+        "description": "Dosage forms in the catalogue, most common first.",
+        "operationId": "data.catalog_forms_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/medicine-info": {
+      "get": {
+        "summary": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label.",
+        "description": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label.",
+        "operationId": "data.medicine_info_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/meds": {
+      "get": {
+        "summary": "The user's medicines (current and previous).",
+        "description": "The user's medicines (current and previous).",
+        "operationId": "data.list_meds_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Add a medicine to My medicines; returns allergy/condition/duplicate warnings.",
+        "description": "Add a medicine to My medicines; returns allergy/condition/duplicate warnings.",
+        "operationId": "data.add_med_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/meds/{mid}": {
+      "delete": {
+        "summary": "Delete a medicine from the list.",
+        "description": "Delete a medicine from the list.",
+        "operationId": "data.delete_med_delete",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit a medicine, or mark it Previous.",
+        "description": "Edit a medicine, or mark it Previous.",
+        "operationId": "data.update_med_put",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/model-info": {
+      "get": {
+        "summary": "Which AI models are connected (none until the team's new models are plugged in).",
+        "description": "Which AI models are connected (none until the team's new models are plugged in).",
+        "operationId": "data.model_info_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "summary": "The user's notifications.",
+        "description": "The user's notifications.",
+        "operationId": "data.notifications_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/{nid}": {
+      "delete": {
+        "summary": "Delete one notification.",
+        "description": "Delete one notification.",
+        "operationId": "data.delete_notification_delete",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "nid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/{nid}/read": {
+      "put": {
+        "summary": "Mark one notification as read.",
+        "description": "Mark one notification as read.",
+        "operationId": "data.read_one_put",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "nid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/read-all": {
+      "post": {
+        "summary": "Mark every notification as read.",
+        "description": "Mark every notification as read.",
+        "operationId": "data.read_all_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records": {
+      "get": {
+        "summary": "The user's uploaded records (prescriptions, reports).",
+        "description": "The user's uploaded records (prescriptions, reports).",
+        "operationId": "data.list_records_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Upload a prescription or record (JPG, PNG or PDF up to 10 MB, checked by content).",
+        "description": "Upload a prescription or record (JPG, PNG or PDF up to 10 MB, checked by content).",
+        "operationId": "data.upload_record_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}": {
+      "delete": {
+        "summary": "Delete an uploaded record and its file.",
+        "description": "Delete an uploaded record and its file.",
+        "operationId": "data.delete_record_delete",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "One uploaded record with its reading status.",
+        "description": "One uploaded record with its reading status.",
+        "operationId": "prescriptions.get_record_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}/extract": {
+      "post": {
+        "summary": "Read (or re-read) a stored prescription.",
+        "description": "Read (or re-read) a stored prescription.",
+        "operationId": "data.extract_record_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}/file": {
+      "get": {
+        "summary": "Download the uploaded file (owner only; ?inline=1 to view).",
+        "description": "Download the uploaded file (owner only; ?inline=1 to view).",
+        "operationId": "data.download_record_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}/import-meds": {
+      "post": {
+        "summary": "Add the medicines the user confirmed from a prescription to their medication list (with safety screening).",
+        "description": "Add the medicines the user confirmed from a prescription to their medication list (with safety screening).",
+        "operationId": "data.import_record_meds_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}/read-text": {
+      "post": {
+        "summary": "Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by matching words ag",
+        "description": "Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by matching words against the catalog. Works without any paid API key.",
+        "operationId": "data.read_record_text_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/typed": {
+      "post": {
+        "summary": "Manual entry: the user types the medicines (one per line); no file needed. Creates a prescription record that goes throu",
+        "description": "Manual entry: the user types the medicines (one per line); no file needed. Creates a prescription record that goes through the same review + safety check as an uploaded one.",
+        "operationId": "data.typed_prescription_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/user": {
+      "delete": {
+        "summary": "Permanently delete the account and every record that belongs to it. Needs the current password.",
+        "description": "Permanently delete the account and every record that belongs to it. Needs the current password.",
+        "operationId": "data.delete_account_delete",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "The logged-in user's profile.",
+        "description": "The logged-in user's profile.",
+        "operationId": "data.get_user_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Update profile fields (name, phone, date of birth, allergies, conditions, emergency contact ...).",
+        "description": "Update profile fields (name, phone, date of birth, allergies, conditions, emergency contact ...).",
+        "operationId": "data.update_user_put",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/user/photo": {
+      "delete": {
+        "summary": "Remove the profile photo.",
+        "description": "Remove the profile photo.",
+        "operationId": "data.delete_photo_delete",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "The user's profile photo (owner only).",
+        "description": "The user's profile photo (owner only).",
+        "operationId": "data.get_photo_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Upload a profile photo (JPG/PNG/WebP, checked by content).",
+        "description": "Upload a profile photo (JPG/PNG/WebP, checked by content).",
+        "operationId": "data.upload_photo_post",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "summary": "Dashboard summary: counts, today's doses, recent prescriptions and notifications.",
+        "description": "Dashboard summary: counts, today's doses, recent prescriptions and notifications.",
+        "operationId": "prescriptions.dashboard_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prescriptions": {
+      "get": {
+        "summary": "Confirmed prescriptions, plus uploads still waiting for review.",
+        "description": "Confirmed prescriptions, plus uploads still waiting for review.",
+        "operationId": "prescriptions.list_prescriptions_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Save a reviewed prescription; optionally add its medicines to My medicines.",
+        "description": "Save a reviewed prescription; optionally add its medicines to My medicines.",
+        "operationId": "prescriptions.create_prescription_post",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prescriptions/{pid}": {
+      "delete": {
+        "summary": "Deletes the confirmed prescription. ?file=1 also deletes the uploaded file. Medicines stay in My medicines.",
+        "description": "Deletes the confirmed prescription. ?file=1 also deletes the uploaded file. Medicines stay in My medicines.",
+        "operationId": "prescriptions.delete_prescription_delete",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "One prescription with every item, dates and cost estimate.",
+        "description": "One prescription with every item, dates and cost estimate.",
+        "operationId": "prescriptions.get_prescription_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit a saved prescription and its items.",
+        "description": "Edit a saved prescription and its items.",
+        "operationId": "prescriptions.update_prescription_put",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prescriptions/{pid}/report": {
+      "get": {
+        "summary": "Everything the printable report needs, in one response.",
+        "description": "Everything the printable report needs, in one response.",
+        "operationId": "prescriptions.prescription_report_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prescriptions/{pid}/report.pdf": {
+      "get": {
+        "summary": "The prescription report as a downloadable PDF (made on the server, owner only, never cached).",
+        "description": "The prescription report as a downloadable PDF (made on the server, owner only, never cached).",
+        "operationId": "prescriptions.prescription_report_pdf_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prescriptions/compare": {
+      "get": {
+        "summary": "Compare two prescriptions (?a=&b=): added, removed and changed medicines.",
+        "description": "Compare two prescriptions (?a=&b=): added, removed and changed medicines.",
+        "operationId": "prescriptions.compare_prescriptions_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/records/{rid}/draft": {
+      "get": {
+        "summary": "Editable draft of the medicines read from a record, for the review screen.",
+        "description": "Editable draft of the medicines read from a record, for the review screen.",
+        "operationId": "prescriptions.record_draft_get",
+        "tags": [
+          "Prescriptions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/interactions/check": {
+      "post": {
+        "summary": "Check a list of medicines pair by pair for duplicates and interactions.",
+        "description": "Check a list of medicines pair by pair for duplicates and interactions.",
+        "operationId": "interactions.check_post",
+        "tags": [
+          "Interactions and safety report"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/interactions/report": {
+      "post": {
+        "summary": "Safety report on current medicines plus chosen prescriptions: duplicates, drug class, interactions, allergies, condition",
+        "description": "Safety report on current medicines plus chosen prescriptions: duplicates, drug class, interactions, allergies, conditions, total daily dose and food records.",
+        "operationId": "interactions.report_post",
+        "tags": [
+          "Interactions and safety report"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/interactions/report.pdf": {
+      "post": {
+        "summary": "The same safety report as a downloadable PDF (made on the server, owner only, never cached).",
+        "description": "The same safety report as a downloadable PDF (made on the server, owner only, never cached).",
+        "operationId": "interactions.report_pdf_post",
+        "tags": [
+          "Interactions and safety report"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/doses": {
+      "post": {
+        "summary": "Record a dose as taken, missed or snoozed (or clear it).",
+        "description": "Record a dose as taken, missed or snoozed (or clear it).",
+        "operationId": "schedule.record_dose_post",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/doses/history": {
+      "get": {
+        "summary": "Dose history and adherence over recent days.",
+        "description": "Dose history and adherence over recent days.",
+        "operationId": "schedule.dose_history_get",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/meds/{mid}/reminders": {
+      "put": {
+        "summary": "Turn reminders for one medicine on or off.",
+        "description": "Turn reminders for one medicine on or off.",
+        "operationId": "schedule.toggle_reminders_put",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/meds/{mid}/schedule": {
+      "put": {
+        "summary": "Set the medicine's reminder slots and times.",
+        "description": "Set the medicine's reminder slots and times.",
+        "operationId": "schedule.set_schedule_put",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/reminders": {
+      "get": {
+        "summary": "Every current medicine with its reminder times and on/off state.",
+        "description": "Every current medicine with its reminder times and on/off state.",
+        "operationId": "schedule.reminders_get",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/schedule": {
+      "get": {
+        "summary": "Today's (or ?date=) dose schedule with what was recorded.",
+        "description": "Today's (or ?date=) dose schedule with what was recorded.",
+        "operationId": "schedule.schedule_get",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prices/estimate": {
+      "post": {
+        "summary": "Price a whole prescription: quantity from the schedule x duration, listed unit prices and the cheapest equivalent per li",
+        "description": "Price a whole prescription: quantity from the schedule x duration, listed unit prices and the cheapest equivalent per line. Nothing is saved.",
+        "operationId": "prices.estimate_post",
+        "tags": [
+          "Prices"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/prices/history/{pid}": {
+      "get": {
+        "summary": "Every listed price of one product, newest first, each with its source and date.",
+        "description": "Every listed price of one product, newest first, each with its source and date.",
+        "operationId": "prices.history_get",
+        "tags": [
+          "Prices"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/assistant": {
+      "post": {
+        "summary": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
+        "description": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
+        "operationId": "assistant.ask_post",
+        "tags": [
+          "AI assistant"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/assistant/status": {
+      "get": {
+        "summary": "Whether an AI key is configured for the assistant.",
+        "description": "Whether an AI key is configured for the assistant.",
+        "operationId": "assistant.status_get",
+        "tags": [
+          "AI assistant"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/{kind}": {
+      "get": {
+        "summary": "List maximum daily doses (kind=limits) or food and drink interactions (kind=food).",
+        "description": "List maximum daily doses (kind=limits) or food and drink interactions (kind=food).",
+        "operationId": "admin.safety_list_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "limits",
+                "food"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Add a maximum daily dose or a food/drink record (always with a source).",
+        "description": "Add a maximum daily dose or a food/drink record (always with a source).",
+        "operationId": "admin.safety_create_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "limits",
+                "food"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/{kind}/{rid}": {
+      "delete": {
+        "summary": "Delete a maximum daily dose or food/drink record.",
+        "description": "Delete a maximum daily dose or food/drink record.",
+        "operationId": "admin.safety_delete_delete",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "limits",
+                "food"
+              ]
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit a maximum daily dose or food/drink record.",
+        "description": "Edit a maximum daily dose or food/drink record.",
+        "operationId": "admin.safety_update_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "limits",
+                "food"
+              ]
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/audit": {
+      "get": {
+        "summary": "Audit log of every admin change (?entity=).",
+        "description": "Audit log of every admin change (?entity=).",
+        "operationId": "admin.audit_log_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/content/{key}": {
+      "delete": {
+        "summary": "Back to the built-in text.",
+        "description": "Back to the built-in text.",
+        "operationId": "admin.reset_content_delete",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "faq",
+                "about"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about).",
+        "description": "Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about).",
+        "operationId": "admin.put_content_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "faq",
+                "about"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/data-status": {
+      "get": {
+        "summary": "Catalogue counts, connected models and the CSV import schemas.",
+        "description": "Catalogue counts, connected models and the CSV import schemas.",
+        "operationId": "admin.data_status_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/demo-data": {
+      "post": {
+        "summary": "Load or remove the labelled DEMO catalogue.",
+        "description": "Load or remove the labelled DEMO catalogue.",
+        "operationId": "admin.demo_data_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/generics": {
+      "get": {
+        "summary": "List generic monographs (?q=).",
+        "description": "List generic monographs (?q=).",
+        "operationId": "admin.generics_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/generics/{gid}": {
+      "put": {
+        "summary": "Edit monograph sections of a generic.",
+        "description": "Edit monograph sections of a generic.",
+        "operationId": "admin.update_generic_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/import": {
+      "post": {
+        "summary": "CSV upload for products / generics / interactions (schemas in seed.py). Validates before saving.",
+        "description": "CSV upload for products / generics / interactions (schemas in seed.py). Validates before saving.",
+        "operationId": "admin.import_data_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/interactions": {
+      "get": {
+        "summary": "List verified interaction records (?q=, ?severity=).",
+        "description": "List verified interaction records (?q=, ?severity=).",
+        "operationId": "admin.interactions_list_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Add a verified interaction record (two ingredients, severity, text, source).",
+        "description": "Add a verified interaction record (two ingredients, severity, text, source).",
+        "operationId": "admin.create_interaction_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/interactions/{iid}": {
+      "delete": {
+        "summary": "Delete an interaction record.",
+        "description": "Delete an interaction record.",
+        "operationId": "admin.delete_interaction_delete",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit an interaction record.",
+        "description": "Edit an interaction record.",
+        "operationId": "admin.update_interaction_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/manufacturers": {
+      "get": {
+        "summary": "Manufacturers with product and generic counts.",
+        "description": "Manufacturers with product and generic counts.",
+        "operationId": "admin.manufacturers_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Rename a manufacturer on every product.",
+        "description": "Rename a manufacturer on every product.",
+        "operationId": "admin.rename_manufacturer_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/products": {
+      "get": {
+        "summary": "List catalogue products (?q=, ?maker=).",
+        "description": "List catalogue products (?q=, ?maker=).",
+        "operationId": "admin.products_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Add a product; its price goes into the price history.",
+        "description": "Add a product; its price goes into the price history.",
+        "operationId": "admin.create_product_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/products/{pid}": {
+      "delete": {
+        "summary": "Delete a product (prescription items keep their text and lose the link).",
+        "description": "Delete a product (prescription items keep their text and lose the link).",
+        "operationId": "admin.delete_product_delete",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit a product; a price change adds a price-history row.",
+        "description": "Edit a product; a price change adds a price-history row.",
+        "operationId": "admin.update_product_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/reports": {
+      "get": {
+        "summary": "Patients' reported issues (?status=open, resolved or rejected).",
+        "description": "Patients' reported issues (?status=open, resolved or rejected).",
+        "operationId": "admin.reports_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/reports/{rid}": {
+      "put": {
+        "summary": "Resolve or reject a reported issue with a note.",
+        "description": "Resolve or reject a reported issue with a note.",
+        "operationId": "admin.update_report_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/stats": {
+      "get": {
+        "summary": "Platform statistics: users, prescriptions, catalogue size, top searches, reading results, 14-day series.",
+        "description": "Platform statistics: users, prescriptions, catalogue size, top searches, reading results, 14-day series.",
+        "operationId": "admin.stats_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "summary": "List accounts (name, email, role and counts only; no health data). ?q=, ?role=",
+        "description": "List accounts (name, email, role and counts only; no health data). ?q=, ?role=",
+        "operationId": "admin.users_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{uid}": {
+      "put": {
+        "summary": "Change an account's role or disable/enable it (not your own).",
+        "description": "Change an account's role or disable/enable it (not your own).",
+        "operationId": "admin.update_user_put",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/content/{key}": {
+      "get": {
+        "summary": "Public: the edited text, or null so the website shows its built-in text.",
+        "description": "Public: the edited text, or null so the website shows its built-in text.",
+        "operationId": "data_reports.get_content_get",
+        "tags": [
+          "Reported issues and site text"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "faq",
+                "about"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/data-reports": {
+      "post": {
+        "summary": "Report that some medicine information looks wrong (at most 10 an hour).",
+        "description": "Report that some medicine information looks wrong (at most 10 an hour).",
+        "operationId": "data_reports.create_data_report_post",
+        "tags": [
+          "Reported issues and site text"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    }
+  }
+}

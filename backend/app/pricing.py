@@ -32,3 +32,42 @@ def first_price(package):
     """First Taka amount in a pack description, or None."""
     m = _FIRST_PRICE.search(package or "")
     return float(m.group(1).replace(",", "")) if m else None
+
+
+def record_price(product, force=False):
+    """Append the product's current price to its history (needs product.id). Skipped when nothing changed since
+    the last record, unless force. Returns the new PriceRecord or None."""
+    from .models import PriceRecord, db
+    last = PriceRecord.query.filter_by(product_id=product.id).order_by(PriceRecord.id.desc()).first()
+    src = product.price_source or "Imported dataset"
+    if not force and last and (last.price, last.package or "", last.source, last.price_date or "") ==             (product.price, product.package or "", src, product.price_updated or ""):
+        return None
+    if product.price is None and not product.package:
+        return None
+    up, unit = normalized_price(product.package)
+    r = PriceRecord(product_id=product.id, price=product.price, package=product.package, unit_price=up, unit=unit,
+                    source=src[:120], price_date=product.price_updated)
+    db.session.add(r)
+    return r
+
+
+def record_prices_bulk(rows):
+    """rows: product dicts that already carry "id" (bulk import). One history row each when a price is listed."""
+    from .models import PriceRecord, db
+    batch = []
+    for r in rows:
+        if r.get("id") and (r.get("price") is not None or r.get("package")):
+            up, unit = normalized_price(r.get("package"))
+            batch.append(dict(product_id=r["id"], price=r.get("price"), package=r.get("package"), unit_price=up,
+                              unit=unit, source=(r.get("price_source") or "Imported dataset")[:120],
+                              price_date=r.get("price_updated")))
+    db.session.bulk_insert_mappings(PriceRecord, batch)
+    return len(batch)
+
+
+def delete_history(product_ids):
+    """SQLite doesn't enforce ON DELETE CASCADE by default, so history rows are removed explicitly."""
+    from .models import PriceRecord
+    ids = list(product_ids)
+    for i in range(0, len(ids), 500):
+        PriceRecord.query.filter(PriceRecord.product_id.in_(ids[i:i + 500])).delete(synchronize_session=False)

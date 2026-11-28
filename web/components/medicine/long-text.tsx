@@ -9,7 +9,7 @@ export function LongText({ text, limit = 700 }: { text: string; limit?: number }
   const shown = !long || open ? text : text.slice(0, text.lastIndexOf(" ", limit)) + "…";
   return (
     <div>
-      <p className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{shown}</p>
+      <p translate="no" className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{shown}</p>
       {long && (
         <button onClick={() => setOpen((o) => !o)} className="mt-2 text-sm font-semibold text-brand-600 hover:text-brand-700">
           {open ? "Show less" : "Read more"}

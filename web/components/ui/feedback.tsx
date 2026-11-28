@@ -25,6 +25,7 @@ export function Badge({ tone = "neutral", className, children }: { tone?: Tone; 
 export const SEVERITY: Record<Severity, { label: string; tone: Tone; rank: number; help: string }> = {
   high: { label: "High risk", tone: "rose", rank: 5, help: "A serious interaction is recorded. Talk to your doctor or pharmacist." },
   duplicate: { label: "Duplicate ingredient", tone: "rose", rank: 4, help: "Both medicines contain the same active ingredient, which can add up to too much." },
+  class_duplicate: { label: "Same drug class", tone: "amber", rank: 3, help: "Both medicines belong to the same drug class. Taking two of the same class is often unintended: check with your pharmacist." },
   moderate: { label: "Moderate", tone: "amber", rank: 3, help: "An interaction is recorded that may need monitoring or a change in timing." },
   low: { label: "Low", tone: "sky", rank: 2, help: "A minor interaction is recorded." },
   documented: { label: "Mentioned in monograph", tone: "violet", rank: 1, help: "The medicine's monograph mentions the other medicine or its class. Severity is not graded." },

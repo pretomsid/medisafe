@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, BellRing, Check, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { LanguageToggle } from "@/components/i18n/language-toggle";
 
 function AuthArt() {
   return (
@@ -31,13 +32,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-ink">
           <ArrowLeft className="size-4" /> Back to home
         </Link>
+        <LanguageToggle />
       </div>
       <div className="mx-auto grid w-full max-w-5xl flex-1 overflow-hidden rounded-[2rem] bg-white shadow-lift lg:grid-cols-[0.9fr_1.1fr]">
         <aside className="relative hidden flex-col overflow-hidden bg-brand-200/80 p-10 lg:flex">
           <div className="grid size-14 place-items-center rounded-full bg-white/90 shadow-soft">
             <svg viewBox="0 0 32 32" className="size-7"><g transform="rotate(-45 16 16)"><rect x="8" y="12" width="16" height="8" rx="4" className="fill-brand-600" /><path d="M16 12h4a4 4 0 0 1 0 8h-4z" className="fill-teal-400" /></g></svg>
           </div>
-          <p className="mt-6 max-w-xs font-display text-2xl font-semibold leading-snug text-white [text-shadow:0_1px_12px_rgb(38_43_102/0.25)]">
+          <p className="mt-6 max-w-xs font-display text-2xl font-semibold leading-snug text-brand-950">
             We at MediSafe help you understand every medicine you&apos;re prescribed.
           </p>
           <div className="flex-1"><AuthArt /></div>

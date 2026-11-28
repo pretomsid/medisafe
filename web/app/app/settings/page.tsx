@@ -72,7 +72,7 @@ export default function SettingsPage() {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader icon={<Languages className="size-4.5" />} title="Language" description="Safety labels, schedule times and disclaimers" />
+            <CardHeader icon={<Languages className="size-4.5" />} title="Language" description="Menus, buttons and messages across the site. You can also switch with the button in the top bar." />
             <CardBody>
               <div className="inline-flex rounded-2xl bg-slate-100 p-1" role="radiogroup" aria-label="Language">
                 {([["en", "English"], ["bn", "বাংলা"]] as const).map(([k, l]) => (

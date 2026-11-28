@@ -20,7 +20,8 @@ from datetime import date
 import click
 from flask.cli import with_appcontext
 
-from .models import DataReport, Generic, KnownInteraction, PrescriptionItem, Product, db
+from .models import DataReport, FoodInteraction, Generic, IngredientLimit, KnownInteraction, PrescriptionItem, Product, db
+from . import pricing
 from .pricing import first_price
 
 TAG = re.compile(r"<[^>]+>")
@@ -39,6 +40,8 @@ SCHEMAS = {
                               "side_effects", "precautions", "contraindications", "interactions", "pregnancy",
                               "storage", "source"]},
     "interactions": {"required": ["ingredient_a", "ingredient_b", "severity", "description", "source"], "optional": []},
+    "limits": {"required": ["ingredient", "max_daily_mg", "source"], "optional": ["note"]},
+    "food": {"required": ["ingredient", "food", "severity", "advice", "source"], "optional": []},
 }
 SEVERITIES = ("high", "moderate", "low")
 
@@ -61,7 +64,9 @@ def import_products(text, source_label, replace=False):
     if replace:
         PrescriptionItem.query.update({"product_id": None})
         DataReport.query.update({"product_id": None})
-        Product.query.filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False))).delete(synchronize_session=False)
+        old = Product.query.filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False)))
+        pricing.delete_history([p.id for p in old.with_entities(Product.id)])
+        old.delete(synchronize_session=False)
     batch, errors = [], []
     for n, r in _rows(text, "products"):
         if not r.get("brand") or not r.get("generic"):
@@ -79,7 +84,8 @@ def import_products(text, source_label, replace=False):
                           price_source=(r.get("price_source") or source_label)[:120],
                           price_updated=(r.get("price_updated") or date.today().isoformat())[:10],
                           source=source_label[:40], is_demo=False))
-    db.session.bulk_insert_mappings(Product, batch)
+    db.session.bulk_insert_mappings(Product, batch, return_defaults=True)    # ids are needed for the price history
+    pricing.record_prices_bulk(batch)
     return len(batch), errors
 
 
@@ -132,19 +138,70 @@ def import_interactions(text, source_label, replace=False):
     return len(batch), errors
 
 
+def import_limits(text, source_label, replace=False):
+    """Published maximum daily doses (adult), one row per ingredient. Existing rows for an ingredient are updated."""
+    if replace:
+        IngredientLimit.query.delete()
+    by_key = {r.ingredient: r for r in IngredientLimit.query}
+    n_done, errors = 0, []
+    for n, r in _rows(text, "limits"):
+        ing = r.get("ingredient", "").casefold()
+        try:
+            mg = float(r.get("max_daily_mg") or "")
+        except ValueError:
+            errors.append(f"row {n}: max_daily_mg must be a number")
+            continue
+        if not ing or mg <= 0 or not r.get("source"):
+            errors.append(f"row {n}: ingredient, a positive max_daily_mg and source are required")
+            continue
+        lim = by_key.get(ing[:120])
+        if not lim:
+            lim = IngredientLimit(ingredient=ing[:120])
+            db.session.add(lim)
+            by_key[lim.ingredient] = lim
+        lim.max_daily_mg, lim.source, lim.note = mg, r["source"][:120], r.get("note", "")[:255]
+        n_done += 1
+    return n_done, errors
+
+
+def import_food(text, source_label, replace=False):
+    if replace:
+        FoodInteraction.query.delete()
+    batch, errors = [], []
+    for n, r in _rows(text, "food"):
+        sev = r.get("severity", "").lower()
+        if not r.get("ingredient") or not r.get("food") or not r.get("advice") or not r.get("source"):
+            errors.append(f"row {n}: ingredient, food, advice and source are required")
+            continue
+        if sev not in SEVERITIES:
+            errors.append(f"row {n}: severity must be high, moderate or low")
+            continue
+        batch.append(dict(ingredient=r["ingredient"].casefold()[:120], food=r["food"][:120], severity=sev,
+                          advice=r["advice"][:500], source=r["source"][:120]))
+    db.session.bulk_insert_mappings(FoodInteraction, batch)
+    return len(batch), errors
+
+
+IMPORTERS = {"products": import_products, "generics": import_generics, "interactions": import_interactions,
+             "limits": import_limits, "food": import_food}
+
+
 @click.command("import-catalog")
 @with_appcontext
 @click.option("--products", type=click.Path(exists=True, dir_okay=False))
 @click.option("--generics", type=click.Path(exists=True, dir_okay=False))
 @click.option("--interactions", type=click.Path(exists=True, dir_okay=False))
+@click.option("--limits", type=click.Path(exists=True, dir_okay=False), help="Maximum daily doses CSV")
+@click.option("--food", type=click.Path(exists=True, dir_okay=False), help="Food/drink interactions CSV")
 @click.option("--source", default="Imported dataset", help="Source label stored with every row")
 @click.option("--replace", is_flag=True, help="Replace existing rows of each imported kind")
-def import_catalog_command(products, generics, interactions, source, replace):
+def import_catalog_command(products, generics, interactions, limits, food, source, replace):
     """Load a new medicine dataset from CSV files (see the schema at the top of seed.py)."""
-    if not (products or generics or interactions):
-        raise click.UsageError("Give at least one of --products, --generics, --interactions")
-    for kind, path, fn in (("products", products, import_products), ("generics", generics, import_generics),
-                           ("interactions", interactions, import_interactions)):
+    paths = {"products": products, "generics": generics, "interactions": interactions, "limits": limits, "food": food}
+    if not any(paths.values()):
+        raise click.UsageError("Give at least one of --products, --generics, --interactions, --limits, --food")
+    for kind, fn in IMPORTERS.items():
+        path = paths[kind]
         if not path:
             continue
         with open(path, encoding="utf-8-sig") as f:
@@ -214,6 +271,9 @@ def load_demo_data():
         db.session.add(Product(brand=brand, generic=generic, strength=strength, form=form, maker=maker,
                                type="allopathic", price=first_price(package), package=package,
                                price_source=DEMO_SOURCE, price_updated=today, source="demo", is_demo=True))
+    db.session.flush()
+    for p in Product.query.filter_by(is_demo=True):
+        pricing.record_price(p)
     db.session.commit()
     return len(DEMO_PRODUCTS)
 
@@ -223,6 +283,7 @@ def remove_demo_data():
     if ids:
         PrescriptionItem.query.filter(PrescriptionItem.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
         DataReport.query.filter(DataReport.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
+        pricing.delete_history(ids)
         Product.query.filter(Product.id.in_(ids)).delete(synchronize_session=False)
     db.session.commit()
     return len(ids)

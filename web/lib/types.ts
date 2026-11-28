@@ -125,7 +125,7 @@ export interface AlternativesResponse {
   disclaimer: string;
 }
 
-export type Severity = "high" | "moderate" | "low" | "duplicate" | "documented" | "unknown";
+export type Severity = "high" | "moderate" | "low" | "duplicate" | "class_duplicate" | "documented" | "unknown";
 
 export interface InteractionPair {
   a: string;
@@ -141,6 +141,28 @@ export interface InteractionPair {
   b_origin?: string;
   /** where the grade came from: verified database, monograph mention, model estimate, duplicate rule, or nothing */
   basis?: "verified" | "documented" | "predicted" | "rule" | "none";
+  /** both medicines are in this drug class (from imported monographs) */
+  same_class?: string;
+}
+
+export interface DoseCheck {
+  ingredient: string;
+  total_mg: number;
+  limit_mg: number;
+  over: boolean;
+  source: string;
+  note: string;
+  parts: { name: string; origin: string; mg_per_day: number }[];
+}
+
+export interface FoodRecord {
+  id: number;
+  ingredient: string;
+  food: string;
+  severity: "high" | "moderate" | "low";
+  advice: string;
+  source: string;
+  medicine?: string;
 }
 
 export interface SafetyWarning {
@@ -161,6 +183,11 @@ export interface InteractionReport {
   pairs: InteractionPair[];
   safety: SafetyWarning[];
   counts: Record<Severity, number>;
+  /** total daily dose per ingredient, only where a published limit with a source exists */
+  dose_checks?: DoseCheck[];
+  /** ingredients whose daily total could be worked out but have no limit data */
+  dose_no_limit?: string[];
+  food?: FoodRecord[];
   level: "high" | "moderate" | "low" | "none";
   live_checked: boolean;
 }
@@ -327,6 +354,10 @@ export interface MedicineInfo {
   monograph: GenericMonograph | null;
   label: OpenFdaLabel | null;
   products: CatalogItem[];
+  /** recorded food/drink interactions (with source) */
+  food?: FoodRecord[];
+  /** sentences from the FDA label that mention food, meals, alcohol … (quoted) */
+  label_food?: string[];
 }
 
 export interface ModelStatus { connected: boolean; note: string }

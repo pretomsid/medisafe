@@ -41,11 +41,16 @@ def create_app(config=Config):
     app.register_blueprint(admin.public)
     app.register_blueprint(assistant.bp)
     app.register_blueprint(prices.bp)
+    from . import ratelimit
+    app.before_request(ratelimit.check)
     app.cli.add_command(admin.create_admin_command)
     app.cli.add_command(seed.import_catalog_command)
     app.cli.add_command(seed.clear_legacy_data_command)
     app.cli.add_command(seed.demo_data_command)
     app.cli.add_command(seed.check_live_apis_command)
+    from . import api_doc, schema_doc
+    app.cli.add_command(schema_doc.export_schema_command)
+    app.cli.add_command(api_doc.export_api_docs_command)
 
     with app.app_context():
         from sqlalchemy import event

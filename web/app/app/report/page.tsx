@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, FileText, Printer } from "lucide-react";
+import { ArrowLeft, Download, FileText, Printer } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, SEVERITY, Skeleton } from "@/components/ui/feedback";
 import { useApi } from "@/lib/hooks";
+import { downloadFile } from "@/lib/api";
+import { useToast } from "@/components/ui/toast";
 import type { PrescriptionDetail, Severity } from "@/lib/types";
 import { fmtDate, taka } from "@/lib/utils";
 
@@ -29,6 +31,8 @@ function H({ children }: { children: React.ReactNode }) {
 function ReportInner() {
   const id = Number(useSearchParams().get("id"));
   const { data: r, error, mutate } = useApi<Report>(id ? `/prescriptions/${id}/report` : null);
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
   if (!id) return <EmptyState icon={FileText} title="No prescription selected" />;
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
   if (!r) return <Skeleton className="h-[80vh]" />;
@@ -39,8 +43,12 @@ function ReportInner() {
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link href={`/app/prescriptions/view/?id=${r.id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-ink"><ArrowLeft className="size-4" /> Back to prescription</Link>
         <div className="flex items-center gap-3">
-          <p className="text-sm text-slate-500">Choose &ldquo;Save as PDF&rdquo; as the printer.</p>
-          <Button onClick={() => window.print()}><Printer className="size-4" /> Download PDF</Button>
+          <Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" /> Print</Button>
+          <Button loading={busy} onClick={async () => {
+            setBusy(true);
+            try { await downloadFile("GET", `/prescriptions/${r.id}/report.pdf`, "medisafe-prescription.pdf"); }
+            catch (e) { toast.error(e); } finally { setBusy(false); }
+          }}><Download className="size-4" /> Download PDF</Button>
         </div>
       </div>
 

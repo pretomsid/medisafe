@@ -13,7 +13,7 @@
   --color-brand-200: #d3d7fd;
   --color-brand-300: #b1b8f8;
   --color-brand-400: #8a93ef;
-  --color-brand-500: #6670e2;
+  --color-brand-500: #5a64d8;   /* 4.9:1 on white, so it can be used for small text (WCAG AA) */
   --color-brand-600: #4f5bd5;
   --color-brand-700: #4049b8;
   --color-brand-800: #353d94;
@@ -22,8 +22,15 @@
   --color-ink: #0f172a;
   --color-canvas: #f6f7fb;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Accessibility (WCAG 2.1 AA): the default slate-400/500 and teal-600 are too light for small text
+     (2.6:1 and 4.4:1 on the page background). These keep at least 4.5:1 on white, canvas and slate-50/100. */
+  --color-slate-400: #5e6f87;
+  --color-slate-500: #526279;
+  --color-teal-600: #00786f;
+  --color-teal-700: #005f5a;
+
+  --font-sans: var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
 
   --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.12);
   --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 18px 40px -18px rgb(38 43 102 / 0.28);
@@ -45,6 +52,9 @@
   :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
   ::selection { @apply bg-brand-200 text-brand-950; }
 }
+
+/* Bangla chosen: the page stays hidden until the translator has run (see components/i18n/translator.tsx) */
+html.i18n-pending body { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

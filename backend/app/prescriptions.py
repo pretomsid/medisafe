@@ -311,7 +311,24 @@ def get_prescription(pid):
 @login_required
 def prescription_report(pid):
     """Everything the printable report needs, in one response."""
-    rx = _owned(Prescription, pid)
+    d = _report_data(_owned(Prescription, pid))
+    log(g.user.id, f"Generated report: {d['title']}")
+    db.session.commit()
+    return jsonify(d)
+
+
+@bp.get("/prescriptions/<int:pid>/report.pdf")
+@login_required
+def prescription_report_pdf(pid):
+    """The prescription report as a downloadable PDF (made on the server, owner only, never cached)."""
+    from . import pdf
+    d = _report_data(_owned(Prescription, pid))
+    log(g.user.id, f"Downloaded PDF report: {d['title']}")
+    db.session.commit()
+    return pdf.send(pdf.prescription_report(d), f"medisafe-prescription-{d['rx_date'] or d['id']}.pdf")
+
+
+def _report_data(rx):
     d = _detail(rx)
     for item, out in zip(rx.items, d["items"]):
         info = []
@@ -332,9 +349,7 @@ def prescription_report(pid):
     d["patient"] = {"name": g.user.name, "allergies": g.user.allergies or [], "conditions": g.user.conditions or []}
     d["generated"] = datetime.now().isoformat(timespec="minutes")
     d["matched"] = sum(1 for i in rx.items if i.product_id)
-    log(g.user.id, f"Generated report: {rx.title}")
-    db.session.commit()
-    return jsonify(d)
+    return d
 
 
 # ---------- Compare two prescriptions ----------
