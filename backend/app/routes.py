@@ -250,9 +250,9 @@ def _catalog_match(name, strength=None):
     n = (name or "").strip()
     if len(n) < 2:
         return None
-    cands = Product.query.filter(db.func.lower(Product.brand) == n.lower()).all()
+    cands = Product.active().filter(db.func.lower(Product.brand) == n.lower()).all()
     if not cands:
-        p = Product.query.filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first()
+        p = Product.active().filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first()
         cands = [p] if p else []
     if not cands:
         return None
@@ -274,10 +274,11 @@ _BRANDS = {"sig": None, "index": {}}
 
 def _brand_index():
     """{lowercase brand: brand} for text matching; rebuilt whenever the catalogue changes (import, demo, admin)."""
-    sig = (Product.query.count(), db.session.query(db.func.max(Product.id)).scalar())
+    sig = (Product.query.count(), db.session.query(db.func.max(Product.id)).scalar(),
+           Product.query.filter(Product.superseded_by.isnot(None)).count())
     if _BRANDS["sig"] != sig:
         index = {}
-        for (b,) in db.session.query(Product.brand).distinct():
+        for (b,) in db.session.query(Product.brand).filter(Product.superseded_by.is_(None)).distinct():
             if b and len(b) >= 4:
                 index.setdefault(b.strip().lower(), b.strip())
         _BRANDS.update(sig=sig, index=index)
@@ -522,7 +523,7 @@ def catalog():
     maker = (request.args.get("maker") or "").strip()[:120]
     limit = request.args.get("limit", "30")
     limit = max(1, min(int(limit), 100)) if limit.isdigit() else 30
-    query = Product.query
+    query = Product.active()
     if q:
         like = f"%{q}%"
         query = query.filter(db.or_(Product.brand.ilike(like), Product.generic.ilike(like), Product.maker.ilike(like)))
@@ -551,7 +552,8 @@ def _with_unit(p):
 @bp.get("/catalog/forms")
 @login_required
 def catalog_forms():
-    rows = db.session.query(Product.form, db.func.count()).group_by(Product.form).order_by(db.func.count().desc())
+    rows = db.session.query(Product.form, db.func.count()).filter(Product.superseded_by.is_(None)) \
+        .group_by(Product.form).order_by(db.func.count().desc())
     return jsonify([f for f, _ in rows if f])
 
 
@@ -564,6 +566,9 @@ def catalog_item(pid):
     out = {**_with_unit(p), "generics": [x.to_dict() for x in gens if x and _has_monograph(x)],
            "missing_generics": [x.strip() for x, gm in zip(p.generic.split("+"), gens) if not gm or not _has_monograph(gm)],
            **knowledge.product_extras(p)}
+    if not out["generics"] and (label := knowledge.label_as_monograph(p)):
+        # this product's own label text (as published), shown in place of a generic monograph
+        out["generics"], out["missing_generics"] = [label], []
     if request.args.get("live") != "0":
         out["live_info"] = live_api.get_live_drug_monograph(p.generic.split("+")[0].strip())
     return jsonify(out)
@@ -594,7 +599,7 @@ def alternatives(pid):
     """Products with exactly the same generic, strength, dosage form and type, compared by price per unit.
     Plain database matching; an equivalent-brand ranking model can be plugged in later (ai.MODELS)."""
     p = db.get_or_404(Product, pid)
-    cands = Product.query.filter(db.func.lower(Product.generic) == p.generic.lower(), Product.id != p.id).all()
+    cands = Product.active().filter(db.func.lower(Product.generic) == p.generic.lower(), Product.id != p.id).all()
     found = [x for x in cands if _norm(x.strength) == _norm(p.strength) and _norm(x.form) == _norm(p.form)
              and _norm(x.type) == _norm(p.type)]
     base_price, base_unit = pricing.normalized_price(p.package)
@@ -637,7 +642,7 @@ def medicine_info():
         return error("Enter a generic name (at least 3 letters)")
     gm = Generic.query.filter_by(name_key=name.casefold()).first() or Generic.query.filter(
         Generic.name_key.like(name.casefold() + " %")).order_by(db.func.length(Generic.name_key)).first()
-    products = Product.query.filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
+    products = Product.active().filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
     label = live_api.get_openfda_label(name) if request.args.get("live") != "0" else None
     from . import extra_checks
     from .models import FoodInteraction

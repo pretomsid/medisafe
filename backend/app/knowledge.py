@@ -19,13 +19,16 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from . import catalog_import, ddinter_import, normalize
 from .auth import admin_required, error, login_required
-from .models import (Generic, ImportRun, IngredientSynonym, KnownInteraction, PriceRecord, Product, ProductIngredient,
-                     db)
+from .models import (ClinicalInfo, Generic, ImportRun, IngredientSynonym, KnownInteraction, PriceRecord, Product,
+                     ProductIngredient, db)
 from .sources import dgda, oushodh
 
 bp = Blueprint("knowledge", __name__, url_prefix="/api")
 
 SOURCES = {
+    "bddrugbank": {"name": "BDDrugBank v1.0.0 (Zenodo 10.5281/zenodo.20749707)",
+                   "license": "CC BY 4.0 dataset, derived from medex.com.bd", "url": "https://doi.org/10.5281/zenodo.20749707",
+                   "note": "Primary catalogue: MedEx snapshot of 27 Sep 2025. Rights to the underlying label text are under review."},
     catalog_import.HF_SOURCE: {"name": catalog_import.HF_SOURCE_NAME, "license": "CC-BY-2.0", "url": catalog_import.HF_URL,
                                "note": "Community dataset, not an official registry; listed prices have no date."},
     oushodh.SOURCE: {"name": oushodh.SOURCE_NAME, "license": "Oushodh terms of use", "url": "https://oushodh.dev",
@@ -53,7 +56,9 @@ def product_extras(p):
             "suggestion": (gm.ddinter_name if gm and status == normalize.CANDIDATE else "") or "",
             "method": (gm.match_method if gm else "") or ""}})
     src = SOURCES.get(p.source or "", {"name": p.source or "Unknown source", "license": "", "url": "", "note": ""})
+    sup = db.session.get(Product, p.superseded_by) if p.superseded_by else None
     return {"ingredients": ings,
+            "superseded": {"by": sup.id, "brand": sup.brand, "reason": p.supersede_reason or ""} if sup else None,
             "provenance": {"source": p.source or "", "name": src["name"], "license": src["license"],
                            "url": p.source_url or src["url"], "note": src["note"], "record_id": p.source_id or "",
                            "retrieved_at": p.retrieved_at or "",
@@ -62,12 +67,26 @@ def product_extras(p):
                              "ref": p.dgda_ref or "", "checked_at": p.dgda_checked_at or ""}}
 
 
+def label_as_monograph(p):
+    """The product's own label text (ClinicalInfo) in the monograph shape the medicine page shows, or None."""
+    ci = ClinicalInfo.query.filter_by(product_id=p.id).first()
+    if not ci:
+        return None
+    return {"id": -p.id, "name": f"{p.brand} (product label)", "drug_class": "", "therapeutic_class": p.therapeutic_class or "",
+            "indication": "", "indication_text": ci.indications or "", "pharmacology": ci.pharmacology or "",
+            "side_effects": ci.side_effects or "", "precautions": ci.precautions or "",
+            "contraindications": ci.contraindications or "", "interactions": ci.interaction or "",
+            "pregnancy": ci.pregnancy_lactation or "", "storage": ci.storage or "",
+            "source": "Product label text as published on medex.com.bd (snapshot 27 Sep 2025), via BDDrugBank v1.0.0 "
+                      "(CC BY 4.0). Rights to the label text are under review."}
+
+
 @bp.get("/generics/<int:gid>/brands")
 @login_required
 def generic_brands(gid):
     gm = db.get_or_404(Generic, gid)
     ids = [pid for (pid,) in db.session.query(ProductIngredient.product_id).filter_by(generic_id=gm.id).distinct().limit(200)]
-    products = Product.query.filter(Product.id.in_(ids)).order_by(Product.brand).all() if ids else []
+    products = Product.active().filter(Product.id.in_(ids)).order_by(Product.brand).all() if ids else []
     return jsonify(generic={"id": gm.id, "name": gm.name}, items=[p.to_dict() for p in products], total=len(products))
 
 
@@ -172,7 +191,8 @@ def review_ingredient(gid):
 def review_duplicates():
     groups = defaultdict(list)
     for row in db.session.query(Product.id, Product.brand, Product.strength, Product.form, Product.maker, Product.source,
-                                Product.source_id).filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False))):
+                                Product.source_id).filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False)),
+                                                          Product.superseded_by.is_(None)):
         groups[normalize.duplicate_key(row.brand, row.strength, row.form, row.maker)].append(row)
     dup = sorted((v for v in groups.values() if len(v) > 1), key=lambda v: (-len(v), v[0].brand))
     page = request.args.get("page", "1")
@@ -207,7 +227,7 @@ def review_verification():
     st = request.args.get("status", "unverified")
     if st not in dgda.STATUSES:
         return error(f"status must be one of {', '.join(dgda.STATUSES)}")
-    q = Product.query.filter(db.func.coalesce(Product.dgda_status, "unverified") == st,
+    q = Product.active().filter(db.func.coalesce(Product.dgda_status, "unverified") == st,
                              db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False)))
     if term := (request.args.get("q") or "").strip()[:100]:
         q = q.filter(db.or_(Product.brand.ilike(f"%{term}%"), Product.generic.ilike(f"%{term}%")))
@@ -241,15 +261,20 @@ def set_verification(pid):
 def sources_status():
     count = lambda **kw: Product.query.filter_by(**kw).count()
     testing = current_app.config.get("TESTING")
+    from .models import DgdaRegistryEntry
     return jsonify(
-        hf={"name": catalog_import.HF_SOURCE_NAME, "products": count(source=catalog_import.HF_SOURCE), "license": "CC-BY-2.0"},
+        bddrugbank={"name": "BDDrugBank v1.0.0 (Zenodo 10.5281/zenodo.20749707)", "products": count(source="bddrugbank"),
+                    "license": "CC BY 4.0, derived from medex.com.bd (label text rights under review)"},
+        hf={"name": catalog_import.HF_SOURCE_NAME, "products": count(source=catalog_import.HF_SOURCE), "license": "CC-BY-2.0",
+            "active": Product.active().filter(Product.source == catalog_import.HF_SOURCE).count()},
         ddinter={"name": "DDInter 2.0 (downloaded files)", "license": ddinter_import.LICENSE,
                  "records": KnownInteraction.query.filter_by(source=ddinter_import.SOURCE).count(),
                  "mapped_ingredients": Generic.query.filter(Generic.match_status.in_(normalize.ACCEPTED)).count(),
                  "ingredients": Generic.query.count()},
         oushodh={**({"configured": oushodh.configured(), "ok": None, "message": None} if testing else oushodh.status()),
                  "products": count(source=oushodh.SOURCE)},
-        dgda=({"available": None, "message": "not checked in tests"} if testing else dgda.status()),
+        dgda={**({"available": None, "message": "not checked in tests"} if testing else dgda.status()),
+              "entries": DgdaRegistryEntry.query.count()},
         verification=dict(db.session.query(db.func.coalesce(Product.dgda_status, "unverified"), db.func.count(Product.id))
                           .group_by(db.func.coalesce(Product.dgda_status, "unverified"))),
         last_imports=[r.to_dict() for r in ImportRun.query.order_by(ImportRun.id.desc()).limit(5)],

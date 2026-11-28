@@ -65,6 +65,13 @@ def create_app(config=Config):
     app.cli.add_command(ddinter_import.map_ingredients_command)
     from .sources import oushodh as oushodh_source
     app.cli.add_command(oushodh_source.sync_oushodh_command)
+    from . import bddrugbank_import
+    from .sources import dgda as dgda_source
+    app.cli.add_command(bddrugbank_import.import_bddrugbank_command)
+    app.cli.add_command(dgda_source.import_dgda_valueset_command)
+    app.cli.add_command(dgda_source.match_dgda_command)
+    from . import coverage
+    app.cli.add_command(coverage.coverage_report_command)
 
     with app.app_context():
         from sqlalchemy import event

@@ -152,13 +152,25 @@ class Product(db.Model):
     retrieved_at = db.Column(db.String(25))                   # when the source file / API answer was fetched (ISO)
     imported_at = db.Column(db.DateTime)
     raw = db.deferred(db.Column(db.JSON))                     # the original source record, for audit
-    # Registry verification: unverified | listed_oushodh | verified_registry | not_found
+    # Registry verification (sources/dgda.py): unverified | possible_match | verified_registry | not_matched |
+    # listed_oushodh (legacy optional provider)
     dgda_status = db.Column(db.String(20), default="unverified")
     dgda_ref = db.Column(db.String(120))
     dgda_checked_at = db.Column(db.String(25))
     oushodh_id = db.Column(db.String(64), index=True)
+    therapeutic_class = db.Column(db.String(255))
+    # Set when a record from a supplementary source is the same product as a primary-source record (e.g. an HF row
+    # with the same MedEx id as a BDDrugBank row). Superseded rows are kept for provenance but left out of search,
+    # matching and price comparison.
+    superseded_by = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="SET NULL"), index=True)
+    supersede_reason = db.Column(db.String(160))
 
     __table_args__ = (db.Index("ix_product_source_record", "source", "source_id"),)
+
+    @classmethod
+    def active(cls):
+        """Products shown to patients: everything not superseded by a primary-source record."""
+        return cls.query.filter(cls.superseded_by.is_(None))
 
     def to_dict(self):
         return {"id": self.id, "brand": self.brand, "generic": self.generic, "strength": self.strength,
@@ -168,6 +180,7 @@ class Product(db.Model):
                 "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo),
                 "dgda_status": self.dgda_status or "unverified", "dgda_ref": self.dgda_ref or "",
                 "dgda_checked_at": self.dgda_checked_at or "", "data_source": self.source or "",
+                "therapeutic_class": self.therapeutic_class or "",
                 "price_status": price_status(self.price_updated)}
 
 
@@ -501,3 +514,47 @@ class ImportRun(db.Model):
                 "sha256": self.sha256 or "", "revision": self.revision or "", "started": iso(self.started),
                 "finished": iso(self.finished), "status": self.status, "counts": self.counts or {},
                 "errors": (self.errors or [])[:50], "triggered_by": self.triggered_by or ""}
+
+
+
+class ClinicalInfo(db.Model):
+    """Clinical label text for one product, exactly as the source gives it (never generated or merged).
+    license_status "review_required": the redistribution rights of the underlying text are not confirmed, so it is
+    kept out of the production database until a person reviews them."""
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), nullable=False, unique=True)
+    source = db.Column(db.String(160), nullable=False)
+    source_url = db.Column(db.String(500))
+    retrieved_at = db.Column(db.String(25))
+    license = db.Column(db.String(160))
+    license_status = db.Column(db.String(20), default="review_required")
+    indications = db.Column(db.Text)
+    composition = db.Column(db.Text)
+    pharmacology = db.Column(db.Text)
+    dosage = db.Column(db.Text)
+    interaction = db.Column(db.Text)
+    contraindications = db.Column(db.Text)
+    side_effects = db.Column(db.Text)
+    pregnancy_lactation = db.Column(db.Text)
+    precautions = db.Column(db.Text)
+    overdose = db.Column(db.Text)
+    storage = db.Column(db.Text)
+
+    FIELDS = ("indications", "composition", "pharmacology", "dosage", "interaction", "contraindications", "side_effects",
+              "pregnancy_lactation", "precautions", "overdose", "storage")
+
+    def to_dict(self):
+        return {"source": self.source, "source_url": self.source_url or "", "retrieved_at": self.retrieved_at or "",
+                "license": self.license or "", "license_status": self.license_status or "",
+                **{f: getattr(self, f) or "" for f in self.FIELDS}}
+
+
+class DgdaRegistryEntry(db.Model):
+    """One concept of the DGDA registered-drugs FHIR ValueSet, exactly as published (code, display, system)."""
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(120), unique=True, nullable=False)
+    display = db.Column(db.String(500))
+    system = db.Column(db.String(255))
+    valueset_url = db.Column(db.String(255))
+    valueset_version = db.Column(db.String(60))
+    retrieved_at = db.Column(db.String(25))
