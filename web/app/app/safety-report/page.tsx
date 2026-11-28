@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardList, FileText, Printer, ShieldAlert } from "lucide-react";
+import { ClipboardList, Download, FileText, Printer, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { LogoMark } from "@/components/brand/logo";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, SEVERITY, SkeletonRows } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
-import { api } from "@/lib/api";
+import { api, downloadFile } from "@/lib/api";
 import { useApi, useMeds, useUser } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { InteractionReport, PrescriptionList } from "@/lib/types";
@@ -28,12 +28,19 @@ export default function SafetyReportPage() {
   const [ids, setIds] = useState<number[]>([]);
   const [rep, setRep] = useState<InteractionReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const current = meds.data?.filter((m) => m.status !== "Previous") ?? [];
 
   async function run() {
     setBusy(true);
     try { setRep(await api.report([], true, { prescription_ids: ids, include_current: true, log: true })); }
     catch (e) { toast.error(e); } finally { setBusy(false); }
+  }
+
+  async function pdf() {
+    setPdfBusy(true);
+    try { await downloadFile("POST", "/interactions/report.pdf", "medisafe-safety-report.pdf", { extra: [], live: !!rep?.live_checked, prescription_ids: ids, include_current: true }); }
+    catch (e) { toast.error(e); } finally { setPdfBusy(false); }
   }
 
   const found = rep?.pairs.filter((p) => p.category !== "unknown").sort((a, b) => SEVERITY[b.category].rank - SEVERITY[a.category].rank) ?? [];
@@ -44,7 +51,12 @@ export default function SafetyReportPage() {
       <div className="no-print">
         <PageHeader icon={ClipboardList} eyebrow="Safety" title="Medicine safety report"
           description="One report for everything you take: duplicate medicines and ingredients, allergy and condition warnings, and potential interactions. Download it as a PDF to show your doctor or pharmacist."
-          actions={rep && <Button onClick={() => window.print()}><Printer className="size-4" /> Download PDF</Button>} />
+          actions={rep && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" /> Print</Button>
+              <Button onClick={pdf} loading={pdfBusy}><Download className="size-4" /> Download PDF</Button>
+            </div>
+          )} />
         <Card className="mb-5 p-5">
           <p className="text-sm font-semibold text-ink">Included</p>
           <p className="mt-1 text-sm text-slate-500">Your {current.length} current medicines{rx.data?.prescriptions.length ? ", plus any prescriptions you tick:" : "."}</p>

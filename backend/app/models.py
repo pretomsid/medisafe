@@ -143,6 +143,25 @@ class Product(db.Model):
                 "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo)}
 
 
+class PriceRecord(db.Model):
+    """Every listed price a product has had, with its source and date (newest = the product's current price).
+    Written when a catalogue is imported, the demo set is loaded, or an admin changes a price."""
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), nullable=False, index=True)
+    price = db.Column(db.Float)                               # pack price as listed (Tk)
+    package = db.Column(db.String(255))
+    unit_price = db.Column(db.Float)                          # per tablet / ml / gm / dose, when it can be read
+    unit = db.Column(db.String(10))
+    source = db.Column(db.String(120), nullable=False)
+    price_date = db.Column(db.String(10))                     # date of the price at its source (YYYY-MM-DD)
+    created = db.Column(db.DateTime, default=datetime.now)
+
+    def to_dict(self):
+        return {"id": self.id, "product_id": self.product_id, "price": self.price, "package": self.package or "",
+                "unit_price": self.unit_price, "unit": self.unit, "source": self.source, "date": self.price_date or "",
+                "recorded": self.created.isoformat(timespec="minutes") if self.created else ""}
+
+
 class Generic(db.Model):
     """Generic (active ingredient) monograph, from the CSV import pipeline or admin edits.
     interaction/contraindication লেখা monograph-এর বর্ণনা, কোনো risk label নয়।"""
@@ -353,3 +372,26 @@ class FoodInteraction(db.Model):
     def to_dict(self):
         return {"id": self.id, "ingredient": self.ingredient, "food": self.food, "severity": self.severity,
                 "advice": self.advice, "source": self.source}
+
+
+
+class RateCounter(db.Model):
+    """Requests in one rate-limit window (ratelimit.py). Holds no request content, only a bucket and user id / IP."""
+    __table_args__ = (db.UniqueConstraint("key", "window", name="uq_rate_window"),)
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(120), nullable=False)
+    window = db.Column(db.Integer, nullable=False, index=True)
+    count = db.Column(db.Integer, default=0, nullable=False)
+
+
+
+class SiteContent(db.Model):
+    """Site text admins can edit (FAQ, About). Missing key = the website shows its built-in text."""
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(40), unique=True, nullable=False)
+    value = db.Column(db.JSON, nullable=False)
+    updated = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    updated_by = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
+
+    def to_dict(self):
+        return {"key": self.key, "value": self.value, "updated": self.updated.isoformat(timespec="minutes") if self.updated else ""}

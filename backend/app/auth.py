@@ -24,6 +24,7 @@ def login_required(fn):
             return jsonify(error="Please log in"), 401
         g.user = user
         return fn(*args, **kwargs)
+    wrapper.auth = "login"           # read by the API reference generator (api_doc.py)
     return wrapper
 
 
@@ -35,6 +36,7 @@ def admin_required(fn):
         if (g.user.role or "patient") != "admin":
             return jsonify(error="Admin access required"), 403
         return fn(*args, **kwargs)
+    wrapper.auth = "admin"
     return wrapper
 
 

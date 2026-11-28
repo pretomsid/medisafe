@@ -12,12 +12,13 @@ import { DemoBadge, DemoBanner, Disclaimer, EmptyState, ErrorState, Skeleton } f
 import { Tabs } from "@/components/ui/tabs";
 import { InfoSections, type InfoTab } from "@/components/medicine/info-sections";
 import { MedicineFormModal } from "@/components/medicine/add-medicine-modal";
+import { PriceHistory } from "@/components/medicine/price-history";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
 import type { CatalogDetail, MedicineInfo } from "@/lib/types";
 import { fmtDate, taka } from "@/lib/utils";
 
-type Tab = InfoTab | "ingredients";
+type Tab = InfoTab | "ingredients" | "prices";
 
 function Detail() {
   const id = Number(useSearchParams().get("id"));
@@ -72,10 +73,11 @@ function Detail() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "uses", label: "Uses" }, { id: "ingredients", label: "Ingredients", count: m.generic.split("+").length },
         { id: "side", label: "Side effects" }, { id: "precautions", label: "Precautions" }, { id: "interactions", label: "Interactions" },
+        { id: "prices", label: "Price history" },
       ]} />
 
       <Card className="mt-4 space-y-8 p-6 lg:p-8">
-        {tab === "ingredients" ? (
+        {tab === "prices" ? <PriceHistory productId={m.id} /> : tab === "ingredients" ? (
           <section className="space-y-3">
             <h3 className="flex items-center gap-2 font-semibold text-ink"><FlaskConical className="size-4.5 text-brand-600" />Active ingredients</h3>
             <ul className="grid gap-3 sm:grid-cols-2">

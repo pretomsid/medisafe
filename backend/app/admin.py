@@ -11,10 +11,10 @@ import click
 from flask import Blueprint, g, jsonify, request
 from flask.cli import with_appcontext
 
-from . import seed
+from . import pricing, seed
 from .auth import admin_required, error, login_required
 from .models import (Activity, AuditLog, DataReport, FoodInteraction, Generic, IngredientLimit, KnownInteraction,
-                     Prescription, PrescriptionItem, Product, Record, SearchLog, User, db)
+                     Prescription, PrescriptionItem, Product, Record, SearchLog, SiteContent, User, db)
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 public = Blueprint("data_reports", __name__, url_prefix="/api")
@@ -157,6 +157,7 @@ def create_product():
     p.price_source = p.price_source or "Entered by admin"
     db.session.add(p)
     db.session.flush()
+    pricing.record_price(p)
     audit("create", "product", p.id, brand=p.brand)
     db.session.commit()
     return jsonify(p.to_dict()), 201
@@ -168,6 +169,7 @@ def update_product(pid):
     p = db.get_or_404(Product, pid)
     d = request.get_json(silent=True) or {}
     before = p.to_dict()
+    pricing.record_price(p)          # keeps the old price in the history if it wasn't recorded yet (older data)
     try:
         _apply_product(p, d)
     except (ValueError, TypeError) as e:
@@ -176,6 +178,7 @@ def update_product(pid):
     if "price" in d or "package" in d or "price_source" in d:
         p.price_updated = date.today().isoformat()
         p.price_source = p.price_source or "Entered by admin"
+        pricing.record_price(p)
     changes = {k: [before[k], v] for k, v in p.to_dict().items() if before.get(k) != v}
     audit("update", "product", p.id, brand=p.brand, changes=changes)
     db.session.commit()
@@ -188,6 +191,7 @@ def delete_product(pid):
     p = db.get_or_404(Product, pid)
     PrescriptionItem.query.filter_by(product_id=p.id).update({"product_id": None})
     DataReport.query.filter_by(product_id=p.id).update({"product_id": None})
+    pricing.delete_history([p.id])
     audit("delete", "product", p.id, brand=p.brand, generic=p.generic)
     db.session.delete(p)
     db.session.commit()
@@ -410,6 +414,75 @@ def safety_delete(kind, rid):
     audit("delete", label, r.id, **r.to_dict())
     db.session.delete(r)
     db.session.commit()
+    return jsonify(ok=True)
+
+
+# ---------- Site text (FAQ, About) ----------
+def _faq(v):
+    if not isinstance(v, list) or not 1 <= len(v) <= 30:
+        raise ValueError("Add 1 to 30 questions")
+    out = []
+    for i, x in enumerate(v, start=1):
+        if not isinstance(x, dict):
+            raise ValueError(f"Question {i} is not valid")
+        q, a = str(x.get("q") or "").strip(), str(x.get("a") or "").strip()
+        if not q or not a:
+            raise ValueError(f"Question {i} needs both a question and an answer")
+        if len(q) > 200 or len(a) > 1500:
+            raise ValueError(f"Question {i}: question up to 200 and answer up to 1500 characters")
+        out.append({"q": q, "a": a})
+    return out
+
+
+def _about(v):
+    if not isinstance(v, list) or not 1 <= len(v) <= 8:
+        raise ValueError("Add 1 to 8 paragraphs")
+    out = [str(x or "").strip() for x in v]
+    if any(not x for x in out):
+        raise ValueError("Paragraphs can't be empty")
+    if any(len(x) > 1500 for x in out):
+        raise ValueError("Each paragraph can be up to 1500 characters")
+    return out
+
+
+CONTENT = {"faq": _faq, "about": _about}
+
+
+@public.get("/content/<any(faq, about):key>")
+def get_content(key):
+    """Public: the edited text, or null so the website shows its built-in text."""
+    c = SiteContent.query.filter_by(key=key).first()
+    resp = jsonify(c.to_dict() if c else {"key": key, "value": None, "updated": ""})
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@bp.put("/content/<any(faq, about):key>")
+@admin_required
+def put_content(key):
+    d = request.get_json(silent=True) or {}
+    try:
+        value = CONTENT[key](d.get("value"))
+    except ValueError as e:
+        return error(str(e))
+    c = SiteContent.query.filter_by(key=key).first() or SiteContent(key=key, value=value)
+    before = c.value if c.id else None
+    c.value, c.updated_by = value, g.user.id
+    db.session.add(c)
+    audit("update", "site text", None, key=key, before=before, after=value)
+    db.session.commit()
+    return jsonify(c.to_dict())
+
+
+@bp.delete("/content/<any(faq, about):key>")
+@admin_required
+def reset_content(key):
+    """Back to the built-in text."""
+    c = SiteContent.query.filter_by(key=key).first()
+    if c:
+        audit("reset", "site text", None, key=key, before=c.value)
+        db.session.delete(c)
+        db.session.commit()
     return jsonify(ok=True)
 
 

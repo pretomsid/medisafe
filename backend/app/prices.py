@@ -15,7 +15,7 @@ from flask import Blueprint, jsonify, request
 
 from . import pricing
 from .auth import error, login_required
-from .models import Product, db
+from .models import PriceRecord, Product, db
 
 bp = Blueprint("prices", __name__, url_prefix="/api/prices")
 
@@ -123,3 +123,15 @@ def estimate():
                    saving=round(total - cheapest_total, 2) if priced else None, demo=demo,
                    note="Listed catalogue prices, not live pharmacy prices. Quantities come only from the prescription "
                         "or what you entered. Confirm any brand change with your doctor or pharmacist.")
+
+
+@bp.get("/history/<int:pid>")
+@login_required
+def history(pid):
+    """Every listed price of one product, newest first, each with its source and date."""
+    p = db.get_or_404(Product, pid)
+    if not PriceRecord.query.filter_by(product_id=p.id).first() and pricing.record_price(p):
+        db.session.commit()          # products imported before price history existed start with their current price
+    rows = PriceRecord.query.filter_by(product_id=p.id).order_by(PriceRecord.id.desc()).limit(50).all()
+    return jsonify(product_id=p.id, is_demo=bool(p.is_demo), items=[r.to_dict() for r in rows],
+                   note="Listed catalogue prices, not live pharmacy prices.")

@@ -7,10 +7,11 @@
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
-const DIR = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Z]:)/, "$1");
+const DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(DIR, "..");
 const OUT = (process.env.OUT_DIR || path.join(REPO, "test-output", "safety")) + "/";
 fs.mkdirSync(OUT, { recursive: true });

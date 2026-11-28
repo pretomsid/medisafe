@@ -3,6 +3,7 @@ import { Database, HeartPulse, Lock, Stethoscope } from "lucide-react";
 import { PageHero } from "@/components/marketing/page-hero";
 import { Container, SectionHeading } from "@/components/marketing/section";
 import { DATA_SOURCES } from "@/lib/content";
+import { AboutPurpose } from "@/components/marketing/site-text";
 
 export const metadata: Metadata = { title: "About" };
 
@@ -15,11 +16,7 @@ export default function About() {
       <Container className="grid gap-12 py-20 lg:grid-cols-2">
         <div>
           <SectionHeading eyebrow="Our purpose" icon={Stethoscope} title="An informed patient, not a replacement doctor" />
-          <div className="mt-6 space-y-4 text-[17px] leading-relaxed text-slate-600">
-            <p>MediSafe is an AI-assisted medicine and prescription management platform. It reads prescriptions, explains each medicine using published monograph data, compares listed prices of equivalent brands and highlights potential interactions.</p>
-            <p>It is not a diagnostic or prescribing tool. Every page reminds you to confirm decisions with your doctor or pharmacist, and the app never recommends stopping, starting or switching a medicine.</p>
-            <p>MediSafe began as a Software Engineering capstone project and is built to be maintainable by a small student team.</p>
-          </div>
+          <AboutPurpose />
         </div>
         <div id="data" className="scroll-mt-24 rounded-[2rem] bg-canvas p-8 lg:p-10">
           <h2 className="flex items-center gap-2 text-xl font-bold text-ink"><Database className="size-5 text-brand-600" /> Data sources</h2>

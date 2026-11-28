@@ -52,9 +52,12 @@ class Config:
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 8                                # ৮ ঘণ্টা পর আবার login
     # Frontend folder: the Next.js static export. Set FRONTEND_DIR="" to serve the API only.
     FRONTEND_DIR = os.environ.get("FRONTEND_DIR", default_frontend_dir())
+    # Per-minute limits on write/upload/sign-in/AI requests (app/ratelimit.py). RATELIMIT_ENABLED=0 turns them off.
+    RATELIMIT_ENABLED = os.environ.get("RATELIMIT_ENABLED", "1") != "0"
 
 
 class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "test-only"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    RATELIMIT_ENABLED = False

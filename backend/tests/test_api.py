@@ -1040,3 +1040,102 @@ def test_admin_manages_limits_and_food(client):
     assert st["limits"] == 2 and "food" in st["schemas"]
     actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
     assert "create:dose limit" in actions and "update:dose limit" in actions and "delete:food interaction" in actions
+
+
+def test_pdf_reports_are_owner_only_and_not_cached(client, tmp_path):
+    register(client)
+    _import(client.application, tmp_path, limits=LIMITS_CSV, food=FOOD_CSV)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1 5 days\nEpsi 400 mg 1+0+1")).get_json()["prescription"]["id"]
+    r = client.get(f"/api/prescriptions/{a}/report.pdf")
+    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data.startswith(b"%PDF")
+    assert r.headers["Cache-Control"] == "no-store" and "attachment" in r.headers["Content-Disposition"]
+    s = client.post("/api/interactions/report.pdf", json={"prescription_ids": [a], "include_current": False})
+    assert s.status_code == 200 and s.data.startswith(b"%PDF") and s.headers["Cache-Control"] == "no-store"
+    assert client.post("/api/interactions/report.pdf", json={"prescription_ids": [99999]}).status_code == 404
+    client.post("/api/auth/logout")
+    register(client, "other@test.com")
+    assert client.get(f"/api/prescriptions/{a}/report.pdf").status_code == 404     # someone else's prescription
+    client.post("/api/auth/logout")
+    assert client.get(f"/api/prescriptions/{a}/report.pdf").status_code == 401
+
+
+def test_pdf_text_is_safe_for_builtin_fonts():
+    from app import pdf
+    assert pdf.clean("৳ 5 <b>") == "Tk  5 &lt;b&gt;"
+    assert set(pdf.clean("প্যারা")) == {"?"}
+
+
+def test_price_history_keeps_every_price_with_source(client):
+    register(client, "p@test.com")
+    alpha = pid(client, "Alpha")
+    h = client.get(f"/api/prices/history/{alpha}").get_json()
+    assert len(h["items"]) == 1 and h["items"][0]["unit_price"] == 1.2 and h["items"][0]["source"] == "Test list"
+    assert h["items"][0]["date"] == "2026-11-01"
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    assert client.put(f"/api/admin/products/{alpha}", json={"package": "Unit Price: ৳ 1.50,", "price": 1.5,
+                                                            "price_source": "Test list 2"}).status_code == 200
+    client.put(f"/api/admin/products/{alpha}", json={"brand": "Alpha"})        # no price change: no new row
+    items = client.get(f"/api/prices/history/{alpha}").get_json()["items"]
+    assert [i["unit_price"] for i in items] == [1.5, 1.2] and items[0]["source"] == "Test list 2"
+    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "package": "Unit Price: ৳ 2.00,"})
+    assert len(client.get(f"/api/prices/history/{new.get_json()['id']}").get_json()["items"]) == 1
+    assert client.delete(f"/api/admin/products/{new.get_json()['id']}").status_code == 200
+    from app.models import PriceRecord
+    with client.application.app_context():
+        assert PriceRecord.query.filter_by(product_id=new.get_json()["id"]).count() == 0
+    assert client.get("/api/prices/history/99999").status_code == 404
+
+
+def test_rate_limit_on_writes(client, monkeypatch):
+    from app import ratelimit
+    monkeypatch.setattr(ratelimit.time, "time", lambda: 1_000_040.0)           # stay inside one window
+    client.application.config["RATELIMIT_ENABLED"] = True
+    assert ratelimit.rule_for("/api/catalog", "GET") is None                       # reads are never limited
+    assert ratelimit.rule_for("/api/auth/login", "POST") == ("auth", 20)
+    assert ratelimit.rule_for("/api/records/5/extract", "POST")[0] == "ai"
+    assert ratelimit.rule_for("/api/meds", "POST") == ("write", ratelimit.WRITE_LIMIT)
+    codes = [client.post("/api/auth/login", json={"email": f"x{i}@test.com", "password": "x"}).status_code
+             for i in range(21)]
+    assert codes[:20] == [401] * 20 and codes[20] == 429
+    r = client.post("/api/auth/login", json={"email": "y@test.com", "password": "x"})
+    assert r.status_code == 429 and r.headers["Retry-After"] == "40"
+    assert client.get("/api/health").status_code != 429
+    client.application.config["RATELIMIT_ENABLED"] = False
+
+
+def test_admin_edits_site_text(client):
+    assert client.get("/api/content/faq").get_json()["value"] is None          # built-in text until edited
+    register(client, "p@test.com")
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": "A"}]}).status_code == 403
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": ""}]}).status_code == 400
+    assert client.put("/api/admin/content/faq", json={"value": []}).status_code == 400
+    assert client.put("/api/admin/content/about", json={"value": ["x" * 1501]}).status_code == 400
+    assert client.put("/api/admin/content/faq", json={"value": [{"q": " Q1 ", "a": "A1"}]}).status_code == 200
+    assert client.put("/api/admin/content/about", json={"value": ["Para 1", "Para 2"]}).status_code == 200
+    client.post("/api/auth/logout")
+    assert client.get("/api/content/faq").get_json()["value"] == [{"q": "Q1", "a": "A1"}]     # public, no login
+    assert client.get("/api/content/about").get_json()["value"] == ["Para 1", "Para 2"]
+    assert client.get("/api/content/other").status_code == 404
+    client.post("/api/auth/login", json={"email": "admin@test.com", "password": "secret123"})
+    assert client.delete("/api/admin/content/faq").status_code == 200
+    assert client.get("/api/content/faq").get_json()["value"] is None
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "update:site text" in actions and "reset:site text" in actions
+
+
+def test_generated_docs_match_the_code(client):
+    """docs/schema.sql and docs/API.md are generated; regenerate them after changing models or routes:
+    flask --app run export-schema && flask --app run export-api-docs"""
+    import os
+    from app import api_doc, schema_doc
+    docs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "docs")
+    with client.application.app_context():
+        with open(os.path.join(docs, "schema.sql"), encoding="utf-8") as f:
+            assert f.read() == schema_doc.schema_sql("postgresql"), "run: flask --app run export-schema"
+        rows = api_doc.routes()
+        with open(os.path.join(docs, "API.md"), encoding="utf-8") as f:
+            assert f.read() == api_doc.markdown(rows), "run: flask --app run export-api-docs"
+    assert all(r["summary"] for r in rows), [r["path"] for r in rows if not r["summary"]]

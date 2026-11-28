@@ -9,12 +9,13 @@
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5000";
-const DIR = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Z]:)/, "$1");
+const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT_DIR || path.join(DIR, "..", "test-output", "ui");
 const LOG = process.argv[2];            // server log file (for the password-reset link)
 const REPO = path.resolve(DIR, "..");

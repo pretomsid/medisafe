@@ -1,11 +1,12 @@
 import {
-  ArrowRight, ArrowUpRight, Ban, Check, ChevronDown, Database, Eye, FileCheck2, Fingerprint, HeartPulse,
+  ArrowRight, ArrowUpRight, Ban, Check, Database, Eye, FileCheck2, Fingerprint, HeartPulse,
   KeyRound, Lock, ScanText, Search, ShieldCheck, Sparkles, Trash2, UserCheck,
 } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { HeroVisual } from "@/components/marketing/hero-visual";
 import { Container, Eyebrow, SectionHeading } from "@/components/marketing/section";
-import { DATA_SOURCES, DATA_STATS, FAQ, FEATURES, STEPS } from "@/lib/content";
+import { DATA_SOURCES, DATA_STATS, FEATURES, STEPS } from "@/lib/content";
+import { FaqList } from "@/components/marketing/site-text";
 
 export default function Landing() {
   return (
@@ -92,11 +93,11 @@ export default function Landing() {
                   </ul>
                   {big && (
                     <div className="mt-8 rounded-2xl bg-white/10 p-4 ring-1 ring-white/15">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-brand-200">Detected line</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-white">Detected line</p>
                       <p className="mt-2 font-mono text-sm">Tab. Napa 500mg  1+0+1  x 5 days  (p.c.)</p>
                       <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
                         {["Paracetamol", "500 mg", "Morning + night", "5 days", "After meal"].map((t) => (
-                          <span key={t} className="rounded-full bg-white/15 px-2.5 py-1">{t}</span>
+                          <span key={t} className="rounded-full bg-brand-900/40 px-2.5 py-1">{t}</span>
                         ))}
                       </div>
                     </div>
@@ -115,7 +116,7 @@ export default function Landing() {
             title="From paper to a clear plan in four steps"
             text="You stay in control at every step: nothing is saved until you have checked it." />
           <ol className="relative mt-14 grid gap-6 md:grid-cols-4">
-            <div className="absolute left-0 right-0 top-7 hidden h-px bg-gradient-to-r from-transparent via-brand-200 to-transparent md:block" />
+            <li aria-hidden className="pointer-events-none absolute left-0 right-0 top-7 hidden h-px list-none bg-gradient-to-r from-transparent via-brand-200 to-transparent md:block" />
             {STEPS.map((s, i) => (
               <li key={s.title} className="relative text-center">
                 <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-white font-display text-lg font-bold text-brand-600 shadow-soft ring-1 ring-brand-100">
@@ -228,17 +229,7 @@ export default function Landing() {
         <Container className="grid gap-12 lg:grid-cols-[1fr_1.5fr]">
           <SectionHeading eyebrow="FAQ" title="Questions people ask"
             text="Something else on your mind? Your pharmacist is the best person to ask about your own medicines." />
-          <div className="divide-y divide-slate-200 rounded-3xl bg-white px-6 ring-1 ring-slate-200/70">
-            {FAQ.map((f) => (
-              <details key={f.q} className="group py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-ink [&::-webkit-details-marker]:hidden">
-                  {f.q}
-                  <ChevronDown className="size-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="mt-3 text-[15px] leading-relaxed text-slate-500">{f.a}</p>
-              </details>
-            ))}
-          </div>
+          <FaqList />
         </Container>
       </section>
 

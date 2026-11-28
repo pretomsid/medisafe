@@ -21,6 +21,7 @@ import click
 from flask.cli import with_appcontext
 
 from .models import DataReport, FoodInteraction, Generic, IngredientLimit, KnownInteraction, PrescriptionItem, Product, db
+from . import pricing
 from .pricing import first_price
 
 TAG = re.compile(r"<[^>]+>")
@@ -63,7 +64,9 @@ def import_products(text, source_label, replace=False):
     if replace:
         PrescriptionItem.query.update({"product_id": None})
         DataReport.query.update({"product_id": None})
-        Product.query.filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False))).delete(synchronize_session=False)
+        old = Product.query.filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False)))
+        pricing.delete_history([p.id for p in old.with_entities(Product.id)])
+        old.delete(synchronize_session=False)
     batch, errors = [], []
     for n, r in _rows(text, "products"):
         if not r.get("brand") or not r.get("generic"):
@@ -81,7 +84,8 @@ def import_products(text, source_label, replace=False):
                           price_source=(r.get("price_source") or source_label)[:120],
                           price_updated=(r.get("price_updated") or date.today().isoformat())[:10],
                           source=source_label[:40], is_demo=False))
-    db.session.bulk_insert_mappings(Product, batch)
+    db.session.bulk_insert_mappings(Product, batch, return_defaults=True)    # ids are needed for the price history
+    pricing.record_prices_bulk(batch)
     return len(batch), errors
 
 
@@ -267,6 +271,9 @@ def load_demo_data():
         db.session.add(Product(brand=brand, generic=generic, strength=strength, form=form, maker=maker,
                                type="allopathic", price=first_price(package), package=package,
                                price_source=DEMO_SOURCE, price_updated=today, source="demo", is_demo=True))
+    db.session.flush()
+    for p in Product.query.filter_by(is_demo=True):
+        pricing.record_price(p)
     db.session.commit()
     return len(DEMO_PRODUCTS)
 
@@ -276,6 +283,7 @@ def remove_demo_data():
     if ids:
         PrescriptionItem.query.filter(PrescriptionItem.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
         DataReport.query.filter(DataReport.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
+        pricing.delete_history(ids)
         Product.query.filter(Product.id.in_(ids)).delete(synchronize_session=False)
     db.session.commit()
     return len(ids)

@@ -304,18 +304,43 @@ def screen_medication(user, med, others):
 
 
 # ---------- Safety report: সব current ওষুধ (নিজে দেওয়া + prescription থেকে) একসাথে বিশ্লেষণ ----------
+class ReportError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
 @bp.post("/report")
 @login_required
 def report():
+    try:
+        return jsonify(build_report(request.get_json(silent=True) or {}))
+    except ReportError as e:
+        return error(str(e), e.status)
+
+
+@bp.post("/report.pdf")
+@login_required
+def report_pdf():
+    """The same safety report as a downloadable PDF (made on the server, owner only, never cached)."""
+    from . import pdf
+    d = request.get_json(silent=True) or {}
+    try:
+        rep = build_report(d)
+    except ReportError as e:
+        return error(str(e), e.status)
+    return pdf.send(pdf.safety_report(rep, g.user), f"medisafe-safety-report-{rep['checked_at']}.pdf")
+
+
+def build_report(d):
     """রোগীর সব current ওষুধ + (ঐচ্ছিক) prescription-এর নতুন ওষুধ: প্রতিটা জোড়ার interaction, duplicate আর
     allergy/condition ঝুঁকি। "extra" = এখনো list-এ যোগ না হওয়া ওষুধ (prescription review-এর সময়)।"""
-    d = request.get_json(silent=True) or {}
     extra = d.get("extra") or []
     if not isinstance(extra, list) or len(extra) > 30:
-        return error("extra must be a list of at most 30 medicines")
+        raise ReportError("extra must be a list of at most 30 medicines")
     rx_ids = d.get("prescription_ids") or []
     if not isinstance(rx_ids, list) or len(rx_ids) > 10:
-        return error("prescription_ids must be a list of at most 10 prescriptions")
+        raise ReportError("prescription_ids must be a list of at most 10 prescriptions")
     entries, seen = [], {}   # (item, name, source code, origin label); seen: name -> index in entries
     origins = {}             # name -> every list it appears in (a medicine listed twice may be taken twice)
     linked_items = set()     # prescription items already added to "My medicines" (same medicine, not a repeat)
@@ -344,7 +369,7 @@ def report():
     for rid in rx_ids:
         rx = Prescription.query.filter_by(id=int(rid) if str(rid).isdigit() else -1, user_id=g.user.id).first()
         if not rx:
-            return error("Prescription not found", 404)
+            raise ReportError("Prescription not found", 404)
         for it in rx.items:
             add(as_item(SimpleNamespace(name=it.name, ingredient=it.generic or "")), it.name, "prescription",
                 f"{rx.title} ({rx.rx_date or 'no date'})", item_id=it.id, strength=it.strength,
@@ -392,7 +417,7 @@ def report():
     if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
         log(g.user.id, f"Ran safety report on {len(checked)} medicines")
         db.session.commit()
-    return jsonify(connected=_predictor is not None, checked_at=date.today().isoformat(),
+    return dict(connected=_predictor is not None, checked_at=date.today().isoformat(),
                    medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
                    unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
                    dose_checks=dose, dose_no_limit=no_limit, food=food,

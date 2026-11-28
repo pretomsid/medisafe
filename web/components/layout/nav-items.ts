@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
   History, ClipboardList, Bot, BookOpenText, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
-  FileUp, Bell, Gauge, type LucideIcon,
+  FileUp, Bell, Gauge, PenLine, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; description?: string };
@@ -64,6 +64,7 @@ export const ADMIN_MENUS: NavMenu[] = [
     label: "Quality", icon: ShieldCheck, items: [
       { href: "/admin/reports/", label: "Reported issues", icon: Flag, description: "Patients' corrections" },
       { href: "/admin/sources/", label: "Data sources & AI", icon: ShieldCheck, description: "What's connected" },
+      { href: "/admin/content/", label: "Site text", icon: PenLine, description: "FAQ and About page" },
       { href: "/admin/activity/", label: "Audit log", icon: Activity, description: "Every admin change" },
     ],
   },

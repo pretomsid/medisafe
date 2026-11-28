@@ -159,3 +159,30 @@ export function uploadWithProgress(fd: FormData, onProgress: (pct: number) => vo
     xhr.send(fd);
   });
 }
+
+/** Download a server-made file (e.g. a PDF report) and save it with the server's file name. */
+export async function downloadFile(method: "GET" | "POST", path: string, fallbackName: string, body?: unknown): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api" + path, {
+      method, credentials: "include",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(UNREACHABLE, 0);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError((data as { error?: string }).error || `Download failed (${res.status})`, res.status);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1] || fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

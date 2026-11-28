@@ -13,7 +13,7 @@
   --color-brand-200: #d3d7fd;
   --color-brand-300: #b1b8f8;
   --color-brand-400: #8a93ef;
-  --color-brand-500: #6670e2;
+  --color-brand-500: #5a64d8;   /* 4.9:1 on white, so it can be used for small text (WCAG AA) */
   --color-brand-600: #4f5bd5;
   --color-brand-700: #4049b8;
   --color-brand-800: #353d94;
@@ -21,6 +21,13 @@
   --color-brand-950: #171a40;
   --color-ink: #0f172a;
   --color-canvas: #f6f7fb;
+
+  /* Accessibility (WCAG 2.1 AA): the default slate-400/500 and teal-600 are too light for small text
+     (2.6:1 and 4.4:1 on the page background). These keep at least 4.5:1 on white, canvas and slate-50/100. */
+  --color-slate-400: #5e6f87;
+  --color-slate-500: #526279;
+  --color-teal-600: #00786f;
+  --color-teal-700: #005f5a;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
