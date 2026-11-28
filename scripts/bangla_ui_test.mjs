@@ -122,7 +122,7 @@ execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, [
 for (const [u, l] of [["/admin/", "Admin overview"], ["/admin/medicines/", "Admin medicines"], ["/admin/generics/", "Admin generics"],
   ["/admin/import/", "Admin import"], ["/admin/interactions/", "Admin interactions"], ["/admin/safety/", "Admin doses & food"],
   ["/admin/users/", "Admin users"], ["/admin/reports/", "Admin reports"], ["/admin/sources/", "Admin sources"],
-  ["/admin/content/", "Admin site text"], ["/admin/activity/", "Admin audit log"]]) await visit(u, l);
+  ["/admin/content/", "Admin site text"], ["/admin/data-review/", "Admin data review"], ["/admin/activity/", "Admin audit log"]]) await visit(u, l);
 await p.evaluate(() => localStorage.removeItem("medisafe.lang"));
 
 fs.writeFileSync(OUT + "leftover-english.json", JSON.stringify(leftovers, null, 2));

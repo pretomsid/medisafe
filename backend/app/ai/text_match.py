@@ -65,16 +65,24 @@ def find_medicines(text, brands, limit=30):
     for line in (text or "").splitlines():
         words = [w.lower() for w in WORD.findall(line)]
         hits = []
-        for i, w in enumerate(words):
-            if i + 1 < len(words) and f"{w} {words[i + 1]}" in brands:     # two-word brands, e.g. "Ace Plus"
-                hits.append((f"{w} {words[i + 1]}", False))
-            elif len(w) >= 4 and w not in STOP and w in brands:
+        i = 0
+        while i < len(words):
+            w = words[i]
+            # longest brand first (3, then 2 words, e.g. "Napa Extra"), and words already used by a match are not
+            # matched again: "DEMO Paramol" is one medicine, not also "Paramol"
+            multi = next((n for n in (3, 2) if i + n <= len(words) and " ".join(words[i:i + n]) in brands), 0)
+            if multi:
+                hits.append((" ".join(words[i:i + multi]), False))
+                i += multi
+                continue
+            if len(w) >= 4 and w not in STOP and w in brands:
                 hits.append((w, False))
             elif len(w) >= 5 and w not in STOP and w[:1] in by_first:       # OCR typo: Seclo -> Sec1o
                 cand = [b for b in by_first[w[:1]] if abs(len(b) - len(w)) <= 2 and " " not in b]
                 m = difflib.get_close_matches(w, cand, n=1, cutoff=0.88)
                 if m:
                     hits.append((m[0], True))
+            i += 1
         for low, fuzzy in hits:
             if low in seen:
                 continue
@@ -108,7 +116,7 @@ def parse_manual(text, brands, limit=30):
         line = raw.strip()
         if len(line) < 2:
             continue
-        hits = find_medicines(line, brands)
+        hits = find_medicines(line, brands)[:1]          # one medicine per typed line
         if not hits:
             clean = PREFIX.sub("", line, count=1)
             m = re.match(r"[A-Za-z][A-Za-z\-\. ]*?(?=\s+\d|\s*[,;(]|\s*$)", clean)

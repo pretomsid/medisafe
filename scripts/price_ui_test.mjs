@@ -41,7 +41,8 @@ await waitText("medicines priced");
 let t = await text();
 check("total shown with 2 of 4 priced", t.includes("2 of 4 medicines priced"), t.slice(0, 300));
 check("Paramol 14 x 1.20 = 16.80", t.includes("2/day × 7 days") && t.includes("৳16.80"));
-check("cheaper equivalent suggested", t.includes("Same medicine, lower price") && t.includes("DEMO Feverin"));
+// with the real catalogue loaded the cheapest equivalent may be a real brand, so only the suggestion itself is checked
+check("cheaper equivalent suggested", t.includes("Same medicine, lower price"));
 check("missing duration asks for quantity", t.includes("Duration not specified in prescription"));
 check("unknown medicine explained", t.includes("Not found in the medicine catalogue"));
 check("demo banner shown", t.includes("Demo catalogue: fictional brands"));

@@ -13,6 +13,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { InfoSections, type InfoTab } from "@/components/medicine/info-sections";
 import { MedicineFormModal } from "@/components/medicine/add-medicine-modal";
 import { PriceHistory } from "@/components/medicine/price-history";
+import { IngredientList, PriceFreshness, SourceNote, VerificationBadge } from "@/components/medicine/provenance";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
 import type { CatalogDetail, MedicineInfo } from "@/lib/types";
@@ -45,7 +46,8 @@ function Detail() {
 
       <PageHeader icon={Pill} eyebrow={m.form}
         title={<span className="inline-flex flex-wrap items-center gap-2">{m.brand} {m.is_demo && <DemoBadge className="text-xs" />}</span>}
-        description={<>{m.generic} · {m.strength} · <span className="inline-flex items-center gap-1"><Building2 className="size-4" /> {m.maker}</span></>}
+        description={<>{m.generic} · {m.strength} · <span className="inline-flex items-center gap-1"><Building2 className="size-4" /> {m.maker}</span>
+          {!m.is_demo && <span className="ml-2 inline-flex align-middle"><VerificationBadge status={m.dgda_status} refNo={m.dgda_ref} /></span>}</>}
         actions={<>
           <ButtonLink href={`/app/compare-brands/?id=${m.id}`} variant="secondary"><Scale className="size-4" /> Compare brands</ButtonLink>
           <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" /> Add to my medicines</Button>
@@ -60,6 +62,7 @@ function Detail() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Pack</p>
             <p className="mt-1 line-clamp-2 text-sm text-ink">{m.package || "Not listed"}</p>
             <p className="mt-2 text-[11px] leading-snug text-slate-400">{m.price_source}{m.price_updated && ` · ${fmtDate(m.price_updated)}`}</p>
+            <div className="mt-2"><PriceFreshness item={m} /></div>
           </div>
           <div className="flex flex-col justify-center gap-2">
             <ButtonLink href={`/app/interactions/?add=${encodeURIComponent(m.brand)}`} variant="ghost" size="sm"><ShieldAlert className="size-4" /> Check interactions</ButtonLink>
@@ -80,6 +83,7 @@ function Detail() {
         {tab === "prices" ? <PriceHistory productId={m.id} /> : tab === "ingredients" ? (
           <section className="space-y-3">
             <h3 className="flex items-center gap-2 font-semibold text-ink"><FlaskConical className="size-4.5 text-brand-600" />Active ingredients</h3>
+            {!!m.ingredients?.length && <IngredientList ingredients={m.ingredients} />}
             <ul className="grid gap-3 sm:grid-cols-2">
               {m.generic.split("+").map((name) => {
                 const g = gens.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
@@ -122,6 +126,7 @@ function Detail() {
             )}
           </>
         )}
+        {tab === "overview" && m.provenance && !m.is_demo && <SourceNote p={m.provenance} />}
         <div className="border-t border-slate-100 pt-5">
           <Disclaimer>This information describes the medicine in general, not your prescription. Follow the dose your doctor wrote and ask your pharmacist if anything is unclear.</Disclaimer>
         </div>

@@ -31,6 +31,7 @@ const PRECAUTION: Record<string, string> = {
   duplicate: "Check with your pharmacist whether you should take both. Together they may exceed the safe total amount of the shared ingredient.",
   class_duplicate: "Ask your pharmacist whether both are meant to be taken together. Medicines of the same class can add to each other's effects and side effects.",
   moderate: "Ask your doctor or pharmacist whether you need monitoring or a different timing.",
+  ungraded: "An interaction is recorded but its severity isn't graded. Ask your pharmacist whether it matters for you.",
   low: "Usually minor. Mention it at your next visit or ask your pharmacist.",
   documented: "The monograph mentions this combination. Ask your pharmacist what it means for you.",
 };
@@ -63,7 +64,7 @@ function PairCard({ p }: { p: InteractionPair }) {
   const [open, setOpen] = useState(p.category === "high" || p.category === "duplicate");
   const sev = SEVERITY[p.category];
   const basis = BASIS[p.basis || "none"]!;
-  const border = { high: "border-l-rose-500", duplicate: "border-l-rose-500", class_duplicate: "border-l-amber-400", moderate: "border-l-amber-400", low: "border-l-sky-400", documented: "border-l-violet-400", unknown: "border-l-slate-300" }[p.category];
+  const border = { high: "border-l-rose-500", duplicate: "border-l-rose-500", class_duplicate: "border-l-amber-400", moderate: "border-l-amber-400", ungraded: "border-l-amber-400", low: "border-l-sky-400", documented: "border-l-violet-400", unknown: "border-l-slate-300" }[p.category];
   return (
     <Card className={cn("overflow-hidden border-l-4", border)}>
       <button onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-3 px-5 py-4 text-left" aria-expanded={open}>
@@ -96,6 +97,28 @@ function PairCard({ p }: { p: InteractionPair }) {
               </div>
             </div>
           </div>
+          {!!p.records?.length && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Records found ({p.records.length})</p>
+              <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {p.records.slice(0, 8).map((r, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
+                    <span className="font-semibold text-ink">{r.pair}</span>
+                    <span className="text-slate-700">{r.severity === "ungraded" ? "Severity not graded" : r.level_raw}</span>
+                    <span className="text-slate-500">{r.source}{r.license && ` · ${r.license}`}</span>
+                    {r.source_url && <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline">Source</a>}
+                  </li>
+                ))}
+              </ul>
+              {p.conflict && <Alert tone="warning" className="mt-2">The sources grade this combination differently. Both are shown; ask your pharmacist which applies to you.</Alert>}
+            </div>
+          )}
+          {!!p.mapping_uncertain?.length && (
+            <Alert tone="info">Potential match — review required: {p.mapping_uncertain.join(", ")}. These ingredients aren&apos;t reliably matched to the interaction database yet, so interactions involving them may be missing.</Alert>
+          )}
+          {!!p.sources_unavailable?.length && (
+            <Alert tone="warning">External source unavailable: {p.sources_unavailable.join(", ")}. The result uses the data stored in MediSafe only.</Alert>
+          )}
           {p.references.length > 0 && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Sources</p>
@@ -221,7 +244,7 @@ function Checker() {
                     <p className="text-sm text-slate-600">{report.medicines.length} medicines · {report.pairs.length} pairs checked · {fmtDate(report.checked_at)}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {(["high", "duplicate", "class_duplicate", "moderate", "low", "documented", "unknown"] as const).map((k) => report.counts[k] > 0 && (
+                    {(["high", "duplicate", "class_duplicate", "moderate", "ungraded", "low", "documented", "unknown"] as const).map((k) => (report.counts[k] ?? 0) > 0 && (
                       <Badge key={k} tone={SEVERITY[k].tone}>{report.counts[k]} {SEVERITY[k].label.toLowerCase()}</Badge>
                     ))}
                     {!!report.dose_checks?.filter((c) => c.over).length && <Badge tone="rose">{report.dose_checks.filter((c) => c.over).length} above daily maximum</Badge>}

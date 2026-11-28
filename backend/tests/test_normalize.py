@@ -96,3 +96,14 @@ def test_salt_words_are_removed_one_at_a_time():
     assert N.match_ingredient("Ethinyl Estradiol", idx)["target"] == "Ethinylestradiol"
     # hyoscine butylbromide is a different substance from scopolamine (hyoscine): never matched
     assert N.match_ingredient("Hyoscine Butylbromide", idx)["status"] not in N.ACCEPTED
+
+
+def test_one_line_is_one_medicine():
+    """A brand that contains another brand's name must not produce two medicines from one line."""
+    from app.ai import text_match
+    brands = {"demo paramol": "DEMO Paramol", "paramol": "Paramol", "napa": "Napa", "napa extra": "Napa Extra",
+              "amox": "Amox", "demo amoxa": "DEMO Amoxa"}
+    meds = text_match.parse_manual("DEMO Paramol 500 mg 1+0+1 7 days\nNapa Extra 1+1+1\nDEMO Amoxa 500 mg 1+1+1", brands)
+    assert [m["name"] for m in meds] == ["DEMO Paramol", "Napa Extra", "DEMO Amoxa"]
+    ocr = text_match.find_medicines("Tab. Napa Extra 500 mg 1+0+1\nCap. Amox 500 mg 1+1+1", brands)
+    assert [m["name"] for m in ocr] == ["Napa Extra", "Amox"]

@@ -294,9 +294,9 @@ await t("medicine search with suggestions and filters", async () => {
   await go("/app/search/");
   await click("Paracetamol", { tag: "button", exact: true });
   await waitText("matches", 15000);
-  await waitText("Demo catalogue: fictional brands");
   await (await page.$('input[aria-label="Manufacturer"]')).type("Sample Labs");
   await sleep(1200);
+  await waitText("Demo catalogue: fictional brands");      // the filter leaves only demo products
   const tx = await text();
   expect(tx.includes("DEMO Feverin") && !tx.includes("DEMO Pyrex"), "maker filter wrong");
 });
@@ -643,9 +643,9 @@ await t("admin manufacturers list", async () => {
   await go("/admin/manufacturers/");
   await waitText("Products", 15000);
 });
-await t("admin generics: empty until the new dataset is imported", async () => {
+await t("admin generics list loads (empty, or the imported ingredients)", async () => {
   await go("/admin/generics/");
-  await waitText("0 total", 15000);
+  await waitText("total", 15000);
 });
 await t("admin data import: upload a CSV, then remove it again", async () => {
   await go("/admin/import/");
