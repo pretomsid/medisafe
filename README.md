@@ -177,7 +177,7 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 77 API tests
+cd backend && python -m pytest -q            # 113 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
 python scripts/e2e_smoke.py                  # with the server running: 29 end-to-end API checks
 ```
@@ -195,6 +195,7 @@ BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_tes
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs         # 12 steps (run after price_ui_test: it changes a demo price)
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs                # WCAG 2.1 AA check of 28 pages (axe-core)
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node bangla_ui_test.mjs           # every page in Bangla; lists English left on screen
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node knowledge_ui_test.mjs        # real catalogue + DDInter labels, admin data review
 ```
 
 **Live site check** (safe for production: one throwaway account, deleted at the end; no admin or catalogue needed):
@@ -234,6 +235,23 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 
 ---
+
+## Bangladesh medicine knowledge base (Priority 1)
+
+Real catalogue and interaction data, imported from the command line (raw files are downloaded, not committed):
+
+```bash
+cd backend
+python ../scripts/data/download_sources.py      # HF all-Bangladeshi-medicines + DDInter 2.0 files -> data/raw/
+flask --app run import-hf-catalog               # 21,712 products with ingredients and provenance (re-runnable)
+flask --app run import-ddinter                  # 160,235 DDInter 2.0 pairs + ingredient mapping (re-runnable)
+flask --app run sync-oushodh                    # optional, needs OUSHODH_API_KEY (paid)
+```
+
+Data licences: HF dataset CC-BY-2.0; DDInter 2.0 CC BY-NC-SA 4.0 (non-commercial). Listed prices from the dataset
+have no date and are labelled as possibly outdated. No product is shown as registry-verified unless an admin checked
+the DGDA registry and recorded the reference. Admins review uncertain ingredient matches, duplicates, prices and
+verification under *Catalogue → Data sources & review*. Full results: [`docs/PRIORITY_1_FINAL_REPORT.md`](docs/PRIORITY_1_FINAL_REPORT.md).
 
 ## Deploying to Vercel
 

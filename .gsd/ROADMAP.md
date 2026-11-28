@@ -6,8 +6,8 @@ updated: 2026-11-29
 
 # Roadmap
 
-> **Current Phase:** 5 - APIs and frontend
-> **Status:** executing
+> **Current Phase:** complete (approval gates open)
+> **Status:** verifying
 
 ## Must-Haves (from SPEC)
 
@@ -29,8 +29,8 @@ updated: 2026-11-29
 | 2 | Normalization | `backend/app/normalize.py` + tests | ✅ done |
 | 3 | Catalogue import (local) | schema additions, `import-hf-catalog`, real catalogue in the dev database | ✅ done (21,712 products locally) |
 | 4 | External sources | DDInter 2.0 local import, hybrid interaction lookup, Oushodh + DGDA adapters | ✅ done (160,235 DDInter pairs locally) |
-| 5 | APIs and frontend | extended catalogue / interaction APIs, admin review, UI labels | ⏳ next |
-| 6 | Tests and report | full test run, `docs/PRIORITY_1_FINAL_REPORT.md` | ⬜ |
+| 5 | APIs and frontend | extended catalogue / interaction APIs, admin review, UI labels | ✅ done |
+| 6 | Tests and report | full test run, `docs/PRIORITY_1_FINAL_REPORT.md` | ✅ done |
 
 ## Approval gates
 - Removing the DEMO products (after the real import) — confirm with the owner first.
