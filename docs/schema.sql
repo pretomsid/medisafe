@@ -15,27 +15,22 @@ CREATE TABLE food_interaction (
 );
 CREATE INDEX ix_food_interaction_ingredient ON food_interaction (ingredient);
 
--- generic: Generic (active ingredient) monograph, from the CSV import pipeline or admin edits.
-CREATE TABLE generic (
+-- import_run: One run of a dataset import: what was read (file, checksum, revision), what changed, and any errors.
+CREATE TABLE import_run (
     id SERIAL NOT NULL,
-    source_id VARCHAR(20),
-    name VARCHAR(255) NOT NULL,
-    name_key VARCHAR(255),
-    drug_class VARCHAR(255),
-    indication VARCHAR(255),
-    interaction_text TEXT,
-    contraindication_text TEXT,
-    therapeutic_class VARCHAR(255),
-    indication_text TEXT,
-    pharmacology TEXT,
-    side_effects TEXT,
-    precautions TEXT,
-    pregnancy TEXT,
-    storage TEXT,
-    source VARCHAR(120),
+    source VARCHAR(120) NOT NULL,
+    kind VARCHAR(30) NOT NULL,
+    file VARCHAR(255),
+    sha256 VARCHAR(64),
+    revision VARCHAR(64),
+    started TIMESTAMP WITHOUT TIME ZONE,
+    finished TIMESTAMP WITHOUT TIME ZONE,
+    status VARCHAR(10),
+    counts JSON,
+    errors JSON,
+    triggered_by VARCHAR(120),
     PRIMARY KEY (id)
 );
-CREATE INDEX ix_generic_name_key ON generic (name_key);
 
 -- ingredient_limit: Published maximum daily dose of an ingredient (imported or admin-entered, always with a source).
 CREATE TABLE ingredient_limit (
@@ -56,8 +51,16 @@ CREATE TABLE known_interaction (
     severity VARCHAR(20) NOT NULL,
     text VARCHAR(255),
     source VARCHAR(120),
+    external_id VARCHAR(60),
+    level_raw VARCHAR(20),
+    mechanism TEXT,
+    management TEXT,
+    source_url VARCHAR(255),
+    license VARCHAR(60),
+    verified_at VARCHAR(25),
     PRIMARY KEY (id)
 );
+CREATE INDEX ix_known_interaction_external_id ON known_interaction (external_id);
 CREATE INDEX ix_known_pair ON known_interaction (generic_a, generic_b);
 
 -- product: Medicine catalogue (shared by all users). Filled by the CSV import pipeline (seed.py) or by admins.
@@ -76,13 +79,24 @@ CREATE TABLE product (
     price_source VARCHAR(120),
     price_updated VARCHAR(10),
     is_demo BOOLEAN,
+    slug VARCHAR(120),
+    source_url VARCHAR(255),
+    retrieved_at VARCHAR(25),
+    imported_at TIMESTAMP WITHOUT TIME ZONE,
+    raw JSON,
+    dgda_status VARCHAR(20),
+    dgda_ref VARCHAR(120),
+    dgda_checked_at VARCHAR(25),
+    oushodh_id VARCHAR(64),
     PRIMARY KEY (id)
 );
 CREATE INDEX ix_product_brand ON product (brand);
 CREATE INDEX ix_product_form ON product (form);
 CREATE INDEX ix_product_generic ON product (generic);
 CREATE INDEX ix_product_is_demo ON product (is_demo);
+CREATE INDEX ix_product_oushodh_id ON product (oushodh_id);
 CREATE INDEX ix_product_source_id ON product (source_id);
+CREATE INDEX ix_product_source_record ON product (source, source_id);
 
 -- rate_counter: Requests in one rate-limit window (ratelimit.py). Holds no request content, only a bucket and user id / IP.
 CREATE TABLE rate_counter (
@@ -175,6 +189,49 @@ CREATE TABLE data_report (
 CREATE INDEX ix_data_report_status ON data_report (status);
 CREATE INDEX ix_data_report_user_id ON data_report (user_id);
 
+-- generic: Generic (active ingredient) monograph, from the CSV import pipeline or admin edits.
+CREATE TABLE generic (
+    id SERIAL NOT NULL,
+    source_id VARCHAR(20),
+    name VARCHAR(255) NOT NULL,
+    name_key VARCHAR(255),
+    drug_class VARCHAR(255),
+    indication VARCHAR(255),
+    interaction_text TEXT,
+    contraindication_text TEXT,
+    therapeutic_class VARCHAR(255),
+    indication_text TEXT,
+    pharmacology TEXT,
+    side_effects TEXT,
+    precautions TEXT,
+    pregnancy TEXT,
+    storage TEXT,
+    source VARCHAR(120),
+    ddinter_name VARCHAR(120),
+    ddinter_id VARCHAR(20),
+    match_status VARCHAR(12),
+    match_method VARCHAR(80),
+    match_reviewed_by INTEGER,
+    PRIMARY KEY (id),
+    FOREIGN KEY(match_reviewed_by) REFERENCES "user" (id) ON DELETE SET NULL
+);
+CREATE INDEX ix_generic_match_status ON generic (match_status);
+CREATE INDEX ix_generic_name_key ON generic (name_key);
+
+-- ingredient_synonym: Admin-reviewed mapping of an ingredient name to a substance name in another source (e.g. DDInter).
+CREATE TABLE ingredient_synonym (
+    id SERIAL NOT NULL,
+    name_key VARCHAR(255) NOT NULL,
+    target VARCHAR(120) NOT NULL,
+    status VARCHAR(10) NOT NULL,
+    source VARCHAR(120),
+    reviewed_by INTEGER,
+    reviewed_at TIMESTAMP WITHOUT TIME ZONE,
+    PRIMARY KEY (id),
+    FOREIGN KEY(reviewed_by) REFERENCES "user" (id) ON DELETE SET NULL
+);
+CREATE INDEX ix_ingredient_synonym_name_key ON ingredient_synonym (name_key);
+
 -- notification
 CREATE TABLE notification (
     id SERIAL NOT NULL,
@@ -213,6 +270,8 @@ CREATE TABLE price_record (
     source VARCHAR(120) NOT NULL,
     price_date VARCHAR(10),
     created TIMESTAMP WITHOUT TIME ZONE,
+    currency VARCHAR(3),
+    price_kind VARCHAR(20),
     PRIMARY KEY (id),
     FOREIGN KEY(product_id) REFERENCES product (id) ON DELETE CASCADE
 );
@@ -268,6 +327,24 @@ CREATE TABLE prescription (
 );
 CREATE INDEX ix_prescription_rx_date ON prescription (rx_date);
 CREATE INDEX ix_prescription_user_id ON prescription (user_id);
+
+-- product_ingredient: One active ingredient of a product, as written on the label, with its own strength when that can be read.
+CREATE TABLE product_ingredient (
+    id SERIAL NOT NULL,
+    product_id INTEGER NOT NULL,
+    position INTEGER,
+    source_name VARCHAR(255) NOT NULL,
+    generic_id INTEGER,
+    salt VARCHAR(60),
+    strength_value FLOAT,
+    strength_unit VARCHAR(12),
+    per VARCHAR(40),
+    PRIMARY KEY (id),
+    FOREIGN KEY(product_id) REFERENCES product (id) ON DELETE CASCADE,
+    FOREIGN KEY(generic_id) REFERENCES generic (id) ON DELETE SET NULL
+);
+CREATE INDEX ix_product_ingredient_generic_id ON product_ingredient (generic_id);
+CREATE INDEX ix_product_ingredient_product ON product_ingredient (product_id, position);
 
 -- prescription_item: One medicine line, exactly as confirmed by the patient. Unknown values stay null (never inferred).
 CREATE TABLE prescription_item (

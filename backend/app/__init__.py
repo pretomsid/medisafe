@@ -22,6 +22,11 @@ def _add_missing_columns():
                     ddl = col.type.compile(dialect=db.engine.dialect)
                     with db.engine.begin() as conn:
                         conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
+            for idx in table.indexes:           # indexes added to existing tables later (create_all skips them)
+                try:
+                    idx.create(db.engine, checkfirst=True)
+                except Exception:
+                    pass
     except Exception:
         pass
 
@@ -51,6 +56,8 @@ def create_app(config=Config):
     from . import api_doc, schema_doc
     app.cli.add_command(schema_doc.export_schema_command)
     app.cli.add_command(api_doc.export_api_docs_command)
+    from . import catalog_import
+    app.cli.add_command(catalog_import.import_hf_catalog_command)
 
     with app.app_context():
         from sqlalchemy import event

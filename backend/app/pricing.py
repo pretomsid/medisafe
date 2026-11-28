@@ -66,8 +66,10 @@ def record_prices_bulk(rows):
 
 
 def delete_history(product_ids):
-    """SQLite doesn't enforce ON DELETE CASCADE by default, so history rows are removed explicitly."""
-    from .models import PriceRecord
+    """Rows that belong to products being deleted: price history and ingredient rows. SQLite doesn't enforce
+    ON DELETE CASCADE by default, so they are removed explicitly (every product-delete path calls this)."""
+    from .models import PriceRecord, ProductIngredient
     ids = list(product_ids)
     for i in range(0, len(ids), 500):
         PriceRecord.query.filter(PriceRecord.product_id.in_(ids[i:i + 500])).delete(synchronize_session=False)
+        ProductIngredient.query.filter(ProductIngredient.product_id.in_(ids[i:i + 500])).delete(synchronize_session=False)

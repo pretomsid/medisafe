@@ -134,13 +134,28 @@ class Product(db.Model):
     price_source = db.Column(db.String(120))                  # empty = the bundled MedEx snapshot
     price_updated = db.Column(db.String(10))                  # YYYY-MM-DD
     is_demo = db.Column(db.Boolean, default=False, index=True)
+    # Provenance (Priority 1). source_id holds the source's record id (e.g. the HF "brand id").
+    slug = db.Column(db.String(120))
+    source_url = db.Column(db.String(255))
+    retrieved_at = db.Column(db.String(25))                   # when the source file / API answer was fetched (ISO)
+    imported_at = db.Column(db.DateTime)
+    raw = db.deferred(db.Column(db.JSON))                     # the original source record, for audit
+    # Registry verification: unverified | listed_oushodh | verified_registry | not_found
+    dgda_status = db.Column(db.String(20), default="unverified")
+    dgda_ref = db.Column(db.String(120))
+    dgda_checked_at = db.Column(db.String(25))
+    oushodh_id = db.Column(db.String(64), index=True)
+
+    __table_args__ = (db.Index("ix_product_source_record", "source", "source_id"),)
 
     def to_dict(self):
         return {"id": self.id, "brand": self.brand, "generic": self.generic, "strength": self.strength,
                 "form": self.form, "maker": self.maker, "type": self.type, "price": self.price,
                 "package": self.package or "",
                 "price_source": self.price_source or PRICE_SNAPSHOT_SOURCE,
-                "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo)}
+                "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo),
+                "dgda_status": self.dgda_status or "unverified", "dgda_ref": self.dgda_ref or "",
+                "dgda_checked_at": self.dgda_checked_at or "", "data_source": self.source or ""}
 
 
 class PriceRecord(db.Model):
@@ -155,10 +170,13 @@ class PriceRecord(db.Model):
     source = db.Column(db.String(120), nullable=False)
     price_date = db.Column(db.String(10))                     # date of the price at its source (YYYY-MM-DD)
     created = db.Column(db.DateTime, default=datetime.now)
+    currency = db.Column(db.String(3), default="BDT")
+    price_kind = db.Column(db.String(20), default="listed")   # listed_dataset | oushodh | admin | listed
 
     def to_dict(self):
         return {"id": self.id, "product_id": self.product_id, "price": self.price, "package": self.package or "",
                 "unit_price": self.unit_price, "unit": self.unit, "source": self.source, "date": self.price_date or "",
+                "currency": self.currency or "BDT", "kind": self.price_kind or "listed",
                 "recorded": self.created.isoformat(timespec="minutes") if self.created else ""}
 
 
@@ -182,6 +200,13 @@ class Generic(db.Model):
     pregnancy = db.Column(db.Text)
     storage = db.Column(db.Text)
     source = db.Column(db.String(120))
+    # Mapping of this ingredient name to the DDInter drug list (normalize.match_ingredient).
+    # match_status: exact | normalized | synonym | candidate | unmatched | "" (not mapped yet)
+    ddinter_name = db.Column(db.String(120))
+    ddinter_id = db.Column(db.String(20))
+    match_status = db.Column(db.String(12), index=True)
+    match_method = db.Column(db.String(80))
+    match_reviewed_by = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "drug_class": self.drug_class or "",
@@ -199,9 +224,16 @@ class KnownInteraction(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     generic_a = db.Column(db.String(120), nullable=False)  # সবসময় ছোট নামটা a-তে (A+B = B+A)
     generic_b = db.Column(db.String(120), nullable=False)
-    severity = db.Column(db.String(20), nullable=False)    # low / moderate / high
+    severity = db.Column(db.String(20), nullable=False)    # low / moderate / high / unknown (recorded, not graded)
     text = db.Column(db.String(255))
     source = db.Column(db.String(120))
+    external_id = db.Column(db.String(60), index=True)     # e.g. "DDInter20|DDInter1951" for DDInter 2.0 records
+    level_raw = db.Column(db.String(20))                   # severity as the source writes it (Major, Unknown ...)
+    mechanism = db.Column(db.Text)                         # only when the source gives it
+    management = db.Column(db.Text)
+    source_url = db.Column(db.String(255))
+    license = db.Column(db.String(60))
+    verified_at = db.Column(db.String(25))                 # source retrieval / import date
 
 
 class Notification(db.Model):
@@ -395,3 +427,64 @@ class SiteContent(db.Model):
 
     def to_dict(self):
         return {"key": self.key, "value": self.value, "updated": self.updated.isoformat(timespec="minutes") if self.updated else ""}
+
+
+
+class ProductIngredient(db.Model):
+    """One active ingredient of a product, as written on the label, with its own strength when that can be read.
+    A combination product has one row per ingredient, so every ingredient is checked for interactions."""
+    __table_args__ = (db.Index("ix_product_ingredient_product", "product_id", "position"),)
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), nullable=False)
+    position = db.Column(db.Integer, default=0)
+    source_name = db.Column(db.String(255), nullable=False)          # as written, e.g. "Metformin Hydrochloride"
+    generic_id = db.Column(db.Integer, db.ForeignKey("generic.id", ondelete="SET NULL"), index=True)
+    salt = db.Column(db.String(60))                                  # separated salt/ester/hydrate, if any
+    strength_value = db.Column(db.Float)                             # null when it can't be read for this ingredient
+    strength_unit = db.Column(db.String(12))
+    per = db.Column(db.String(40))                                   # "5 ml", "vial" ... for per-volume strengths
+
+    def to_dict(self):
+        return {"position": self.position, "name": self.source_name, "generic_id": self.generic_id,
+                "salt": self.salt or "", "strength_value": self.strength_value, "strength_unit": self.strength_unit or "",
+                "per": self.per or ""}
+
+
+class IngredientSynonym(db.Model):
+    """Admin-reviewed mapping of an ingredient name to a substance name in another source (e.g. DDInter).
+    Only status "verified" is used for matching; "rejected" records a reviewed look-alike."""
+    id = db.Column(db.Integer, primary_key=True)
+    name_key = db.Column(db.String(255), nullable=False, index=True)  # normalized ingredient name
+    target = db.Column(db.String(120), nullable=False)               # name in the other source
+    status = db.Column(db.String(10), nullable=False, default="verified")   # verified | rejected
+    source = db.Column(db.String(120))
+    reviewed_by = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
+    reviewed_at = db.Column(db.DateTime, default=datetime.now)
+
+    def to_dict(self):
+        return {"id": self.id, "name_key": self.name_key, "target": self.target, "status": self.status,
+                "source": self.source or "",
+                "reviewed_at": self.reviewed_at.isoformat(timespec="minutes") if self.reviewed_at else ""}
+
+
+class ImportRun(db.Model):
+    """One run of a dataset import: what was read (file, checksum, revision), what changed, and any errors."""
+    id = db.Column(db.Integer, primary_key=True)
+    source = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(30), nullable=False)                  # hf_catalog | ddinter | oushodh | csv
+    file = db.Column(db.String(255))
+    sha256 = db.Column(db.String(64))
+    revision = db.Column(db.String(64))
+    started = db.Column(db.DateTime, default=datetime.now)
+    finished = db.Column(db.DateTime)
+    status = db.Column(db.String(10), default="running")             # running | ok | failed | dry-run
+    counts = db.Column(db.JSON)
+    errors = db.Column(db.JSON)
+    triggered_by = db.Column(db.String(120))                         # "cli" or the admin's email
+
+    def to_dict(self):
+        iso = lambda d: d.isoformat(timespec="seconds") if d else ""
+        return {"id": self.id, "source": self.source, "kind": self.kind, "file": self.file or "",
+                "sha256": self.sha256 or "", "revision": self.revision or "", "started": iso(self.started),
+                "finished": iso(self.finished), "status": self.status, "counts": self.counts or {},
+                "errors": (self.errors or [])[:50], "triggered_by": self.triggered_by or ""}
