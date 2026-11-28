@@ -173,10 +173,23 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 61 API tests
+cd backend && python -m pytest -q            # 64 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
-python scripts/e2e_smoke.py                  # with the server running: 28 end-to-end checks
+python scripts/e2e_smoke.py                  # with the server running: 29 end-to-end API checks
 ```
+
+**Browser tests** (headless Chrome, clicking through every page like a user). They create accounts, upload files
+and change prices, so run them against a test server on a **copy** of the database:
+
+```bash
+cp backend/instance/medisafe.db /tmp/test.db
+DATABASE_URL=sqlite:////tmp/test.db PORT=5002 python backend/run.py > server.log 2>&1 &
+cd scripts && npm install
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node ui_test.mjs ../server.log   # 65 steps
+BASE=http://127.0.0.1:5002 node price_ui_test.mjs                                              # 14 steps
+```
+
+Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
 
 The pytest suite covers auth, password reset, ownership (another user's data returns 404), admin access
 (patients get 403), upload validation, prescription parsing and confirmation, cost estimates with missing

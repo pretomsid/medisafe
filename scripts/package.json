@@ -1,0 +1,13 @@
+{
+  "name": "medisafe-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end tests for MediSafe (headless Chrome via puppeteer-core)",
+  "scripts": {
+    "ui": "node ui_test.mjs",
+    "price": "node price_ui_test.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}
