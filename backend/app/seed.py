@@ -1,27 +1,27 @@
-"""Dataset → database import।
+"""Medicine reference data: import pipeline, legacy clean-up and the labelled demo catalogue.
 
-    flask --app run import-data          # model2/ ফোল্ডারের CSV + model1/data/ddinter থেকে
+The previous MedEx/DGDA and DDInter datasets were removed. New datasets are loaded with:
 
-কোন ফাইল কোথায় যায়:
-  medicine.csv  → products   (ব্র্যান্ড, generic, strength, form, কোম্পানি, দাম, package)
-  generic.csv   → generics   (drug class, indication, interaction ও contraindication-এর বর্ণনা)
-  data/ddinter/*.csv → known_interaction (DDInter 2.0-এর Major/Moderate/Minor pair; Verified)
-বাকি CSV (manufacturer, dosage form, drug class, indication) শুধু নামের তালিকা; ওই নামগুলো
-উপরের দুই টেবিলেই আছে, তাই আলাদা টেবিল বানানো হয়নি।
+    flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv
+
+CSV schemas (UTF-8, header row required; extra columns are ignored):
+  products.csv     brand*, generic*, strength, form, manufacturer, price, package, price_source, price_updated, type
+  generics.csv     name*, drug_class, therapeutic_class, indication, indication_text, pharmacology, side_effects,
+                   precautions, contraindications, interactions, pregnancy, storage, source
+  interactions.csv ingredient_a*, ingredient_b*, severity* (high|moderate|low), description*, source*
+(* = required). The same functions back the admin "Data import" page.
 """
 import csv
-import glob
 import html
-import os
+import io
 import re
+from datetime import date
 
 import click
-from flask import current_app
 from flask.cli import with_appcontext
 
-from .ai import load_module
-from .ai.model2_adapter import extract_price
-from .models import Generic, KnownInteraction, Product, db
+from .models import DataReport, Generic, KnownInteraction, PrescriptionItem, Product, db
+from .pricing import first_price
 
 TAG = re.compile(r"<[^>]+>")
 
@@ -31,105 +31,212 @@ def clean_html(text):
     return " ".join(html.unescape(text).split())
 
 
-def import_medicines(path):
-    db.session.query(Product).delete()
-    batch = []
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            if not (r.get("brand name") or "").strip() or not (r.get("generic") or "").strip():
-                continue
-            pkg = (r.get("package container") or "").strip().rstrip(",")
-            batch.append(dict(source_id=r["brand id"], brand=r["brand name"].strip(), generic=r["generic"].strip(),
-                              strength=r["strength"].strip(), form=r["dosage form"].strip(),
-                              maker=r["manufacturer"].strip(), type=r["type"].strip() or "allopathic",
-                              price=extract_price(pkg), package=pkg[:255], source="medicine.csv (MedEx)"))
+SCHEMAS = {
+    "products": {"required": ["brand", "generic"],
+                 "optional": ["strength", "form", "manufacturer", "price", "package", "price_source", "price_updated", "type"]},
+    "generics": {"required": ["name"],
+                 "optional": ["drug_class", "therapeutic_class", "indication", "indication_text", "pharmacology",
+                              "side_effects", "precautions", "contraindications", "interactions", "pregnancy",
+                              "storage", "source"]},
+    "interactions": {"required": ["ingredient_a", "ingredient_b", "severity", "description", "source"], "optional": []},
+}
+SEVERITIES = ("high", "moderate", "low")
+
+
+class ImportError_(ValueError):
+    pass
+
+
+def _rows(text, kind):
+    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    cols = {(c or "").strip().lower() for c in (reader.fieldnames or [])}
+    missing = [c for c in SCHEMAS[kind]["required"] if c not in cols]
+    if missing:
+        raise ImportError_(f"{kind}.csv is missing column(s): {', '.join(missing)}")
+    for n, r in enumerate(reader, start=2):
+        yield n, {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
+
+
+def import_products(text, source_label, replace=False):
+    if replace:
+        PrescriptionItem.query.update({"product_id": None})
+        DataReport.query.update({"product_id": None})
+        Product.query.filter(db.or_(Product.is_demo.is_(None), Product.is_demo.is_(False))).delete(synchronize_session=False)
+    batch, errors = [], []
+    for n, r in _rows(text, "products"):
+        if not r.get("brand") or not r.get("generic"):
+            errors.append(f"row {n}: brand and generic are required")
+            continue
+        price = r.get("price")
+        try:
+            price = float(price) if price else first_price(r.get("package"))
+        except ValueError:
+            errors.append(f"row {n}: price '{price}' is not a number")
+            continue
+        batch.append(dict(brand=r["brand"][:120], generic=r["generic"][:255], strength=r.get("strength", "")[:120],
+                          form=r.get("form", "")[:80], maker=r.get("manufacturer", "")[:120],
+                          type=(r.get("type") or "allopathic")[:20], price=price, package=r.get("package", "")[:255],
+                          price_source=(r.get("price_source") or source_label)[:120],
+                          price_updated=(r.get("price_updated") or date.today().isoformat())[:10],
+                          source=source_label[:40], is_demo=False))
     db.session.bulk_insert_mappings(Product, batch)
-    return len(batch)
+    return len(batch), errors
 
 
-def import_generics(path):
-    db.session.query(Generic).delete()
-    batch = []
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            name = (r.get("generic name") or "").strip()
-            if not name:
-                continue
-            batch.append(dict(source_id=r["generic id"], name=name, name_key=name.casefold(),
-                              drug_class=(r.get("drug class") or "").strip()[:255],
-                              indication=(r.get("indication") or "").strip()[:255],
-                              interaction_text=clean_html(r.get("interaction description")),
-                              contraindication_text=clean_html(r.get("contraindications description"))))
-    db.session.bulk_insert_mappings(Generic, batch)
-    return len(batch)
+def import_generics(text, source_label, replace=False):
+    if replace:
+        Generic.query.delete()
+    by_key = {g.name_key: g for g in Generic.query}
+    n_new, errors = 0, []
+    for n, r in _rows(text, "generics"):
+        name = r.get("name", "")
+        if not name:
+            errors.append(f"row {n}: name is required")
+            continue
+        g = by_key.get(name.casefold()) or Generic(name=name[:255], name_key=name.casefold()[:255])
+        if g.id is None and g.name_key not in by_key:
+            db.session.add(g)
+            by_key[g.name_key] = g
+            n_new += 1
+        g.drug_class, g.therapeutic_class = r.get("drug_class", "")[:255], r.get("therapeutic_class", "")[:255]
+        g.indication = r.get("indication", "")[:255]
+        for col, key in (("indication_text", "indication_text"), ("pharmacology", "pharmacology"),
+                         ("side_effects", "side_effects"), ("precautions", "precautions"),
+                         ("contraindication_text", "contraindications"), ("interaction_text", "interactions"),
+                         ("pregnancy", "pregnancy"), ("storage", "storage")):
+            setattr(g, col, clean_html(r.get(key)))
+        g.source = (r.get("source") or source_label)[:120]
+    return n_new, errors
 
 
-DDINTER_LEVELS = {"Major": "high", "Moderate": "moderate", "Minor": "low"}  # "Unknown" = model-এর কাজ
-DDINTER_SOURCE = "DDInter 2.0 (CC BY-NC-SA 4.0)"
-
-
-def import_ddinter(folder):
-    """DDInter 2.0-এর জানা severity-র pair → KnownInteraction (Verified)।
-
-    DDInter-এ নাম "Amlodipine", আমাদের catalog-এ "Amlodipine Besilate"; তাই model1/drug_names.py দিয়ে
-    আমাদের প্রতিটা উপাদানের নাম DDInter-এর নামের সাথে মেলানো হয়, আর row লেখা হয় আমাদের নামেই
-    (interactions.py যেভাবে খোঁজে)। ফাইল না থাকলে (download হয়নি) কিছুই করে না।"""
-    files = sorted(glob.glob(os.path.join(folder, "data", "ddinter", "ddinter_downloads_code_*.csv")))
-    if not files:
-        return None
-    names = load_module("MODEL1_DIR", "drug_names")
-
-    rows = {}
-    for path in files:
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            for r in csv.DictReader(f):
-                sev = DDINTER_LEVELS.get((r.get("Level") or "").strip())
-                if sev:
-                    a, b = sorted([names.normalize(r["Drug_A"]), names.normalize(r["Drug_B"])])
-                    rows[(a, b)] = (r.get("Level").strip(), sev)
-    known = {n for pair in rows for n in pair}
-
-    # আমাদের সব উপাদানের নাম (product-এর generic ভেঙে + generic.csv) → DDInter নাম
-    local = {x.strip().casefold() for (g,) in db.session.query(Product.generic).distinct()
-             for x in g.split("+") if x.strip()}
-    local |= {k for (k,) in db.session.query(Generic.name_key) if k and "+" not in k}
-    to_local = {}
-    for key in local:
-        hit = names.resolve(key, known)
-        if hit:
-            to_local.setdefault(hit, []).append(key)
-
-    db.session.query(KnownInteraction).filter_by(source=DDINTER_SOURCE).delete()
-    batch = []
-    for (a, b), (level, sev) in rows.items():
-        for x in to_local.get(a, ()):
-            for y in to_local.get(b, ()):
-                if x != y:
-                    k1, k2 = sorted([x, y])
-                    batch.append(dict(generic_a=k1[:120], generic_b=k2[:120], severity=sev,
-                                      text=f"Listed in DDInter 2.0 as {level} interaction", source=DDINTER_SOURCE))
+def import_interactions(text, source_label, replace=False):
+    if replace:
+        KnownInteraction.query.delete()
+    batch, errors = [], []
+    for n, r in _rows(text, "interactions"):
+        a, b = r.get("ingredient_a", "").casefold(), r.get("ingredient_b", "").casefold()
+        sev = r.get("severity", "").lower()
+        if not a or not b or a == b:
+            errors.append(f"row {n}: two different ingredients are required")
+            continue
+        if sev not in SEVERITIES:
+            errors.append(f"row {n}: severity must be high, moderate or low")
+            continue
+        if not r.get("description") or not r.get("source"):
+            errors.append(f"row {n}: description and source are required")
+            continue
+        k1, k2 = sorted([a, b])
+        batch.append(dict(generic_a=k1[:120], generic_b=k2[:120], severity=sev, text=r["description"][:255],
+                          source=r["source"][:120]))
     db.session.bulk_insert_mappings(KnownInteraction, batch)
-    for ix in KnownInteraction.__table__.indexes:
-        ix.create(db.session.connection(), checkfirst=True)  # একই transaction, তাই SQLite lock হয় না
-    return len(batch), len(to_local)
+    return len(batch), errors
 
 
-@click.command("import-data")
+@click.command("import-catalog")
 @with_appcontext
-@click.option("--folder", default=None, help="CSV ফোল্ডার (ডিফল্ট: config-এর MODEL2_DIR)")
-def import_command(folder):
-    folder = folder or current_app.config["MODEL2_DIR"]
-    db.create_all()
-    n_med = import_medicines(os.path.join(folder, "medicine.csv"))
-    n_gen = import_generics(os.path.join(folder, "generic.csv"))
-    db.session.flush()
-    ddi = import_ddinter(current_app.config["MODEL1_DIR"])
+@click.option("--products", type=click.Path(exists=True, dir_okay=False))
+@click.option("--generics", type=click.Path(exists=True, dir_okay=False))
+@click.option("--interactions", type=click.Path(exists=True, dir_okay=False))
+@click.option("--source", default="Imported dataset", help="Source label stored with every row")
+@click.option("--replace", is_flag=True, help="Replace existing rows of each imported kind")
+def import_catalog_command(products, generics, interactions, source, replace):
+    """Load a new medicine dataset from CSV files (see the schema at the top of seed.py)."""
+    if not (products or generics or interactions):
+        raise click.UsageError("Give at least one of --products, --generics, --interactions")
+    for kind, path, fn in (("products", products, import_products), ("generics", generics, import_generics),
+                           ("interactions", interactions, import_interactions)):
+        if not path:
+            continue
+        with open(path, encoding="utf-8-sig") as f:
+            try:
+                n, errors = fn(f.read(), source, replace)
+            except ImportError_ as e:
+                db.session.rollback()
+                raise click.ClickException(str(e))
+        click.echo(f"{kind}: imported {n:,} rows" + (f", skipped {len(errors)}" if errors else ""))
+        for e in errors[:20]:
+            click.echo(f"  {e}")
     db.session.commit()
-    click.echo(f"Imported {n_med:,} medicines and {n_gen:,} generics from {folder}")
-    if ddi:
-        click.echo(f"Imported {ddi[0]:,} verified DDInter 2.0 interactions ({ddi[1]:,} DDInter drugs matched)")
+
+
+# ---------- Removing the old datasets ----------
+def clear_legacy_data():
+    """Delete every catalogue/monograph/interaction row (the removed MedEx and DDInter data).
+    Users, prescriptions, medicines, schedules and reports are kept; their catalogue links are cleared."""
+    counts = {"products": Product.query.count(), "generics": Generic.query.count(),
+              "interactions": KnownInteraction.query.count()}
+    PrescriptionItem.query.update({"product_id": None})
+    DataReport.query.update({"product_id": None})
+    Product.query.delete()
+    Generic.query.delete()
+    KnownInteraction.query.delete()
+    db.session.commit()
+    return counts
+
+
+@click.command("clear-legacy-data")
+@with_appcontext
+@click.option("--yes", is_flag=True, help="Don't ask for confirmation")
+def clear_legacy_data_command(yes):
+    """Remove all medicine reference data (products, monographs, interaction records). User data is kept."""
+    if not yes:
+        click.confirm("Delete all products, monographs and interaction records? User data is kept.", abort=True)
+    c = clear_legacy_data()
+    click.echo(f"Removed {c['products']:,} products, {c['generics']:,} monographs, {c['interactions']:,} interaction records")
+
+
+# ---------- Labelled demo catalogue ----------
+# Fictional brands and manufacturers with fictional prices, for demonstrating search, prices and brand comparison.
+# Generic names are real so the live OpenFDA lookup can show real label information. No invented medical facts:
+# no demo monographs and no demo interaction records.
+DEMO_SOURCE = "DEMO DATA: fictional brands and prices"
+DEMO_PRODUCTS = [
+    # brand, generic, strength, form, manufacturer, package
+    ("DEMO Paramol", "Paracetamol", "500 mg", "Tablet", "Demo Pharma Ltd.", "Unit Price: ৳ 1.20,(100's pack: ৳ 120.00)"),
+    ("DEMO Feverin", "Paracetamol", "500 mg", "Tablet", "Sample Labs Ltd.", "Unit Price: ৳ 0.90,(200's pack: ৳ 180.00)"),
+    ("DEMO Pyrex", "Paracetamol", "500 mg", "Tablet", "Example Healthcare", "Unit Price: ৳ 1.50,(50's pack: ৳ 75.00)"),
+    ("DEMO Paramol Syrup", "Paracetamol", "120 mg/5 ml", "Syrup", "Demo Pharma Ltd.", "100 ml bottle: ৳ 35.00"),
+    ("DEMO Omez", "Omeprazole", "20 mg", "Capsule", "Demo Pharma Ltd.", "Unit Price: ৳ 5.00,(30's pack: ৳ 150.00)"),
+    ("DEMO Gastrolok", "Omeprazole", "20 mg", "Capsule", "Sample Labs Ltd.", "Unit Price: ৳ 4.00,(40's pack: ৳ 160.00)"),
+    ("DEMO Amoxa", "Amoxicillin", "500 mg", "Capsule", "Example Healthcare", "Unit Price: ৳ 8.00,(20's pack: ৳ 160.00)"),
+    ("DEMO Moxcil", "Amoxicillin", "500 mg", "Capsule", "Demo Pharma Ltd.", "Unit Price: ৳ 7.00,(24's pack: ৳ 168.00)"),
+    ("DEMO Metfo", "Metformin", "500 mg", "Tablet", "Sample Labs Ltd.", "Unit Price: ৳ 3.00,(50's pack: ৳ 150.00)"),
+    ("DEMO Glucofit", "Metformin", "500 mg", "Tablet", "Example Healthcare", "Unit Price: ৳ 3.50,(30's pack: ৳ 105.00)"),
+    ("DEMO Amlo", "Amlodipine", "5 mg", "Tablet", "Demo Pharma Ltd.", "Unit Price: ৳ 4.00,(30's pack: ৳ 120.00)"),
+    ("DEMO Ibufen", "Ibuprofen", "400 mg", "Tablet", "Sample Labs Ltd.", "Unit Price: ৳ 2.00,(50's pack: ৳ 100.00)"),
+]
+
+
+def load_demo_data():
+    remove_demo_data()
+    today = date.today().isoformat()
+    for brand, generic, strength, form, maker, package in DEMO_PRODUCTS:
+        db.session.add(Product(brand=brand, generic=generic, strength=strength, form=form, maker=maker,
+                               type="allopathic", price=first_price(package), package=package,
+                               price_source=DEMO_SOURCE, price_updated=today, source="demo", is_demo=True))
+    db.session.commit()
+    return len(DEMO_PRODUCTS)
+
+
+def remove_demo_data():
+    ids = [p.id for p in Product.query.filter_by(is_demo=True)]
+    if ids:
+        PrescriptionItem.query.filter(PrescriptionItem.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
+        DataReport.query.filter(DataReport.product_id.in_(ids)).update({"product_id": None}, synchronize_session=False)
+        Product.query.filter(Product.id.in_(ids)).delete(synchronize_session=False)
+    db.session.commit()
+    return len(ids)
+
+
+@click.command("demo-data")
+@with_appcontext
+@click.argument("action", type=click.Choice(["load", "remove"]))
+def demo_data_command(action):
+    """Load or remove the clearly labelled demo catalogue."""
+    if action == "load":
+        click.echo(f"Loaded {load_demo_data()} demo products (fictional, labelled DEMO)")
     else:
-        click.echo("DDInter files not found (run model1/download_ddi.py); verified interactions skipped")
+        click.echo(f"Removed {remove_demo_data()} demo products")
 
 
 @click.command("check-live-apis")
@@ -141,20 +248,3 @@ def check_live_apis_command():
     for k, v in status.items():
         click.echo(f"[{v['name']}] Provider: {v['provider']} | Tier: {v['tier']} | Connected: {v['connected']}")
         click.echo(f"  Capabilities: {', '.join(v['capabilities'])}")
-
-
-# ---- শুধু automated test-এর জন্য ছোট কাল্পনিক data ----
-def seed_sample():
-    db.session.add_all([
-        Product(source_id="t1", brand="Sample Brand A", generic="Sampleamol", strength="500 mg", form="Tablet",
-                maker="Demo Pharma", type="allopathic", price=1.2),
-        Product(source_id="t2", brand="Sample Brand D", generic="Demozole", strength="20 mg", form="Capsule",
-                maker="Example Labs", type="allopathic", price=6),
-        Product(source_id="t3", brand="Sample Brand F", generic="Testicillin", strength="250 mg", form="Capsule",
-                maker="Test Healthcare", type="allopathic", price=8),
-        Generic(name="Demozole", name_key="demozole",
-                interaction_text="Co-administration with Testicillin may raise plasma levels.", contraindication_text=""),
-        KnownInteraction(generic_a="sampleamol", generic_b="testicillin", severity="moderate",
-                         text="Sample verified warning", source="Sample data"),
-    ])
-    db.session.commit()

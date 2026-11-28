@@ -20,6 +20,8 @@ Extract only what is actually written. Never guess or invent a medicine, dose or
 - Keep brand names exactly as written (e.g. "Napa", "Seclo 20", "Ace Plus").
 - "frequency" is how often to take it as written (e.g. "1+0+1", "twice daily", "after meals", "SOS").
 - "dose" is the amount per intake (e.g. "1 tablet", "5 ml").
+- "instructions" is any meal timing or special instruction written for that medicine (e.g. "after meal", "before breakfast"), or null.
+- "raw_text" is that medicine's line copied exactly as written, so the patient can compare it with the paper.
 - If the document is not a prescription (for example a lab report), set is_prescription to false and leave medicines empty.
 - Dates must be YYYY-MM-DD, or null if not written."""
 
@@ -28,6 +30,7 @@ SCHEMA = {
     "properties": {
         "is_prescription": {"type": "boolean"},
         "doctor_name": {"type": ["string", "null"]},
+        "patient_name": {"type": ["string", "null"]},
         "prescription_date": {"type": ["string", "null"]},
         "diagnosis": {"type": ["string", "null"]},
         "medicines": {
@@ -40,14 +43,16 @@ SCHEMA = {
                     "dose": {"type": ["string", "null"]},
                     "frequency": {"type": ["string", "null"]},
                     "duration": {"type": ["string", "null"]},
+                    "instructions": {"type": ["string", "null"]},
+                    "raw_text": {"type": ["string", "null"]},
                     "uncertain": {"type": "boolean"},
                 },
-                "required": ["name", "strength", "dose", "frequency", "duration", "uncertain"],
+                "required": ["name", "strength", "dose", "frequency", "duration", "instructions", "raw_text", "uncertain"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["is_prescription", "doctor_name", "prescription_date", "diagnosis", "medicines"],
+    "required": ["is_prescription", "doctor_name", "patient_name", "prescription_date", "diagnosis", "medicines"],
     "additionalProperties": False,
 }
 
@@ -85,7 +90,9 @@ def _finish(out):
     meds = [m for m in out.get("medicines", []) if (m.get("name") or "").strip()][:30]
     for m in meds:
         m["uncertain"] = bool(m.get("uncertain"))
-    return {"status": "ok", "message": "", "doctor": out.get("doctor_name"), "date": out.get("prescription_date"),
+        m["raw"] = m.pop("raw_text", None)
+    return {"status": "ok", "message": "", "doctor": out.get("doctor_name"), "patient": out.get("patient_name"),
+            "date": out.get("prescription_date"),
             "diagnosis": out.get("diagnosis"), "medicines": meds}
 
 
@@ -94,8 +101,9 @@ def _gemini(data, ext):
     import requests
     mime = "application/pdf" if ext == "pdf" else MEDIA.get(ext, "image/jpeg")
     prompt = (SYSTEM + "\n\nReturn ONLY JSON with exactly these keys: is_prescription (bool), doctor_name (string|null), "
-              "prescription_date (string|null), diagnosis (string|null), medicines (array of objects with name, strength, "
-              "dose, frequency, duration (each string|null) and uncertain (bool)).")
+              "patient_name (string|null), prescription_date (string|null), diagnosis (string|null), medicines (array of "
+              "objects with name, strength, dose, frequency, duration, instructions, raw_text (each string|null) and "
+              "uncertain (bool)).")
     body = {"contents": [{"parts": [{"inline_data": {"mime_type": mime, "data": base64.standard_b64encode(data).decode()}},
                                     {"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}

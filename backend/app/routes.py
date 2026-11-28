@@ -1,18 +1,19 @@
 """Patient data API: profile, records, medications, catalog, notifications, activity।
 প্রতিটা query-তে user_id দিয়ে filter করা হয়, তাই কেউ অন্যের data দেখতে পারে না।"""
 import io
+import re
 import os
 import uuid
 from datetime import date
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, send_from_directory
 
-from . import interactions
+from . import ai, interactions, pricing
 from .auth import error, login_required, phone_problem
-from .ai import interaction_adapter, live_api
+from .ai import live_api
 from .ai import prescription_extract, text_match
-from .ai import model2_adapter as model2
-from .models import Activity, Generic, Medication, Notification, Product, Record, db, log
+from .models import (Activity, Generic, KnownInteraction, Medication, Notification, Product, Record, SearchLog,
+                     User, db, log)
 
 bp = Blueprint("data", __name__, url_prefix="/api")
 
@@ -91,7 +92,14 @@ def update_user():
             u.weight = number(d["weight"], 1, 400)
     except (TypeError, ValueError):
         return error("Height must be 30-250 cm and weight 1-400 kg")
-    for key in ("allergies", "conditions"):
+    if "medicalHistory" in d:
+        v = text(d["medicalHistory"], 4000)
+        if v is None:
+            return error("Medical history must be at most 4000 characters")
+        u.medical_history = v
+    if "chronicConditions" in d:
+        d["chronic_conditions"] = d["chronicConditions"]
+    for key in ("allergies", "conditions", "chronic_conditions"):
         if key in d:
             if not isinstance(d[key], list) or len(d[key]) > 50:
                 return error(f"{key} must be a list of at most 50 items")
@@ -102,6 +110,76 @@ def update_user():
     log(u.id, "Updated medical profile")
     db.session.commit()
     return jsonify(u.to_dict())
+
+
+PHOTO_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+
+
+@bp.post("/user/photo")
+@login_required
+def upload_photo():
+    f = request.files.get("photo")
+    ext = f.filename.rsplit(".", 1)[-1].lower() if f and "." in (f.filename or "") else ""
+    if ext not in PHOTO_TYPES:
+        return error("Use a JPG or PNG photo")
+    data = f.stream.read(2 * 1024 * 1024 + 1)
+    if len(data) > 2 * 1024 * 1024:
+        return error("Photo must be at most 2 MB")
+    if not any(data.startswith(m) for m in MAGIC[ext]):
+        return error("The file content does not match its type")
+    g.user.photo, g.user.photo_type = data, PHOTO_TYPES[ext]
+    db.session.commit()
+    return jsonify(g.user.to_dict())
+
+
+@bp.get("/user/photo")
+@login_required
+def get_photo():
+    u = User.query.options(db.undefer(User.photo)).filter_by(id=g.user.id).first()
+    if not u.photo:
+        return error("No photo", 404)
+    resp = send_file(io.BytesIO(u.photo), mimetype=u.photo_type or "image/jpeg")
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@bp.delete("/user/photo")
+@login_required
+def delete_photo():
+    g.user.photo, g.user.photo_type = None, None
+    db.session.commit()
+    return jsonify(g.user.to_dict())
+
+
+@bp.delete("/user")
+@login_required
+def delete_account():
+    """Permanently delete the account and every record that belongs to it. Needs the current password."""
+    from flask import session
+    if not g.user.check_password((request.get_json(silent=True) or {}).get("password") or ""):
+        return error("Password is incorrect")
+    uid = g.user.id
+    from .models import Prescription, PrescriptionItem
+    rx_ids = [r.id for r in Prescription.query.filter_by(user_id=uid)]
+    if rx_ids:
+        PrescriptionItem.query.filter(PrescriptionItem.prescription_id.in_(rx_ids)).delete(synchronize_session=False)
+    for r in Record.query.filter_by(user_id=uid):
+        path = os.path.join(current_app.config["UPLOAD_FOLDER"], r.stored_name or "")
+        if r.stored_name and os.path.exists(path):
+            os.remove(path)
+    for model in owned_models():
+        model.query.filter_by(user_id=uid).delete()
+    db.session.delete(g.user)
+    db.session.commit()
+    session.clear()
+    return jsonify(ok=True)
+
+
+def owned_models():
+    """Every table with a user_id column, children first (so foreign keys never block the delete)."""
+    tables = [t for t in reversed(db.metadata.sorted_tables) if "user_id" in t.c and t.name != "user"]
+    by_table = {m.__table__: m for m in (mp.class_ for mp in db.Model.registry.mappers)}
+    return [by_table[t] for t in tables if t in by_table]
 
 
 # ---------- Medical records (file upload) ----------
@@ -153,30 +231,57 @@ def _read_prescription(data, ext):
     """Run the AI reader and match each medicine to the catalog (so ingredient/strength can be filled in)."""
     res = prescription_extract.extract(data, ext)
     for m in res.get("medicines", []):
-        m["match"] = _catalog_match(m.get("name"))
+        m["match"] = _catalog_match(m.get("name"), m.get("strength"))
     res["imported"] = False
     return res
 
 
-def _catalog_match(name):
+def _norm_strength(v):
+    return re.sub(r"\s+", "", (v or "").lower())
+
+
+ORAL_SOLID = ("tablet", "capsule")
+
+
+def _catalog_match(name, strength=None):
+    """Brand name -> catalogue product. A brand often has several products (e.g. capsule and injection), so prefer
+    the written strength, then oral tablets/capsules. If the products left still differ in form or strength, the
+    match is marked ambiguous and the review screen asks the patient to check it."""
     n = (name or "").strip()
     if len(n) < 2:
         return None
-    p = (Product.query.filter(db.func.lower(Product.brand) == n.lower()).first()
-         or Product.query.filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first())
-    return {"id": p.id, "brand": p.brand, "generic": p.generic, "strength": p.strength} if p else None
+    cands = Product.query.filter(db.func.lower(Product.brand) == n.lower()).all()
+    if not cands:
+        p = Product.query.filter(Product.brand.ilike(n + "%")).order_by(db.func.length(Product.brand)).first()
+        cands = [p] if p else []
+    if not cands:
+        return None
+    want = _norm_strength(strength)
+
+    def score(p):
+        st = _norm_strength(p.strength)
+        return (2 if want and (st == want or st.startswith(want)) else 0) +                (1 if any(f in (p.form or "").lower() for f in ORAL_SOLID) else 0)
+    best = max(score(p) for p in cands)
+    top = [p for p in cands if score(p) == best]
+    p = top[0]
+    ambiguous = len({(x.form, x.strength) for x in top}) > 1 or (want and best < 2 and len(cands) > 1)
+    return {"id": p.id, "brand": p.brand, "generic": p.generic, "strength": p.strength, "form": p.form,
+            "ambiguous": bool(ambiguous)}
 
 
-_BRANDS = {}
+_BRANDS = {"sig": None, "index": {}}
 
 
 def _brand_index():
-    """{lowercase brand: brand} for text matching; loaded once per process (about 21k names)."""
-    if not _BRANDS:
+    """{lowercase brand: brand} for text matching; rebuilt whenever the catalogue changes (import, demo, admin)."""
+    sig = (Product.query.count(), db.session.query(db.func.max(Product.id)).scalar())
+    if _BRANDS["sig"] != sig:
+        index = {}
         for (b,) in db.session.query(Product.brand).distinct():
             if b and len(b) >= 4:
-                _BRANDS.setdefault(b.strip().lower(), b.strip())
-    return _BRANDS
+                index.setdefault(b.strip().lower(), b.strip())
+        _BRANDS.update(sig=sig, index=index)
+    return _BRANDS["index"]
 
 
 def _generic_match(name):
@@ -205,7 +310,7 @@ def typed_prescription():
     if not meds:
         return error("Type at least one medicine name")
     for m in meds:
-        m["match"] = _catalog_match(m["name"]) or _generic_match(m["name"])
+        m["match"] = _catalog_match(m["name"], m.get("strength")) or _generic_match(m["name"])
     r = Record(user_id=g.user.id, title=title, category="Prescription", record_date=rdate,
                extracted={"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
                           "medicines": meds, "imported": False, "engine": "manual"})
@@ -229,14 +334,14 @@ def read_record_text(rid):
     manual = bool((request.get_json(silent=True) or {}).get("manual"))   # typed by the user: keep every name
     meds = (text_match.parse_manual if manual else text_match.find_medicines)(txt, _brand_index())
     for m in meds:
-        m["match"] = _catalog_match(m["name"]) or (_generic_match(m["name"]) if manual else None)
+        m["match"] = _catalog_match(m["name"], m.get("strength")) or (_generic_match(m["name"]) if manual else None)
     if meds:
         r.extracted = {"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
                        "medicines": meds, "imported": False, "engine": "manual" if manual else "browser-ocr"}
     else:
         r.extracted = {"status": "error", "engine": "browser-ocr", "imported": False,
-                       "message": "No medicine names from the catalog were recognised in this photo. Use a clearer, "
-                                  "well-lit photo of a printed prescription, or add the medicines manually."}
+                       "message": "No medicine lines were recognised in this photo. Use a clearer, well-lit photo of a "
+                                  "printed prescription, or type the medicines in."}
     db.session.commit()
     return jsonify(r.to_dict())
 
@@ -300,18 +405,28 @@ def import_record_meds(rid):
 @login_required
 def download_record(rid):
     r = owned(Record, rid)
+    inline = request.args.get("inline") == "1"      # shown on the review screen; still only for the owner
     if r.file_data:
-        return send_file(io.BytesIO(r.file_data), as_attachment=True, download_name=r.original_name or "record")
-    if not r.stored_name:
+        ext = (r.stored_name or "x.bin").rsplit(".", 1)[-1].lower()
+        mime = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(ext)
+        resp = send_file(io.BytesIO(r.file_data), as_attachment=not inline, mimetype=mime,
+                         download_name=r.original_name or "record")
+    elif not r.stored_name:
         return error("This record has no file (it was typed in manually)", 404)
-    return send_from_directory(current_app.config["UPLOAD_FOLDER"], r.stored_name,
-                               as_attachment=True, download_name=r.original_name)
+    else:
+        resp = send_from_directory(current_app.config["UPLOAD_FOLDER"], r.stored_name,
+                                   as_attachment=not inline, download_name=r.original_name)
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 @bp.delete("/records/<int:rid>")
 @login_required
 def delete_record(rid):
     r = owned(Record, rid)
+    from .models import Prescription
+    Prescription.query.filter_by(record_id=r.id, user_id=g.user.id).update({"record_id": None})
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], r.stored_name or "")
     if r.stored_name and os.path.exists(path):
         os.remove(path)
@@ -390,6 +505,8 @@ def update_med(mid):
 @login_required
 def delete_med(mid):
     m = owned(Medication, mid)
+    from .models import DoseLog
+    DoseLog.query.filter_by(medication_id=m.id).delete()
     db.session.delete(m)
     log(g.user.id, f"Removed medication: {m.name}")
     db.session.commit()
@@ -400,21 +517,33 @@ def delete_med(mid):
 @bp.get("/catalog")
 @login_required
 def catalog():
-    q = (request.args.get("q") or "").strip()
+    q = (request.args.get("q") or "").strip()[:100]
     form = (request.args.get("form") or "").strip()
+    maker = (request.args.get("maker") or "").strip()[:120]
     limit = request.args.get("limit", "30")
     limit = max(1, min(int(limit), 100)) if limit.isdigit() else 30
     query = Product.query
     if q:
         like = f"%{q}%"
-        query = query.filter(db.or_(Product.brand.ilike(like), Product.generic.ilike(like)))
+        query = query.filter(db.or_(Product.brand.ilike(like), Product.generic.ilike(like), Product.maker.ilike(like)))
         # নাম দিয়ে শুরু হলে আগে দেখাও
-        query = query.order_by(db.case((Product.brand.ilike(f"{q}%"), 0), else_=1), Product.brand)
+        query = query.order_by(db.case((Product.brand.ilike(f"{q}%"), 0), (Product.generic.ilike(f"{q}%"), 1),
+                                       else_=2), Product.brand)
+        if len(q) >= 3:
+            db.session.add(SearchLog(term=q.lower()[:100]))
+            db.session.commit()
     else:
         query = query.order_by(Product.brand)
     if form:
         query = query.filter(Product.form == form)
-    return jsonify([p.to_dict() for p in query.limit(limit)])
+    if maker:
+        query = query.filter(Product.maker.ilike(f"%{maker}%"))
+    return jsonify([_with_unit(p) for p in query.limit(limit)])
+
+
+def _with_unit(p):
+    unit_price, unit = pricing.normalized_price(p.package)
+    return {**p.to_dict(), "unit_price": unit_price, "unit": unit}
 
 
 @bp.get("/catalog/forms")
@@ -427,13 +556,14 @@ def catalog_forms():
 @bp.get("/catalog/<int:pid>")
 @login_required
 def catalog_item(pid):
+    """One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup."""
     p = db.get_or_404(Product, pid)
     gens = [Generic.query.filter_by(name_key=x.strip().casefold()).first() for x in p.generic.split("+")]
-    first_generic = p.generic.split("+")[0].strip()
-    live_mono = live_api.get_live_drug_monograph(first_generic)
-    return jsonify({**p.to_dict(), "generics": [
-        {"name": x.name, "drug_class": x.drug_class, "indication": x.indication} for x in gens if x],
-        "live_info": live_mono})
+    out = {**_with_unit(p), "generics": [x.to_dict() for x in gens if x],
+           "missing_generics": [x.strip() for x, gm in zip(p.generic.split("+"), gens) if not gm]}
+    if request.args.get("live") != "0":
+        out["live_info"] = live_api.get_live_drug_monograph(p.generic.split("+")[0].strip())
+    return jsonify(out)
 
 
 @bp.get("/catalog/<int:pid>/live")
@@ -444,36 +574,34 @@ def catalog_live(pid):
     return jsonify(live_api.get_live_drug_monograph(first_generic))
 
 
-# ---------- Alternative medicines (Model 2 দাম-তুলনা model, model2/) ----------
+# ---------- Equivalent brands (database matching; no trained model) ----------
+def _norm(v):
+    return re.sub(r"\s+", " ", (v or "").strip().casefold())
+
+
 @bp.get("/alternatives/<int:pid>")
 @login_required
 def alternatives(pid):
+    """Products with exactly the same generic, strength, dosage form and type, compared by price per unit.
+    Plain database matching; an equivalent-brand ranking model can be plugged in later (ai.MODELS)."""
     p = db.get_or_404(Product, pid)
-    found = model2.comparisons(p.generic, p.strength, p.form, p.type)
-    if found is None:
-        return error("The comparison model is not available. Run `python train.py` in model2/.", 503)
-    ids = {x["brand_id"] for x in found}
-    by_source = {x.source_id: x for x in Product.query.filter(Product.source_id.in_(ids))}
-    # Model 2 প্রথম লেখা দাম দিয়ে সাজায়; package-এর আকার আলাদা হতে পারে (60 ml বনাম 100 ml)।
-    # তাই এখানে প্রতি একক (unit / ml / gm / dose) দাম বের করে একই এককের মধ্যেই তুলনা করা হয়।
-    base_price, base_unit = model2.normalized_price(p.package)
+    cands = Product.query.filter(db.func.lower(Product.generic) == p.generic.lower(), Product.id != p.id).all()
+    found = [x for x in cands if _norm(x.strength) == _norm(p.strength) and _norm(x.form) == _norm(p.form)
+             and _norm(x.type) == _norm(p.type)]
+    base_price, base_unit = pricing.normalized_price(p.package)
     alts = []
-    for x in found:
-        prod = by_source.get(x["brand_id"])
-        if not prod or prod.id == p.id:
-            continue
-        unit_price, unit = model2.normalized_price(prod.package)
+    for prod in found:
+        unit_price, unit = pricing.normalized_price(prod.package)
         comparable = unit is not None and unit == base_unit
-        diff = round(unit_price - base_price, 4) if comparable else None
+        diff = round(unit_price - base_price, 4) if comparable and base_price is not None else None
         alts.append({**prod.to_dict(), "unit_price": unit_price, "unit": unit, "comparable": comparable,
                      "price_diff": diff,
                      "reason": f"Same generic, strength ({p.strength}), form ({p.form}) and type"})
-    # একই এককের দামগুলো আগে, কম দাম আগে; বাকিগুলো (তুলনা করা যায় না) শেষে
     alts.sort(key=lambda a: (not a["comparable"], a["unit_price"] if a["unit_price"] is not None else float("inf")))
     for rank, a in enumerate(alts, start=1):
         a["rank"] = rank
     return jsonify(selected={**p.to_dict(), "unit_price": base_price, "unit": base_unit},
-                   alternatives=alts, model=model2.info()["model_type"],
+                   alternatives=alts, model="Exact match on generic, strength, form and type (database rule)",
                    disclaimer="Price comparison only. Prices are compared per unit (tablet/capsule, ml, gm or dose) "
                               "only when both packages use the same unit. Consult a doctor or pharmacist before "
                               "changing any medicine.")
@@ -482,9 +610,45 @@ def alternatives(pid):
 @bp.get("/model-info")
 @login_required
 def model_info():
-    return jsonify(alternatives=model2.info(), interaction=interaction_adapter.info(),
-                   live_apis=live_api.get_live_apis_status(),
-                   database={"products": Product.query.count(), "generics": Generic.query.count()})
+    return jsonify(models=ai.status(), live_apis=live_api.get_live_apis_status(),
+                   database={"products": Product.query.count(),
+                             "demo_products": Product.query.filter_by(is_demo=True).count(),
+                             "generics": Generic.query.count(),
+                             "interaction_records": KnownInteraction.query.count()},
+                   note="The previous datasets and trained models were removed. New ones will be integrated later.")
+
+
+# ---------- Medicine information for any generic name (live OpenFDA label) ----------
+@bp.get("/medicine-info")
+@login_required
+def medicine_info():
+    """Information for a generic name: imported monograph first (if any), plus the live OpenFDA label."""
+    name = (request.args.get("name") or "").strip()[:120]
+    if len(name) < 3:
+        return error("Enter a generic name (at least 3 letters)")
+    gm = Generic.query.filter_by(name_key=name.casefold()).first() or Generic.query.filter(
+        Generic.name_key.like(name.casefold() + " %")).order_by(db.func.length(Generic.name_key)).first()
+    products = Product.query.filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
+    label = live_api.get_openfda_label(name) if request.args.get("live") != "0" else None
+    return jsonify(name=name, monograph=gm.to_dict() if gm else None, label=label,
+                   products=[_with_unit(p) for p in products])
+
+
+@bp.put("/notifications/<int:nid>/read")
+@login_required
+def read_one(nid):
+    n = owned(Notification, nid)
+    n.read = True
+    db.session.commit()
+    return jsonify(n.to_dict())
+
+
+@bp.delete("/notifications/<int:nid>")
+@login_required
+def delete_notification(nid):
+    db.session.delete(owned(Notification, nid))
+    db.session.commit()
+    return jsonify(ok=True)
 
 
 # ---------- Notifications, activity ----------
@@ -506,5 +670,7 @@ def read_all():
 @bp.get("/activity")
 @login_required
 def activity():
-    q = Activity.query.filter_by(user_id=g.user.id).order_by(Activity.id.desc()).limit(10)
+    limit = request.args.get("limit", "10")
+    limit = max(1, min(int(limit), 200)) if limit.isdigit() else 10
+    q = Activity.query.filter_by(user_id=g.user.id).order_by(Activity.id.desc()).limit(limit)
     return jsonify([a.to_dict() for a in q])

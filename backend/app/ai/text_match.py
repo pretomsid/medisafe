@@ -1,8 +1,12 @@
-"""Free prescription reader, part 2: OCR text -> medicines, by matching words against the medicine catalog.
+"""Free prescription reader, part 2: OCR text -> candidate medicines.
 
 OCR itself runs in the user's browser (Tesseract.js), so no paid API and no key are needed, and the photo never
-leaves the device. This module only receives the recognised *text* and finds catalog brand names in it.
-It works well on printed prescriptions; handwriting is unreliable, so every result is shown for review."""
+leaves the device. This module only receives the recognised *text* and finds medicines in it by:
+  1. a registered medicine-name recogniser (set_recogniser; none yet: the old model was removed),
+  2. matching words against the medicine catalogue (whatever has been imported, or the demo catalogue),
+  3. otherwise, recognising lines that look like prescription lines ("Tab. X 500 mg 1+0+1 7 days").
+     These are always marked uncertain so the patient checks them against the paper.
+Handwriting is unreliable, so every result is shown for review."""
 import difflib
 import re
 
@@ -18,10 +22,42 @@ FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|b
 DOSE = re.compile(r"\b(\d+(?:\.\d+)?|half|one|two)\s*(tab(?:let)?s?|cap(?:sule)?s?|ml|tsp|drops?)\b", re.I)
 DURATION = re.compile(r"\b(?:for\s+)?(\d+)\s*(days?|weeks?|months?)\b", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
+PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s?|syp|syrup|inj(?:ection)?|drops?)?\.?\s*", re.I)
+
+
+_recogniser = None
+
+
+def set_recogniser(fn):
+    """Integration hook for a future medicine-name recognition model: fn(text) -> list of medicine dicts."""
+    global _recogniser
+    _recogniser = fn
+
+
+MED_PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s?|syp|syr(?:up)?|susp|inj(?:ection)?|"
+                        r"drops?|oint(?:ment)?|cream|gel|inh(?:aler)?|sachet)\b\.?", re.I)
+
+
+def _line_candidate(line):
+    """A line that looks like a prescription line becomes an (uncertain) medicine, without any catalogue."""
+    strength, freq, dur, dose = STRENGTH.search(line), FREQ.search(line), DURATION.search(line), DOSE.search(line)
+    # a "Tab./Cap./Syp." prefix alone isn't enough ("Tablets are kept dry"): it needs dosing details too
+    if not ((MED_PREFIX.match(line) and (strength or freq or dur or dose)) or (strength and (freq or dur))):
+        return None
+    clean = PREFIX.sub("", line.strip(), count=1)
+    m = re.match(r"[A-Za-z][A-Za-z\-\. ]*?(?=\s+\d|\s*[,;(]|\s*$)", clean)
+    name = (m.group(0) if m else "").strip(" .-")[:120]
+    if len(name) < 3 or name.lower() in STOP:
+        return None
+    return {"name": name, "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
+            "dose": dose.group(0) if dose else None, "frequency": freq.group(0) if freq else None,
+            "duration": dur.group(0) if dur else None, "raw": line.strip()[:200], "uncertain": True}
 
 
 def find_medicines(text, brands, limit=30):
-    """text: OCR output. brands: {lowercase brand: canonical brand}. Returns a list of medicine dicts."""
+    """text: OCR output. brands: {lowercase brand: canonical brand} (may be empty). Returns medicine dicts."""
+    if _recogniser:
+        return _recogniser(text)[:limit]
     found, seen = [], set()
     by_first = {}
     for low in brands:
@@ -52,13 +88,16 @@ def find_medicines(text, brands, limit=30):
                           "dose": dose.group(0) if dose else None,
                           "frequency": freq.group(0) if freq else None,
                           "duration": dur.group(0) if dur else None,
+                          "raw": line.strip()[:200],
                           "uncertain": True if fuzzy else False})
             if len(found) >= limit:
                 return found
+        if not hits and (cand := _line_candidate(line)) and cand["name"].lower() not in seen:
+            seen.add(cand["name"].lower())
+            found.append(cand)
+            if len(found) >= limit:
+                return found
     return found
-
-
-PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s?|syp|syrup|inj(?:ection)?|drops?)?\.?\s*", re.I)
 
 
 def parse_manual(text, brands, limit=30):
@@ -79,7 +118,7 @@ def parse_manual(text, brands, limit=30):
             strength, freq, dose, dur = STRENGTH.search(line), FREQ.search(line), DOSE.search(line), DURATION.search(line)
             hits = [{"name": name, "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
                      "dose": dose.group(0) if dose else None, "frequency": freq.group(0) if freq else None,
-                     "duration": dur.group(0) if dur else None, "uncertain": False}]
+                     "duration": dur.group(0) if dur else None, "raw": line[:200], "uncertain": False}]
         for h in hits:
             if h["name"].lower() not in seen:
                 seen.add(h["name"].lower())

@@ -1,16 +1,17 @@
-"""Drug interaction check।
+"""Drug interaction check.
 
-প্রতিটা ওষুধ-জোড়ার জন্য তিন ধাপে প্রমাণ খোঁজা হয়, ভরসার ক্রম অনুযায়ী:
-  ১. Verified    : KnownInteraction টেবিল (যাচাই করা উৎস, severity সহ)।
-  ২. Documented  : generic.csv-এর monograph-এ একটা ওষুধের interaction অংশে অন্যটার নাম আছে কি না।
-                   এটা "লেখা আছে" প্রমাণ, ঝুঁকির মাত্রা নয়; তাই category = "documented"।
-  ৩. Predicted   : Model 1 (semi-supervised Label Spreading, DDInter 2.0 data; set_predictor দিয়ে লাগানো)।
-                   DDInter-এ যে pair-এর severity "Unknown", সেগুলোর risk অনুমান করে। Documented pair-এও
-                   prediction থাকলে সেটা যোগ হয়। Model-এর JSON না থাকলে connected = false।
-  DDInter-এর জানা severity (Major/Moderate/Minor) import-data দিয়ে KnownInteraction-এ আসে, তাই ওগুলো Verified।
-কিছু না পেলে "unknown" — কখনো "safe" বলা হয় না।
+For every pair of medicines, evidence is collected in order of trust:
+  1. Duplicate : both contain the same active ingredient (rule).
+  2. Verified  : KnownInteraction records (imported dataset or admin-entered, with severity and source), and,
+                 when the patient asks for it, the live DDInter and OpenFDA APIs.
+  3. Documented: an imported monograph's interaction section names the other medicine or its class
+                 ("mentioned", not graded).
+  4. Predicted : only if an interaction-risk model is registered with set_predictor(). None is registered now:
+                 the previous model was removed and a new one will be integrated later (docs/AI_INTEGRATION.md).
+Nothing found = "unknown", never "safe".
 """
 import re
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -19,14 +20,14 @@ from flask import Blueprint, current_app, g, jsonify, request
 from . import safety
 from .ai import live_api
 from .auth import error, login_required
-from .models import Generic, KnownInteraction, Medication, Notification, Product, db, log
+from .models import Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
 
 bp = Blueprint("interactions", __name__, url_prefix="/api/interactions")
 
 _predictor = None
 CONFIDENCE_THRESHOLD = 0.6
 ORDER = ["low", "moderate", "high"]
-LIVE_PAIR_LIMIT = 6  # live online lookups only when asked for, and only up to this many pairs
+LIVE_PAIR_LIMIT = 15  # live online lookups only when asked for, and only up to this many pairs
 MAX_ITEMS = 10  # ১০টা ওষুধ = ৪৫টা জোড়া; এর বেশি হলে request ধীর হয়
 
 
@@ -104,19 +105,20 @@ def documented(ings_a, ings_b):
                 hit, kind = mention(text, ct), f"mentions the class of {gb.name} ({gb.drug_class})"
             if hit:
                 label = f"names {gb.name if gb else b}" if kind == "names" else kind
-                found.append(f"{ga.name} monograph {label}: “{hit}” (Source: generic.csv)")
+                found.append(f"{ga.name} monograph {label}: “{hit}” (Source: {ga.source or 'imported monograph'})")
     return found
 
 
 def check_pair(a, b, live=True):
     ia, ib = ingredients(a), ingredients(b)
     result = {"a": a.brand, "b": b.brand, "category": "unknown", "predicted": None, "verified": [],
-              "management": None, "references": []}
+              "management": None, "references": [], "basis": "none"}
 
     # একই active ingredient দুই ওষুধে = dose দ্বিগুণ হওয়ার ঝুঁকি (যেমন দুই brand-এর paracetamol)
     same = sorted(set(ia) & set(ib))
     if same:
         result["category"] = "duplicate"
+        result["basis"] = "rule"
         result["verified"].append(f"Both medicines contain {', '.join(s.title() for s in same)}. Taking both may "
                                   f"exceed the safe dose (therapeutic duplication rule).")
         result["references"] = [{
@@ -154,19 +156,22 @@ def check_pair(a, b, live=True):
         if ddinter_live:
             break
 
-    # 3. Documented (local generic.csv monographs)
+    # 3. Documented (imported monographs)
     docs = documented(ia, ib) + documented(ib, ia)
     if docs:
         if result["category"] == "unknown":
             result["category"] = "documented"
         result["verified"].extend(docs[:3])
 
-    # 4. Model 1 semi-supervised prediction (DDInter 2.0)
+    # 4. Optional interaction-risk model (integration hook; nothing is registered at the moment)
     best = predict_pair(ia, ib)
     if best:
-        result["category"] = best["category"]
+        # A model estimate never overrides a verified severity; it only grades pairs with no verified grade.
+        if result["category"] in ("unknown", "documented"):
+            result["category"] = best["category"]
+            result["basis"] = "predicted"
         result["predicted"] = (f"{best['category'].title()} (confidence {best['confidence']:.0%}; "
-                               f"{best['a'].title()} + {best['b'].title()}; semi-supervised model, DDInter 2.0)")
+                               f"{best['a'].title()} + {best['b'].title()}; model estimate)")
 
     # 5. OpenFDA Live Drug Interactions
     for x in (ia if live else []):
@@ -179,6 +184,10 @@ def check_pair(a, b, live=True):
                     result["category"] = cat
                 break
 
+    if result["basis"] == "none" and result["category"] in ORDER:
+        result["basis"] = "verified"
+    elif result["basis"] == "none" and result["category"] == "documented":
+        result["basis"] = "documented"
     # Build primary literature references and guidelines for clinical evidence
     result["references"] = live_api.build_interaction_references(result["verified"], ddinter_live=ddinter_live)
     return result
@@ -223,8 +232,21 @@ def check():
 def as_item(med):
     """রোগীর Medication → check_pair যা বোঝে (brand + generic)। Catalog-এ brand মিললে সেটার generic,
     না মিললে রোগীর লেখা active ingredient।"""
-    p = Product.query.filter(db.func.lower(Product.brand) == (med.name or "").strip().lower()).first()
+    name = (med.name or "").strip()
+    p = Product.query.filter(db.func.lower(Product.brand) == name.lower()).first()
     generic = p.generic if p else (med.ingredient or "")
+    if not generic.strip() and len(name) >= 4:
+        # the patient typed a generic name (e.g. "Amoxicillin") rather than a brand
+        key = name.casefold()
+        gm = (Generic.query.filter_by(name_key=key).first()
+              # "Amoxicillin" -> "Amoxicillin Trihydrate" (salt form), never a "+" combination product
+              or Generic.query.filter(Generic.name_key.like(key + " %"), ~Generic.name_key.contains("+"))
+              .order_by(db.func.length(Generic.name_key)).first())
+        if gm:
+            generic = gm.name
+        else:   # or a generic that a catalogue product lists (no monograph imported for it)
+            p = Product.query.filter(db.func.lower(Product.generic) == key).first()
+            generic = p.generic if p else ""
     return SimpleNamespace(brand=med.name, generic=generic) if generic.strip() else None
 
 
@@ -238,11 +260,16 @@ def screen_medication(user, med, others):
         o = as_item(other)
         if not o:
             continue
-        r = check_pair(item, o)
+        r = check_pair(item, o, live=False)   # automatic screen: local verified data only, never slow network calls
         if r["category"] != "unknown":
             label = r["category"].title() if r["category"] in ORDER else r["category"]
-            found.append({"title": f"Possible interaction: {item.brand} + {o.brand}",
-                          "text": f"{label}. {(r['predicted'] or (r['verified'] or [''])[0])}"[:255]})
+            if r.get("basis") == "predicted":   # say plainly that this is a model estimate, not a record
+                found.append({"title": f"Model estimate (not verified): {item.brand} + {o.brand}",
+                              "text": f"{label} risk estimated by a statistical model; no verified record. "
+                                      f"Ask your pharmacist. ({r['predicted']})"[:255]})
+            else:
+                found.append({"title": f"Possible interaction: {item.brand} + {o.brand}",
+                              "text": f"{label}. {(r['verified'] or [r['predicted'] or ''])[0]}"[:255]})
     for w in safety.screen(user, [(item.brand, ingredients(item))]):
         found.append({"title": f"{w['kind'].title()} warning: {item.brand}", "text": w["text"][:255]})
     for f in found:
@@ -262,25 +289,45 @@ def report():
     extra = d.get("extra") or []
     if not isinstance(extra, list) or len(extra) > 30:
         return error("extra must be a list of at most 30 medicines")
-    entries, seen = [], set()
-    for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
-        it = as_item(m)
-        key = (m.name or "").strip().lower()
+    rx_ids = d.get("prescription_ids") or []
+    if not isinstance(rx_ids, list) or len(rx_ids) > 10:
+        return error("prescription_ids must be a list of at most 10 prescriptions")
+    entries, seen = [], {}   # (item, name, source code, origin label); seen: name -> index in entries
+    origins = {}             # name -> every list it appears in (a medicine listed twice may be taken twice)
+    linked_items = set()     # prescription items already added to "My medicines" (same medicine, not a repeat)
+
+    def add(item, name, src, origin, item_id=None):
+        key = (name or "").strip().lower()
+        if not name:
+            return
+        if item_id is None or item_id not in linked_items:
+            origins.setdefault(key, {"name": name, "origins": []})["origins"].append(origin)
         if key not in seen:
-            seen.add(key)
-            entries.append((it, m.name, "current"))
+            seen[key] = len(entries)
+            entries.append((item, name, src, origin))
+
+    if d.get("include_current", True):
+        for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
+            if m.prescription_item_id:
+                linked_items.add(m.prescription_item_id)
+            add(as_item(m), m.name, "current", "Current medicines")
+    for rid in rx_ids:
+        rx = Prescription.query.filter_by(id=int(rid) if str(rid).isdigit() else -1, user_id=g.user.id).first()
+        if not rx:
+            return error("Prescription not found", 404)
+        for it in rx.items:
+            add(as_item(SimpleNamespace(name=it.name, ingredient=it.generic or "")), it.name, "prescription",
+                f"{rx.title} ({rx.rx_date or 'no date'})", item_id=it.id)
     for x in extra:
         if not isinstance(x, dict):
             continue
         name = str(x.get("name") or "").strip()[:120]
-        key = name.lower()
-        if not name or key in seen:
-            continue
-        seen.add(key)
-        entries.append((as_item(SimpleNamespace(name=name, ingredient=str(x.get("ingredient") or "")[:120])),
-                        name, "prescription"))
-    checked = [(it, n, src) for it, n, src in entries if it]
-    unmatched = [n for it, n, _ in entries if not it]
+        add(as_item(SimpleNamespace(name=name, ingredient=str(x.get("ingredient") or "")[:120])), name,
+            str(x.get("source") or "prescription") if x.get("source") in ("manual", "prescription") else "prescription",
+            "Added manually" if x.get("source") == "manual" else "This prescription")
+    repeats = [v for v in origins.values() if len(v["origins"]) > 1]
+    checked = [(it, n, src, o) for it, n, src, o in entries if it]
+    unmatched = [n for it, n, _, _ in entries if not it]
     truncated = len(checked) > MAX_ITEMS
     checked = checked[:MAX_ITEMS]
     idx = [(i, j) for i in range(len(checked)) for j in range(i + 1, len(checked))]
@@ -293,15 +340,23 @@ def report():
         with app.app_context():          # each worker thread needs its own app/db context
             r = check_pair(checked[ij[0]][0], checked[ij[1]][0], live=live)
         r["a_source"], r["b_source"] = checked[ij[0]][2], checked[ij[1]][2]
+        r["a_origin"], r["b_origin"] = checked[ij[0]][3], checked[ij[1]][3]
         return r
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        pairs = list(pool.map(one, idx))
-    warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _ in checked])
+    if live:   # network-bound: run the slow live lookups in parallel
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            pairs = list(pool.map(one, idx))
+    else:      # local database only: fast, and SQLite connections must not be shared between threads
+        pairs = [one(ij) for ij in idx]
+    warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
     counts = {k: sum(1 for p in pairs if p["category"] == k)
               for k in ("high", "moderate", "low", "duplicate", "documented", "unknown")}
-    level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings
+    level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings or repeats
              else "low" if counts["low"] or counts["documented"] else "none")
-    return jsonify(connected=_predictor is not None, medicines=[{"name": n, "source": src} for _, n, src in checked],
-                   unmatched=unmatched, truncated=truncated, pairs=pairs, safety=warnings, counts=counts,
+    if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
+        log(g.user.id, f"Ran safety report on {len(checked)} medicines")
+        db.session.commit()
+    return jsonify(connected=_predictor is not None, checked_at=date.today().isoformat(),
+                   medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
+                   unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
                    level=level, live_checked=live, live_apis=live_api.get_live_apis_status())

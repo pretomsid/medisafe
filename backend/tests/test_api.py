@@ -1,4 +1,4 @@
-"""ছোট automated test: `.venv/bin/pytest` দিয়ে চালান।"""
+"""Automated API tests: run with `python -m pytest -q` in backend/."""
 import io
 
 import pytest
@@ -6,47 +6,70 @@ import pytest
 from app import create_app
 from app.config import TestConfig
 
-
-MED_CSV = """brand id,brand name,type,slug,dosage form,generic,strength,manufacturer,package container,Package Size
-1,Alpha,allopathic,a,Tablet,Paracetamol,500 mg,Maker A,"Unit Price: ৳ 1.20,",
-2,Beta,allopathic,b,Tablet,Paracetamol,500 mg,Maker B,"Unit Price: ৳ 0.90,",
-3,Gamma,allopathic,c,Syrup,Paracetamol,500 mg,Maker C,100 ml bottle: ৳ 40.00,
-4,Delta,allopathic,d,Tablet,Probenecid,500 mg,Maker D,"Unit Price: ৳ 3.00,",
-5,Epsi,allopathic,e,Tablet,Acyclovir,400 mg,Maker E,"Unit Price: ৳ 9.00,",
+# Small fictional test catalogue in the import-pipeline schema (see app/seed.py). No real dataset is used.
+PRODUCTS_CSV = """brand,generic,strength,form,manufacturer,price,package,price_source,price_updated,type
+Alpha,Paracetamol,500 mg,Tablet,Maker A,,"Unit Price: ৳ 1.20,",Test list,2026-11-01,allopathic
+Beta,Paracetamol,500 mg,Tablet,Maker B,,"Unit Price: ৳ 0.90,",Test list,2026-11-01,allopathic
+Gamma,Paracetamol,500 mg,Syrup,Maker C,,100 ml bottle: ৳ 40.00,Test list,2026-11-01,allopathic
+Delta,Probenecid,500 mg,Tablet,Maker D,,"Unit Price: ৳ 3.00,",Test list,2026-11-01,allopathic
+Epsi,Acyclovir,400 mg,Tablet,Maker E,,"Unit Price: ৳ 9.00,",Test list,2026-11-01,allopathic
 """
-GEN_CSV = """generic id,generic name,drug class,indication,interaction description,contraindications description
-1,Acyclovir,Antiviral,Herpes,"<div>Co-administration of probenecid with Acyclovir increases half-life.</div>","<p>Hypersensitivity. Use with caution in severe renal impairment.</p>"
+GENERICS_CSV = """name,drug_class,indication,interactions,contraindications,source
+Acyclovir,Antiviral,Herpes,"<div>Co-administration of probenecid with Acyclovir increases half-life.</div>","<p>Hypersensitivity. Use with caution in severe renal impairment.</p>",Test monographs
+"""
+INTERACTIONS_CSV = """ingredient_a,ingredient_b,severity,description,source
+Paracetamol,Probenecid,high,Test verified record,Test source
 """
 
 
 @pytest.fixture(autouse=True)
 def reset_login_limits():
-    """Login-এর ভুল চেষ্টার হিসাব memory-তে থাকে; এক test-এর হিসাব যেন অন্য test-এ না যায়।"""
+    """Failed-login counters live in memory; reset them between tests."""
     from app import auth
     auth._fails.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Tests never call the live APIs; tests that need them mock the specific function."""
+    from app.ai import live_api
+    monkeypatch.setattr(live_api, "check_ddinter_live_interaction", lambda a, b: None)
+    monkeypatch.setattr(live_api, "check_openfda_interaction", lambda a, b: None)
+    monkeypatch.setattr(live_api, "get_live_drug_monograph", lambda g: {"generic": g, "source": "mock"})
+    monkeypatch.setattr(live_api, "get_openfda_label", lambda g: {"generic": g, "found": False, "sections": [],
+                                                                  "source": "mock"})
+
+
+def _import(app, tmp_path, **files):
+    args = ["import-catalog", "--source", "Test data"]
+    for kind, text in files.items():
+        f = tmp_path / f"{kind}.csv"
+        f.write_text(text, encoding="utf-8")
+        args += [f"--{kind}", str(f)]
+    out = app.test_cli_runner().invoke(args=args)
+    assert out.exit_code == 0, out.output
+    return out.output
+
+
 @pytest.fixture
 def client(tmp_path):
-    """ছোট একটা CSV দিয়ে আসল import আর আসল model2 train.py চালানো হয়। Model 1 নেই (খালি model1/)।"""
-    import shutil, subprocess, sys, os
-    model_dir = tmp_path / "model2"
-    model_dir.mkdir()
-    (tmp_path / "model1").mkdir()
-    real = os.path.join(os.path.dirname(__file__), "..", "..", "model2")
-    for f in ("train.py", "predict.py", "price_units.py"):
-        shutil.copy(os.path.join(real, f), model_dir)
-    (model_dir / "medicine.csv").write_text(MED_CSV, encoding="utf-8")
-    (model_dir / "generic.csv").write_text(GEN_CSV, encoding="utf-8")
-    subprocess.run([sys.executable, "train.py"], cwd=model_dir, check=True, capture_output=True)
-
     class C(TestConfig):
         UPLOAD_FOLDER = str(tmp_path / "up")
-        MODEL2_DIR = str(model_dir)
-        MODEL1_DIR = str(tmp_path / "model1")
     app = create_app(C)
-    app.test_cli_runner().invoke(args=["import-data"])
+    _import(app, tmp_path, products=PRODUCTS_CSV, generics=GENERICS_CSV)
     return app.test_client()
+
+
+@pytest.fixture
+def client_ddi(tmp_path):
+    """Same catalogue plus one verified interaction record (Paracetamol + Probenecid, high)."""
+    class C(TestConfig):
+        UPLOAD_FOLDER = str(tmp_path / "up")
+    app = create_app(C)
+    _import(app, tmp_path, products=PRODUCTS_CSV, generics=GENERICS_CSV, interactions=INTERACTIONS_CSV)
+    c = app.test_client()
+    register(c)
+    return c
 
 
 def pid(c, brand):
@@ -55,6 +78,10 @@ def pid(c, brand):
 
 def register(c, email="a@test.com"):
     return c.post("/api/auth/register", json={"name": "Test", "email": email, "password": "secret123"})
+
+
+def check(c, a, b):
+    return c.post("/api/interactions/check", json={"items": [pid(c, a), pid(c, b)]}).get_json()
 
 
 def test_must_login_first(client):
@@ -95,14 +122,14 @@ def test_upload_rejects_bad_file(client):
     assert client.post("/api/records", data=ok, content_type="multipart/form-data").status_code == 201
 
 
-def test_catalog_imported_from_csv(client):
+def test_catalog_imported_through_pipeline(client):
     register(client)
     items = client.get("/api/catalog?q=para").get_json()
     assert {p["brand"] for p in items} == {"Alpha", "Beta", "Gamma"}
     assert next(p for p in items if p["brand"] == "Beta")["price"] == 0.9
 
 
-def test_alternatives_use_model2(client):
+def test_alternatives_use_database_matching(client):
     register(client)
     r = client.get(f"/api/alternatives/{pid(client, 'Alpha')}").get_json()
     # শুধু একই generic + strength + form; Syrup (Gamma) বাদ, নিজেও বাদ
@@ -121,75 +148,31 @@ def test_interaction_documented_and_unknown(client):
     assert r["pairs"][0]["category"] == "unknown"  # তথ্য নেই মানে "safe" নয়
 
 
-# ---- Model 1: DDInter verified + semi-supervised prediction (ছোট কাল্পনিক DDInter ফাইল ও model JSON) ----
-DDI_CSV = """DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level
-DDInter1,Acetaminophen,DDInter2,Probenecid,Major
-DDInter1,Acetaminophen,DDInter3,Acyclovir,Unknown
-DDInter2,Probenecid,DDInter3,Acyclovir,Unknown
-"""
-
-
-@pytest.fixture
-def client_ddi(tmp_path):
-    import json, shutil, os
-    root = os.path.join(os.path.dirname(__file__), "..", "..")
-    m2 = tmp_path / "model2"
-    m2.mkdir()
-    for f in ("train.py", "predict.py", "price_units.py"):
-        shutil.copy(os.path.join(root, "model2", f), m2)
-    (m2 / "medicine.csv").write_text(MED_CSV, encoding="utf-8")
-    (m2 / "generic.csv").write_text(GEN_CSV, encoding="utf-8")
-    m1 = tmp_path / "model1"
-    (m1 / "data" / "ddinter").mkdir(parents=True)
-    (m1 / "models").mkdir()
-    shutil.copy(os.path.join(root, "model1", "drug_names.py"), m1)
-    (m1 / "data" / "ddinter" / "ddinter_downloads_code_A.csv").write_text(DDI_CSV, encoding="utf-8")
-    (m1 / "models" / "interaction_risk_model.json").write_text(json.dumps({
-        "model_type": "test", "classes": ["low", "moderate", "high"],
-        "drugs": ["acetaminophen", "acyclovir", "probenecid"],
-        "predictions": {"acetaminophen|acyclovir": {"category": "moderate", "confidence": 0.8},
-                        "acyclovir|probenecid": {"category": "high", "confidence": 0.4}}}), encoding="utf-8")
-
-    class C(TestConfig):
-        UPLOAD_FOLDER = str(tmp_path / "up")
-        MODEL2_DIR = str(m2)
-        MODEL1_DIR = str(m1)
-    app = create_app(C)
-    out = app.test_cli_runner().invoke(args=["import-data"])
-    assert "verified DDInter" in out.output
-    c = app.test_client()
-    register(c)
-    return c
-
-
-def check(c, a, b):
-    return c.post("/api/interactions/check", json={"items": [pid(c, a), pid(c, b)]}).get_json()
-
-
-def test_ddinter_known_level_is_verified(client_ddi):
-    # Paracetamol (আমাদের নাম) = Acetaminophen (DDInter-এর নাম)
+# ---- Verified records, no trained model ----
+def test_verified_record_is_graded(client_ddi):
     r = check(client_ddi, "Alpha", "Delta")
-    assert r["connected"] is True
-    assert r["pairs"][0]["category"] == "high" and "DDInter" in r["pairs"][0]["verified"][0]
-    assert r["pairs"][0]["predicted"] is None
+    assert r["connected"] is False                        # no interaction-risk model plugged in
+    assert r["pairs"][0]["category"] == "high" and "Test source" in r["pairs"][0]["verified"][0]
+    assert r["pairs"][0]["predicted"] is None and r["pairs"][0]["basis"] == "verified"
 
 
-def test_unknown_ddinter_pair_gets_model_prediction(client_ddi):
-    r = check(client_ddi, "Alpha", "Epsi")
-    assert r["pairs"][0]["category"] == "moderate" and "80%" in r["pairs"][0]["predicted"]
-
-
-def test_low_confidence_prediction_is_not_shown(client_ddi):
-    # confidence 0.4 < 0.6 → prediction বাদ, monograph-এর "documented" প্রমাণটাই থাকে
-    r = check(client_ddi, "Epsi", "Delta")
-    assert r["pairs"][0]["category"] == "documented" and r["pairs"][0]["predicted"] is None
-
-
-def test_model_not_connected_without_json(client):
+def test_no_model_is_connected(client):
     register(client)
     r = check(client, "Alpha", "Delta")
     assert r["connected"] is False and r["pairs"][0]["category"] == "unknown"
-    assert client.get("/api/model-info").get_json()["interaction"] == {"loaded": False}
+    info = client.get("/api/model-info").get_json()
+    assert all(not m["connected"] for m in info["models"].values())
+    assert info["database"]["products"] == 5
+
+
+def test_future_model_hook_never_overrides_verified_severity(client_ddi, monkeypatch):
+    """The integration hook for a future model: estimates only fill gaps and are labelled."""
+    from app import interactions
+    monkeypatch.setattr(interactions, "_predictor", lambda a, b: {"category": "low", "confidence": 0.99})
+    r = check(client_ddi, "Alpha", "Delta")["pairs"][0]
+    assert r["category"] == "high" and r["basis"] == "verified" and r["predicted"]
+    r = check(client_ddi, "Alpha", "Epsi")["pairs"][0]
+    assert r["category"] == "low" and r["basis"] == "predicted"
 
 
 # ---- Safety screening, duplicate, auto-check, validation ----
@@ -396,3 +379,556 @@ def test_typed_text_on_existing_record_keeps_unknown_names(client):
     rid = _upload_rx(client).get_json()["id"]
     d = client.post(f"/api/records/{rid}/read-text", json={"text": "Alpha 500 mg\nZxqvol 10 mg", "manual": True}).get_json()
     assert [m["name"] for m in d["extracted"]["medicines"]] == ["Alpha", "Zxqvol"] and d["extracted"]["engine"] == "manual"
+
+
+# ---------- Password reset, disabled accounts, admin guard ----------
+def _reset_token(client, caplog, email="a@test.com"):
+    import logging, re
+    with caplog.at_level(logging.WARNING):
+        r = client.post("/api/auth/forgot", json={"email": email})
+    assert r.status_code == 200
+    m = re.search(r"token=([\w-]+)", caplog.text)
+    return m.group(1) if m else None
+
+
+def test_forgot_password_does_not_reveal_accounts(client, caplog):
+    register(client)
+    known = client.post("/api/auth/forgot", json={"email": "a@test.com"}).get_json()["message"]
+    unknown = client.post("/api/auth/forgot", json={"email": "nobody@test.com"}).get_json()["message"]
+    assert known == unknown
+    assert "token" not in str(client.post("/api/auth/forgot", json={"email": "a@test.com"}).get_json())
+
+
+def test_reset_password_flow(client, caplog):
+    register(client)
+    client.post("/api/auth/logout")
+    token = _reset_token(client, caplog)
+    assert token
+    assert client.post("/api/auth/reset", json={"token": token, "password": "short"}).status_code == 400
+    assert client.post("/api/auth/reset", json={"token": token, "password": "newpass123"}).status_code == 200
+    assert client.post("/api/auth/reset", json={"token": token, "password": "again1234"}).status_code == 400  # one use
+    assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "newpass123"}).status_code == 200
+    assert client.post("/api/auth/reset", json={"token": "made-up", "password": "newpass123"}).status_code == 400
+
+
+def test_disabled_user_cannot_log_in(client):
+    from app.models import User, db
+    register(client)
+    with client.application.app_context():
+        User.query.filter_by(email="a@test.com").first().disabled = True
+        db.session.commit()
+    assert client.get("/api/user").status_code == 401          # existing session is cut off
+    assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "secret123"}).status_code == 403
+
+
+def test_user_has_patient_role_by_default(client):
+    register(client)
+    assert client.get("/api/user").get_json()["role"] == "patient"
+
+
+def test_static_export_is_served(tmp_path):
+    from app.config import TestConfig
+    out = tmp_path / "out"
+    (out / "_next" / "static").mkdir(parents=True)
+    (out / "login").mkdir()
+    (out / "index.html").write_text("home")
+    (out / "login" / "index.html").write_text("login page")
+    (out / "404.html").write_text("missing")
+    (out / "_next" / "static" / "a.js").write_text("js")
+    (out / "app" / "upload" / "__next.app" / "upload").mkdir(parents=True)
+    (out / "app" / "upload" / "__next.app" / "upload" / "__PAGE__.txt").write_text("rsc")
+
+    class C(TestConfig):
+        FRONTEND_DIR = str(out)
+    c = create_app(C).test_client()
+    assert c.get("/").data == b"home"
+    assert c.get("/login/").data == b"login page"
+    assert c.get("/_next/static/a.js").data == b"js"
+    assert c.get("/app/upload/__next.app.upload.__PAGE__.txt").data == b"rsc"
+    r = c.get("/nope/")
+    assert r.status_code == 404 and r.data == b"missing"
+    assert c.get("/api/nope").get_json()["error"] == "Not found"
+    assert c.get("/../app/config.py").status_code == 404
+
+
+def test_catalog_detail_has_monograph_and_price_source(client):
+    register(client)
+    d = client.get(f"/api/catalog/{pid(client, 'Epsi')}?live=0").get_json()
+    assert d["generics"][0]["name"] == "Acyclovir"
+    assert "probenecid" in d["generics"][0]["interactions"].lower()
+    assert d["generics"][0]["source"] == "Test monographs"          # the source given in the imported file
+    assert d["price_source"] == "Test list" and d["price_updated"] == "2026-11-01" and d["is_demo"] is False
+    assert "live_info" not in d
+    assert d["unit"] and d["unit_price"] == 9.0
+
+
+def test_catalog_filters_by_manufacturer(client):
+    register(client)
+    rows = client.get("/api/catalog?maker=Maker%20B").get_json()
+    assert [r["brand"] for r in rows] == ["Beta"]
+
+
+def test_delete_account_removes_everything(client):
+    from app.models import Medication, User
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha"})
+    assert client.delete("/api/user", json={"password": "wrong"}).status_code == 400
+    assert client.delete("/api/user", json={"password": "secret123"}).status_code == 200
+    assert client.get("/api/user").status_code == 401
+    with client.application.app_context():
+        assert User.query.count() == 0 and Medication.query.count() == 0
+
+
+# ---------- Structured prescriptions ----------
+def test_rx_parsers_are_conservative():
+    from app import rx_parse as p
+    assert p.parse_pattern("1+0+1") == {"morning": 1, "noon": 0, "evening": 0, "night": 1}
+    assert p.parse_pattern("1-1-1-1") == {"morning": 1, "noon": 1, "evening": 1, "night": 1}
+    assert p.parse_pattern("½+0+½")["morning"] == 0.5
+    assert p.parse_pattern("HS")["night"] == 1
+    for vague in ("BD", "twice daily", "SOS", "", None, "after meals"):
+        assert p.parse_pattern(vague) is None          # never invent times
+    assert p.parse_duration("7 days") == 7 and p.parse_duration("for 2 weeks") == 14
+    assert p.parse_duration("1 month") is None and p.parse_duration("continue") is None
+    assert p.parse_meal("after meal") == "after" and p.parse_meal("a.c.") == "before" and p.parse_meal("") == ""
+
+
+def _typed(client, text="Alpha 500 mg 1+0+1 7 days\nMysterium 10 mg"):
+    return client.post("/api/records/typed", json={"text": text, "title": "Rx one"}).get_json()["id"]
+
+
+def test_typed_prescription_draft_marks_unmatched_as_uncertain(client):
+    register(client)
+    rid = _typed(client)
+    d = client.get(f"/api/records/{rid}/draft").get_json()
+    alpha, unknown = d["items"]
+    assert alpha["product_id"] and alpha["pattern"]["night"] == 1 and alpha["duration_days"] == 7
+    assert alpha["uncertain"] is False
+    assert unknown["name"] == "Mysterium" and unknown["uncertain"] is True and unknown["product_id"] is None
+    assert unknown["duration_days"] is None                 # missing stays missing
+
+
+def _confirm(client, rid, items=None, **extra):
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    return client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": "2026-11-01",
+                                                   "items": items or draft["items"], **extra})
+
+
+def test_confirm_prescription_and_cost_estimate(client):
+    register(client)
+    rid = _typed(client)
+    r = _confirm(client, rid, add_to_medicines=True)
+    assert r.status_code == 201
+    body = r.get_json()
+    assert [m["name"] for m in body["added"]] == ["Alpha", "Mysterium"]
+    alpha_med = body["added"][0]
+    assert alpha_med["end"] == "2026-11-07" and {s["slot"] for s in alpha_med["slots"]} == {"morning", "night"}
+    assert body["added"][1]["slots"] == [] and body["added"][1]["end"] == ""
+    pid_ = body["prescription"]["id"]
+    d = client.get(f"/api/prescriptions/{pid_}").get_json()
+    a, m = d["items"]
+    assert a["cost"]["quantity"] == 14 and a["cost"]["estimate"] == 16.8      # 1.20 x 14
+    assert m["cost"]["estimate"] is None and m["cost"]["reason"]
+    assert d["cost_total"] == 16.8
+    assert _confirm(client, rid).status_code == 409                          # only once per record
+    lst = client.get("/api/prescriptions").get_json()
+    assert len(lst["prescriptions"]) == 1 and lst["pending"] == []
+
+
+def test_missing_duration_is_not_estimated(client):
+    register(client)
+    rid = _typed(client, "Alpha 500 mg 1+0+1")
+    pid_ = _confirm(client, rid).get_json()["prescription"]["id"]
+    cost = client.get(f"/api/prescriptions/{pid_}").get_json()["items"][0]["cost"]
+    assert cost["estimate"] is None and cost["reason"] == "Duration not specified in prescription"
+    assert cost["per_day"] == 2
+
+
+def test_prescription_validation_and_ownership(client):
+    register(client)
+    rid = _typed(client)
+    assert _confirm(client, rid, items=[{"name": ""}]).status_code == 400
+    assert _confirm(client, rid, items=[{"name": "X", "duration_days": 999}]).status_code == 400
+    assert _confirm(client, rid, items=[{"name": "X", "pattern": {"morning": 50}}]).status_code == 400
+    pid_ = _confirm(client, rid).get_json()["prescription"]["id"]
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.get(f"/api/prescriptions/{pid_}").status_code == 404
+    assert client.delete(f"/api/prescriptions/{pid_}").status_code == 404
+    assert client.get(f"/api/records/{rid}/draft").status_code == 404
+    assert client.post("/api/prescriptions", json={"record_id": rid, "items": [{"name": "X"}]}).status_code == 404
+
+
+def test_compare_prescriptions(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1 7 days\nDelta 500 mg 1+0+0")).get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+1+1 5 days\nEpsi 400 mg 0+0+1")).get_json()["prescription"]["id"]
+    d = client.get(f"/api/prescriptions/compare?a={a}&b={b}").get_json()
+    # Alpha and Beta are both Paracetamol 500 mg tablets -> same medicine, changed schedule/duration
+    assert [x["name"] for x in d["added"]] == ["Epsi"]
+    assert [x["name"] for x in d["removed"]] == ["Delta"]
+    fields = {c["field"] for c in d["changed"][0]["changes"]}
+    assert {"frequency", "duration_days"} <= fields
+    assert client.get(f"/api/prescriptions/compare?a={a}&b={a}").status_code == 400
+
+
+def test_update_and_delete_prescription_keeps_medicines(client):
+    register(client)
+    rid = _typed(client)
+    body = _confirm(client, rid, add_to_medicines=True).get_json()
+    pid_ = body["prescription"]["id"]
+    items = body["prescription"]["items"]
+    items[0]["duration_days"] = 10
+    r = client.put(f"/api/prescriptions/{pid_}", json={"title": "Fixed", "rx_date": "2026-11-01", "items": items})
+    assert r.status_code == 200 and r.get_json()["items"][0]["duration_days"] == 10
+    report = client.get(f"/api/prescriptions/{pid_}/report").get_json()
+    assert report["patient"]["name"] == "Test" and "interactions" in report
+    assert client.delete(f"/api/prescriptions/{pid_}?file=1").status_code == 200
+    assert len(client.get("/api/meds").get_json()) == 2
+    assert client.get(f"/api/records/{rid}").status_code == 404
+
+
+# ---------- Schedule, dose tracking, multi-prescription interactions ----------
+def test_schedule_from_prescription_and_dose_logging(client):
+    from datetime import date
+    register(client)
+    today = date.today().isoformat()
+    rid = _typed(client, "Alpha 500 mg 1+0+1 7 days\nMysterium 10 mg")
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": today,
+                                            "items": draft["items"], "add_to_medicines": True})
+    s = client.get("/api/schedule").get_json()
+    assert [(d["name"], d["slot"]) for d in s["doses"]] == [("Alpha", "morning"), ("Alpha", "night")]
+    assert all(d["status"] is None for d in s["doses"])                   # nothing assumed taken
+    assert [u["name"] for u in s["unscheduled"]] == ["Mysterium"]         # no schedule invented
+    assert s["doses"][0]["course"]["total"] == 7
+    mid = s["doses"][0]["medication_id"]
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "morning", "status": "taken"}).status_code == 200
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "night", "status": "snoozed", "minutes": 15}).get_json()["snooze_until"]
+    s = client.get("/api/schedule").get_json()
+    assert s["summary"] == {"total": 2, "taken": 1, "missed": 0, "pending": 1}
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "morning", "status": "clear"}).status_code == 200
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "lunch", "status": "taken"}).status_code == 400
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "noon", "status": "taken", "date": "2999-01-01"}).status_code == 400
+    h = client.get("/api/doses/history").get_json()
+    assert h["summary"]["taken"] == 0 and len(h["logs"]) == 1
+
+
+def test_set_schedule_validation_and_ownership(client):
+    register(client)
+    mid = client.post("/api/meds", json={"name": "Alpha"}).get_json()["id"]
+    ok = client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "21:30", "qty": 1}], "reminders": True})
+    assert ok.status_code == 200 and ok.get_json()["reminders"] is True
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "25:00", "qty": 1}]}).status_code == 400
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "night", "time": "21:00", "qty": 0}]}).status_code == 400
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.put(f"/api/meds/{mid}/schedule", json={"slots": []}).status_code == 404
+    assert client.post("/api/doses", json={"medication_id": mid, "slot": "night", "status": "taken"}).status_code == 404
+
+
+def test_report_across_prescriptions_keeps_origin(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1"), title="Rx A").get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+0+1"), title="Rx B").get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a, b], "include_current": False,
+                                                      "extra": [{"name": "Epsi", "source": "manual"}]}).get_json()
+    origins = {m["name"]: m["origin"] for m in d["medicines"]}
+    assert origins["Alpha"].startswith("Rx") and origins["Epsi"] == "Added manually"
+    dup = next(p for p in d["pairs"] if {p["a"], p["b"]} == {"Alpha", "Beta"})
+    assert dup["category"] == "duplicate" and dup["a_origin"] != dup["b_origin"]
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.post("/api/interactions/report", json={"prescription_ids": [a]}).status_code == 404
+
+
+def test_dashboard_summary(client):
+    from datetime import date
+    register(client)
+    rid = _typed(client, "Alpha 500 mg 1+0+1 7 days")
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    client.post("/api/prescriptions", json={"record_id": rid, "title": "Rx", "rx_date": date.today().isoformat(),
+                                            "items": draft["items"], "add_to_medicines": True})
+    d = client.get("/api/dashboard").get_json()
+    assert d["prescriptions"] == 1 and d["active_medicines"] == 1 and d["pending_review"] == 0
+    assert d["today"]["summary"]["total"] == 2 and d["next_dose"]["name"] == "Alpha"
+    assert d["expense"]["total"] == 16.8
+
+
+# ---------- Admin ----------
+def _make_admin(client, email="admin@test.com"):
+    register(client, email)
+    out = client.application.test_cli_runner().invoke(args=["create-admin", email])
+    assert "now an admin" in out.output
+
+
+def test_admin_endpoints_reject_patients(client):
+    register(client)
+    for path in ("/api/admin/stats", "/api/admin/users", "/api/admin/products", "/api/admin/interactions",
+                 "/api/admin/reports", "/api/admin/audit", "/api/admin/generics", "/api/admin/manufacturers"):
+        assert client.get(path).status_code == 403, path
+    assert client.put("/api/admin/users/1", json={"role": "admin"}).status_code == 403
+    client.post("/api/auth/logout")
+    assert client.get("/api/admin/stats").status_code == 401
+
+
+def test_admin_users_have_no_health_data_and_role_changes_are_audited(client):
+    register(client, "p@test.com")
+    client.put("/api/user", json={"allergies": ["Penicillin"], "conditions": ["Asthma"]})
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    rows = client.get("/api/admin/users").get_json()["items"]
+    patient = next(r for r in rows if r["email"] == "p@test.com")
+    assert "allergies" not in patient and "conditions" not in patient
+    me = next(r for r in rows if r["email"] == "admin@test.com")
+    assert client.put(f"/api/admin/users/{me['id']}", json={"disabled": True}).status_code == 400
+    assert client.put(f"/api/admin/users/{patient['id']}", json={"disabled": True}).get_json()["disabled"] is True
+    assert client.get("/api/admin/audit").get_json()["items"][0]["action"] == "disable"
+    assert client.get("/api/admin/stats").get_json()["users"] == 2
+
+
+def test_admin_edits_prices_and_interactions(client):
+    _make_admin(client)
+    p = pid(client, "Alpha")
+    r = client.put(f"/api/admin/products/{p}", json={"price": 1.5, "price_source": "Pharmacy survey"})
+    assert r.status_code == 200 and r.get_json()["price"] == 1.5 and r.get_json()["price_source"] == "Pharmacy survey"
+    assert client.put(f"/api/admin/products/{p}", json={"price": -1}).status_code == 400
+    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "strength": "500 mg",
+                                                   "form": "Tablet", "maker": "Maker Z", "price": 2}).get_json()
+    assert new["price_source"] == "Entered by admin"
+    ix = client.post("/api/admin/interactions", json={"generic_a": "Paracetamol", "generic_b": "Acyclovir",
+                                                      "severity": "moderate", "text": "Test", "source": "Admin review"})
+    assert ix.status_code == 201 and ix.get_json()["generic_a"] == "acyclovir"   # stored sorted, lower case
+    assert client.post("/api/admin/interactions", json={"generic_a": "a", "generic_b": "b", "severity": "safe",
+                                                        "text": "x", "source": "y"}).status_code == 400
+    r = check(client, "Alpha", "Epsi")["pairs"][0]
+    assert r["category"] == "moderate" and r["basis"] == "verified"
+    found = client.get("/api/admin/interactions?q=acyclovir+paracetamol").get_json()
+    assert found["total"] == 1 and found["items"][0]["text"] == "Test"
+    iid = ix.get_json()["id"]
+    assert client.delete(f"/api/admin/interactions/{iid}").status_code == 200
+    assert client.delete(f"/api/admin/products/{new['id']}").status_code == 200
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "update:product" in actions and "create:interaction" in actions and "delete:product" in actions
+
+
+def test_data_reports_flow(client):
+    register(client)
+    p = pid(client, "Alpha")
+    assert client.post("/api/data-reports", json={"product_id": p, "message": ""}).status_code == 400
+    assert client.post("/api/data-reports", json={"product_id": p, "field": "price", "message": "Price is wrong"}).status_code == 201
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    items = client.get("/api/admin/reports?status=open").get_json()["items"]
+    assert items[0]["product"]["brand"] == "Alpha"
+    r = client.put(f"/api/admin/reports/{items[0]['id']}", json={"status": "resolved", "admin_note": "Fixed"})
+    assert r.get_json()["status"] == "resolved"
+
+
+def test_brand_match_prefers_written_strength_and_oral_form(client):
+    from app.models import Product, db
+    with client.application.app_context():
+        db.session.add_all([Product(source_id="s1", brand="Seclo", generic="Omeprazole", strength="40 mg/vial", form="IV Injection"),
+                            Product(source_id="s2", brand="Seclo", generic="Omeprazole", strength="40 mg", form="Capsule (Delayed Release)"),
+                            Product(source_id="s3", brand="Seclo", generic="Omeprazole", strength="20 mg", form="Capsule (Delayed Release)")])
+        db.session.commit()
+    register(client)
+    first = client.get(f"/api/records/{_typed(client, 'Seclo 20 mg 1+0+0')}/draft").get_json()["items"][0]
+    second =client.get(f"/api/records/{_typed(client, 'Seclo')}/draft").get_json()["items"][0]
+    assert first["form"].startswith("Capsule") and first["strength"] == "20 mg" and first["uncertain"] is False
+    assert second["form"].startswith("Capsule") and second["uncertain"] is True     # 20 mg or 40 mg? ask the patient
+
+
+def test_same_medicine_in_two_lists_is_reported_once_with_both_origins(client):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1"), title="Rx A", add_to_medicines=True).get_json()["prescription"]["id"]
+    b = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1"), title="Rx B").get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a, b]}).get_json()
+    # Rx A's Alpha is the one already in My medicines -> not a repeat by itself; Rx B lists it again -> repeat
+    assert [r["name"] for r in d["repeats"]] == ["Alpha"] and len(d["repeats"][0]["origins"]) == 2
+    assert d["level"] in ("moderate", "high")
+    only_a = client.post("/api/interactions/report", json={"prescription_ids": [a]}).get_json()
+    assert only_a["repeats"] == []
+
+
+def test_checker_understands_typed_generic_names(client):
+    register(client)
+    d = client.post("/api/interactions/report", json={"include_current": False,
+                                                      "extra": [{"name": "Acyclovir", "source": "manual"},
+                                                                {"name": "Delta", "source": "manual"}]}).get_json()
+    assert d["unmatched"] == [] and d["pairs"][0]["category"] != "unknown"
+
+
+# ---------- Data pipeline, legacy clean-up, demo catalogue ----------
+def test_import_validates_schema(client, tmp_path):
+    bad = tmp_path / "bad.csv"
+    bad.write_text("name,price\nX,1\n", encoding="utf-8")
+    out = client.application.test_cli_runner().invoke(args=["import-catalog", "--products", str(bad)])
+    assert out.exit_code != 0 and "missing column" in out.output
+    rows = tmp_path / "ix.csv"
+    rows.write_text("ingredient_a,ingredient_b,severity,description,source\nA,B,safe,x,y\nA,A,low,x,y\n", encoding="utf-8")
+    out = client.application.test_cli_runner().invoke(args=["import-catalog", "--interactions", str(rows)])
+    assert "imported 0 rows, skipped 2" in out.output
+
+
+def test_clear_legacy_data_keeps_user_data(client):
+    from app.models import Generic, KnownInteraction, Medication, Prescription, Product
+    register(client)
+    rid = _typed(client, "Alpha 500 mg 1+0+1 7 days")
+    _confirm(client, rid, add_to_medicines=True)
+    out = client.application.test_cli_runner().invoke(args=["clear-legacy-data", "--yes"])
+    assert "Removed 5 products" in out.output
+    with client.application.app_context():
+        assert Product.query.count() == Generic.query.count() == KnownInteraction.query.count() == 0
+        assert Prescription.query.count() == 1 and Medication.query.count() == 1
+        assert Prescription.query.first().items[0].product_id is None
+    assert client.get("/api/prescriptions").status_code == 200
+
+
+def test_demo_catalogue_is_labelled_and_removable(client):
+    client.application.test_cli_runner().invoke(args=["clear-legacy-data", "--yes"])
+    out = client.application.test_cli_runner().invoke(args=["demo-data", "load"])
+    assert "Loaded 12 demo products" in out.output
+    register(client)
+    items = client.get("/api/catalog?q=DEMO").get_json()
+    assert len(items) >= 10 and all(p["is_demo"] and p["price_source"].startswith("DEMO DATA") for p in items)
+    paramol = next(p for p in items if p["brand"] == "DEMO Paramol")
+    alt = client.get(f"/api/alternatives/{paramol['id']}").get_json()
+    assert {a["brand"] for a in alt["alternatives"]} == {"DEMO Feverin", "DEMO Pyrex"}   # tablets only, not the syrup
+    assert all(a["is_demo"] for a in alt["alternatives"])
+    client.application.test_cli_runner().invoke(args=["demo-data", "remove"])
+    assert client.get("/api/catalog?q=DEMO").get_json() == []
+
+
+def test_admin_import_and_demo_endpoints(client):
+    register(client, "admin@test.com")
+    client.application.test_cli_runner().invoke(args=["create-admin", "admin@test.com"])
+    data = {"source": "New dataset v1",
+            "products": (io.BytesIO(b"brand,generic,strength,form\nZeta,Ibuprofen,400 mg,Tablet\n"), "products.csv")}
+    r = client.post("/api/admin/import", data=data, content_type="multipart/form-data")
+    assert r.status_code == 200 and r.get_json()["imported"] == {"products": 1}
+    assert client.post("/api/admin/import", data={"source": ""}, content_type="multipart/form-data").status_code == 400
+    assert client.post("/api/admin/demo-data", json={"action": "load"}).get_json()["products"] == 12
+    st = client.get("/api/admin/data-status").get_json()
+    assert st["demo_products"] == 12 and "brand" in st["schemas"]["products"]["required"]
+    assert client.post("/api/admin/demo-data", json={"action": "remove"}).get_json()["products"] == 12
+
+
+# ---------- Reading prescriptions without a catalogue ----------
+def test_ocr_text_without_catalogue_finds_uncertain_lines(client):
+    client.application.test_cli_runner().invoke(args=["clear-legacy-data", "--yes"])
+    register(client)
+    files = {"file": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 64), "rx.png"), "title": "Rx", "cat": "Prescription",
+             "mode": "Store only (manual)"}
+    rid = client.post("/api/records", data=files, content_type="multipart/form-data").get_json()["id"]
+    text = "Dr. Someone MBBS\nDate 01/11/2026\nTab. Napa 500 mg 1+0+1 7 days\nTablets are kept dry\nCap Fexo 120mg 0+0+1"
+    r = client.post(f"/api/records/{rid}/read-text", json={"text": text}).get_json()
+    meds = r["extracted"]["medicines"]
+    assert [m["name"] for m in meds] == ["Napa", "Fexo"] and all(m["uncertain"] for m in meds)
+    draft = client.get(f"/api/records/{rid}/draft").get_json()
+    assert draft["items"][0]["pattern"]["night"] == 1 and draft["items"][0]["duration_days"] == 7
+
+
+# ---------- Medicine information, assistant, reminders, notifications, profile ----------
+def test_medicine_info_uses_live_label(client, monkeypatch):
+    from app.ai import live_api
+    monkeypatch.setattr(live_api, "get_openfda_label", lambda g: {
+        "generic": g, "found": True, "source": "OpenFDA drug label (U.S. FDA), live",
+        "sections": [{"key": "indications", "title": "Uses", "text": "Used for pain."}], "brand_names": []})
+    register(client)
+    d = client.get("/api/medicine-info?name=Paracetamol").get_json()
+    assert d["label"]["found"] and d["label"]["sections"][0]["text"] == "Used for pain."
+    assert [p["brand"] for p in d["products"]] and d["monograph"] is None
+    assert client.get("/api/medicine-info?name=ab").status_code == 400
+
+
+def test_assistant_without_key_shows_records_only(client, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
+    assert client.get("/api/assistant/status").get_json()["configured"] is False
+    r = client.post("/api/assistant", json={"question": "What is Alpha for?"}).get_json()
+    assert r["configured"] is False and r["explanation"] is None
+    assert any(f["title"] == "Alpha" for f in r["records"])
+    assert client.post("/api/assistant", json={"question": "x"}).status_code == 400
+
+
+def test_assistant_with_key_separates_records_and_ai(client, monkeypatch):
+    from app import assistant
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(assistant, "_ask_llm", lambda system, prompt: ("It treats pain. Ask your pharmacist.", "test"))
+    register(client)
+    r = client.post("/api/assistant", json={"question": "What is paracetamol?", "lang": "bn"}).get_json()
+    assert r["explanation"].startswith("It treats") and "AI-generated" in r["label"] and r["lang"] == "bn"
+
+
+def test_reminders_create_notifications_without_marking_taken(client):
+    register(client)
+    mid = client.post("/api/meds", json={"name": "Alpha"}).get_json()["id"]
+    assert client.put(f"/api/meds/{mid}/reminders", json={"on": True}).status_code == 400   # no times yet
+    client.put(f"/api/meds/{mid}/schedule", json={"slots": [{"slot": "morning", "time": "00:00", "qty": 1}],
+                                                   "reminders": True})
+    s = client.get("/api/schedule").get_json()
+    assert s["doses"][0]["status"] is None
+    client.get("/api/schedule")                                                             # no duplicates
+    reminders = [n for n in client.get("/api/notifications").get_json() if n["type"] == "Reminder"]
+    assert len(reminders) == 1 and "Alpha" in reminders[0]["title"]
+    nid = reminders[0]["id"]
+    assert client.put(f"/api/notifications/{nid}/read").get_json()["read"] is True
+    assert client.get("/api/reminders").get_json()[0]["reminders"] is True
+    assert client.put(f"/api/meds/{mid}/reminders", json={"on": False}).get_json()["reminders"] is False
+    assert client.delete(f"/api/notifications/{nid}").status_code == 200
+
+
+def test_profile_extra_fields_and_photo(client):
+    register(client)
+    u = client.put("/api/user", json={"chronicConditions": ["Diabetes"],
+                                      "medicalHistory": "Appendix removed 2019"}).get_json()
+    assert u["chronicConditions"] == ["Diabetes"] and u["medicalHistory"].startswith("Appendix")
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+    bad = client.post("/api/user/photo", data={"photo": (io.BytesIO(b"nope"), "p.png")}, content_type="multipart/form-data")
+    assert bad.status_code == 400
+    ok = client.post("/api/user/photo", data={"photo": (io.BytesIO(png), "p.png")}, content_type="multipart/form-data")
+    assert ok.get_json()["hasPhoto"]
+    assert client.get("/api/user/photo").data == png
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.get("/api/user/photo").status_code == 404                                 # only your own photo
+
+
+def test_checker_resolves_generic_names_from_catalogue_without_monographs(client):
+    register(client)
+    d = client.post("/api/interactions/report", json={"include_current": False, "extra": [
+        {"name": "Paracetamol", "source": "manual"}, {"name": "Alpha", "source": "manual"}]}).get_json()
+    assert d["unmatched"] == [] and d["pairs"][0]["category"] == "duplicate"
+
+
+# ---------- Whole-prescription price calculator ----------
+def test_prescription_price_estimate(client):
+    register(client)
+    r = client.post("/api/prices/estimate", json={"items": [
+        {"name": "Alpha", "strength": "500 mg", "pattern": {"morning": 1, "noon": 0, "evening": 0, "night": 1}, "duration_days": 7},
+        {"name": "Epsi", "pattern": {"morning": 1, "noon": 0, "evening": 0, "night": 0}},          # no duration
+        {"name": "Epsi", "quantity": 10},                                                           # quantity typed
+        {"name": "Gamma"},                                                                          # syrup
+        {"name": "Mysterium", "duration_days": 5},                                                  # not in catalogue
+    ]}).get_json()
+    a, no_dur, typed, syrup, unknown = r["items"]
+    assert a["quantity"] == 14 and a["quantity_source"] == "prescription" and a["estimate"] == 16.8   # 1.20 x 14
+    assert a["cheapest"]["product"]["brand"] == "Beta" and a["cheapest"]["saving"] == 4.2               # 0.90 x 14 = 12.60
+    assert no_dur["estimate"] is None and "Duration not specified" in no_dur["reason"]                # never guessed
+    assert typed["quantity_source"] == "entered" and typed["estimate"] == 90.0
+    assert syrup["estimate"] is None and "per tablet" in syrup["reason"]
+    assert unknown["product"] is None and "catalogue" in unknown["reason"]
+    assert r["total"] == 106.8 and r["priced"] == 2 and r["count"] == 5
+    assert r["cheapest_total"] == 102.6 and r["saving"] == 4.2
+
+
+def test_prescription_price_estimate_validation(client):
+    register(client)
+    assert client.post("/api/prices/estimate", json={"items": []}).status_code == 400
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "quantity": -3}]}).status_code == 400
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "duration_days": 999}]}).status_code == 400
+    client.post("/api/auth/logout")
+    assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha"}]}).status_code == 401

@@ -1,0 +1,386 @@
+/** Shapes returned by the Flask API (see backend/app/models.py to_dict()). */
+
+export type Role = "patient" | "admin";
+
+export interface User {
+  name: string;
+  email: string;
+  phone: string;
+  dob: string;
+  gender: string;
+  blood: string;
+  height: number | null;
+  weight: number | null;
+  allergies: string[];
+  conditions: string[];
+  ecName: string;
+  ecPhone: string;
+  role?: Role;
+  chronicConditions: string[];
+  medicalHistory: string;
+  hasPhoto: boolean;
+}
+
+export interface Medication {
+  id: number;
+  slots?: { slot: string; time: string; qty: number }[];
+  reminders?: boolean;
+  prescription_item_id?: number | null;
+  name: string;
+  ingredient: string;
+  strength: string;
+  dose: string;
+  freq: string;
+  start: string;
+  end: string;
+  status: "Current" | "Previous" | "";
+}
+
+export interface ExtractedMedicine {
+  name: string;
+  strength?: string | null;
+  dose?: string | null;
+  frequency?: string | null;
+  duration?: string | null;
+  instructions?: string | null;
+  raw?: string | null;
+  match?: { id: number | null; brand: string | null; generic: string; strength: string | null } | null;
+}
+
+export interface Extraction {
+  status: "ok" | "error" | "unavailable";
+  message?: string;
+  doctor?: string | null;
+  date?: string | null;
+  diagnosis?: string | null;
+  medicines?: ExtractedMedicine[];
+  imported: boolean;
+  engine?: string;
+}
+
+export interface RecordItem {
+  id: number;
+  title: string;
+  cat: "Report" | "Prescription";
+  date: string;
+  file: string;
+  note: string;
+  extracted: Extraction | null;
+}
+
+export interface CatalogItem {
+  id: number;
+  brand: string;
+  generic: string;
+  strength: string;
+  form: string;
+  maker: string;
+  type: string;
+  price: number | null;
+  package: string;
+  price_source?: string;
+  price_updated?: string;
+  unit_price?: number | null;
+  unit?: string | null;
+  is_demo?: boolean;
+}
+
+/** A generic monograph from the imported dataset. Empty string = not in the data source. */
+export interface GenericMonograph {
+  id: number;
+  name: string;
+  drug_class: string;
+  therapeutic_class: string;
+  indication: string;
+  indication_text: string;
+  pharmacology: string;
+  side_effects: string;
+  precautions: string;
+  contraindications: string;
+  interactions: string;
+  pregnancy: string;
+  storage: string;
+  source: string;
+}
+
+export interface CatalogDetail extends CatalogItem {
+  generics: GenericMonograph[];
+  missing_generics: string[];
+  live_info?: unknown;
+}
+
+export interface Alternative extends CatalogItem {
+  unit_price: number | null;
+  unit: string | null;
+  comparable: boolean;
+  price_diff: number | null;
+  reason: string;
+  rank: number;
+}
+
+export interface AlternativesResponse {
+  selected: CatalogItem & { unit_price: number | null; unit: string | null };
+  alternatives: Alternative[];
+  model: string;
+  disclaimer: string;
+}
+
+export type Severity = "high" | "moderate" | "low" | "duplicate" | "documented" | "unknown";
+
+export interface InteractionPair {
+  a: string;
+  b: string;
+  category: Severity;
+  predicted: string | null;
+  verified: string[];
+  management: string | null;
+  references: { citation: string; source?: string; link?: string | null }[];
+  a_source?: string;
+  b_source?: string;
+  a_origin?: string;
+  b_origin?: string;
+  /** where the grade came from: verified database, monograph mention, model estimate, duplicate rule, or nothing */
+  basis?: "verified" | "documented" | "predicted" | "rule" | "none";
+}
+
+export interface SafetyWarning {
+  kind: "allergy" | "condition" | string;
+  brand?: string;
+  severity?: string;
+  text: string;
+}
+
+export interface InteractionReport {
+  connected: boolean;
+  medicines: { name: string; source: string; origin?: string }[];
+  checked_at?: string;
+  unmatched: string[];
+  truncated: boolean;
+  /** the same medicine appears in more than one list (could be taken twice) */
+  repeats?: { name: string; origins: string[] }[];
+  pairs: InteractionPair[];
+  safety: SafetyWarning[];
+  counts: Record<Severity, number>;
+  level: "high" | "moderate" | "low" | "none";
+  live_checked: boolean;
+}
+
+export interface Notification {
+  id: number;
+  type: string;
+  title: string;
+  text: string;
+  date: string;
+  read: boolean;
+}
+
+export interface Activity {
+  text: string;
+  date: string;
+}
+
+export interface ModelInfo {
+  database: { products: number; generics: number };
+  [k: string]: unknown;
+}
+
+export type Slot = "morning" | "noon" | "evening" | "night";
+export type Pattern = Record<Slot, number>;
+
+/** One medicine line on the review screen / in a confirmed prescription. null = not specified. */
+export interface DraftItem {
+  id?: number;
+  position?: number;
+  raw_text: string;
+  name: string;
+  product_id: number | null;
+  generic: string;
+  strength: string;
+  form: string;
+  dose: string;
+  frequency: string;
+  pattern: Pattern | null;
+  duration_text: string;
+  duration_days: number | null;
+  meal: "" | "before" | "after";
+  instructions: string;
+  uncertain: boolean;
+  matched?: boolean;
+}
+
+export interface Draft {
+  record_id: number;
+  title: string;
+  rx_date: string;
+  doctor: string;
+  patient_name: string;
+  engine: string;
+  status: string;
+  message: string;
+  items: DraftItem[];
+}
+
+export interface ItemCost {
+  estimate: number | null;
+  reason: string | null;
+  unit_price?: number | null;
+  unit?: string | null;
+  per_day?: number;
+  quantity?: number;
+  product?: CatalogItem | null;
+}
+
+export interface PrescriptionItem extends DraftItem {
+  id: number;
+  cost: ItemCost;
+  start: string;
+  end: string;
+}
+
+export interface PrescriptionSummary {
+  id: number;
+  record_id: number | null;
+  title: string;
+  doctor: string;
+  patient_name: string;
+  rx_date: string;
+  notes: string;
+  source: string;
+  created: string;
+  item_count: number;
+  medicines?: string[];
+  uncertain?: number;
+  has_file?: boolean;
+}
+
+export interface PrescriptionDetail extends PrescriptionSummary {
+  items: PrescriptionItem[];
+  cost_total: number | null;
+  cost_priced: number;
+  record?: { id: number; file: string; has_file: boolean } | null;
+}
+
+export interface PendingRecord {
+  record_id: number;
+  title: string;
+  date: string;
+  file: string;
+  status: string;
+  found: number;
+}
+
+export interface PrescriptionList {
+  prescriptions: PrescriptionSummary[];
+  pending: PendingRecord[];
+}
+
+export interface ComparisonResult {
+  a: PrescriptionSummary;
+  b: PrescriptionSummary;
+  added: DraftItem[];
+  removed: DraftItem[];
+  changed: { before: DraftItem; after: DraftItem; changes: { field: string; before: unknown; after: unknown }[] }[];
+  unchanged: { before: DraftItem; after: DraftItem }[];
+  note: string;
+}
+
+export interface ScheduledDose {
+  medication_id: number;
+  name: string;
+  strength: string;
+  dose: string;
+  slot: Slot;
+  time: string;
+  qty: number;
+  status: "taken" | "missed" | "snoozed" | null;
+  snooze_until: string;
+  reminders: boolean;
+  course: { day: number; total: number; pct: number } | null;
+}
+
+export interface ScheduleResponse {
+  date: string;
+  doses: ScheduledDose[];
+  unscheduled: (Medication & { course: ScheduledDose["course"] })[];
+  summary: { total: number; taken: number; missed: number; pending: number };
+}
+
+export interface DoseHistory {
+  days: number;
+  logs: { id: number; medication_id: number; name: string; date: string; slot: Slot; status: string; at: string }[];
+  summary: { taken: number; missed: number; adherence: number | null };
+}
+
+export interface LabelSection { key: string; title: string; text: string }
+
+export interface OpenFdaLabel {
+  generic: string;
+  found: boolean;
+  sections: LabelSection[];
+  brand_names?: string[];
+  source: string;
+  dailymed_link?: string | null;
+}
+
+export interface MedicineInfo {
+  name: string;
+  monograph: GenericMonograph | null;
+  label: OpenFdaLabel | null;
+  products: CatalogItem[];
+}
+
+export interface ModelStatus { connected: boolean; note: string }
+
+export interface ModelInfoResponse {
+  models: Record<string, ModelStatus>;
+  live_apis: Record<string, { name: string; provider: string; connected: boolean; tier?: string; capabilities?: string[] }>;
+  database: { products: number; demo_products: number; generics: number; interaction_records: number };
+  note: string;
+}
+
+export interface AssistantFact { kind: string; title: string; text: string; source: string }
+
+export interface AssistantAnswer {
+  configured: boolean;
+  records: AssistantFact[];
+  explanation: string | null;
+  message?: string;
+  engine?: string;
+  label?: string;
+  lang?: "en" | "bn";
+}
+
+export interface PriceLine {
+  name: string;
+  strength: string;
+  product: CatalogItem | null;
+  unit_price: number | null;
+  unit: string | null;
+  per_day: number | null;
+  duration_days: number | null;
+  quantity: number | null;
+  quantity_source: "prescription" | "entered" | null;
+  estimate: number | null;
+  reason: string | null;
+  cheapest: { product: CatalogItem; unit_price: number; estimate: number | null; saving: number | null } | null;
+}
+
+export interface PriceEstimate {
+  items: PriceLine[];
+  total: number | null;
+  priced: number;
+  count: number;
+  cheapest_total: number | null;
+  saving: number | null;
+  demo: boolean;
+  note: string;
+}
+
+export interface PriceRequestItem {
+  name: string;
+  strength?: string;
+  product_id?: number | null;
+  pattern?: Pattern | null;
+  duration_days?: number | null;
+  quantity?: number | null;
+}

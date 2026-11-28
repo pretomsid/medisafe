@@ -31,11 +31,20 @@ def create_app(config=Config):
     app.config.from_object(config)
     db.init_app(app)
 
-    from . import auth, interactions, routes, seed
+    from . import admin, assistant, auth, interactions, prescriptions, prices, routes, schedule, seed
     app.register_blueprint(auth.bp)
     app.register_blueprint(routes.bp)
     app.register_blueprint(interactions.bp)
-    app.cli.add_command(seed.import_command)
+    app.register_blueprint(prescriptions.bp)
+    app.register_blueprint(schedule.bp)
+    app.register_blueprint(admin.bp)
+    app.register_blueprint(admin.public)
+    app.register_blueprint(assistant.bp)
+    app.register_blueprint(prices.bp)
+    app.cli.add_command(admin.create_admin_command)
+    app.cli.add_command(seed.import_catalog_command)
+    app.cli.add_command(seed.clear_legacy_data_command)
+    app.cli.add_command(seed.demo_data_command)
     app.cli.add_command(seed.check_live_apis_command)
 
     with app.app_context():
@@ -57,9 +66,9 @@ def create_app(config=Config):
         except Exception:
             pass
         _add_missing_columns()
-        # Model 1 (interaction risk) JSON থাকলে তবেই লাগানো হয়, তাই "connected" সবসময় সত্যি কথা বলে
-        from .ai import interaction_adapter
-        interactions.set_predictor(interaction_adapter.predict if interaction_adapter.available() else None)
+        # No trained model is plugged in (the old ones were removed). New models register through ai.MODELS /
+        # interactions.set_predictor; see docs/AI_INTEGRATION.md.
+        interactions.set_predictor(None)
 
     @app.errorhandler(404)
     def not_found(e):
@@ -69,25 +78,45 @@ def create_app(config=Config):
     def too_large(e):
         return jsonify(error="File is larger than 10 MB"), 413
 
-    # একই server থেকে frontend দেখানো (same-origin, তাই cookie সহজে কাজ করে)।
-    # শুধু .html আর assets/ দেওয়া হয়, backend-এর ফাইল কখনো না।
+    # The frontend (Next.js static export in web/out) is served by this same server: same origin, so the
+    # session cookie just works. Only files inside that folder are ever served.
     front = app.config.get("FRONTEND_DIR")
     if front:
+        def _page(path):
+            """Resolve a URL path to an exported file: folder/index.html, name.html or the exact file."""
+            path = path.strip("/")
+            # "/"-joined on purpose: send_from_directory rejects Windows backslashes
+            candidates = [f"{path}/index.html", path + ".html", path] if path else ["index.html"]
+            # Next.js segment prefetch files are requested as "__next.app.upload.__PAGE__.txt" but exported
+            # as "__next.app/upload/__PAGE__.txt"
+            folder, _, name = path.rpartition("/")
+            if name.startswith("__next.") and name.endswith(".txt") and name.count(".") > 2:
+                head, rest = name[len("__next."):-len(".txt")].split(".", 1)
+                nested = f"__next.{head}/" + rest.replace(".", "/") + ".txt"
+                candidates.append(f"{folder}/{nested}" if folder else nested)
+            for c in candidates:
+                full = os.path.join(front, c)
+                if os.path.isfile(full) and os.path.realpath(full).startswith(os.path.realpath(front)):
+                    return c
+            return None
+
         @app.get("/")
-        def index():
-            return send_from_directory(front, "index.html")
-
-        @app.get("/favicon.ico")
-        def favicon():
-            fav = os.path.join(front, "assets", "favicon.ico")
-            if os.path.exists(fav):
-                return send_from_directory(os.path.join(front, "assets"), "favicon.ico")
-            return "", 204
-
         @app.get("/<path:path>")
-        def frontend(path):
-            if path.endswith(".html") or path.startswith("assets/"):
-                return send_from_directory(front, path)
+        def frontend(path=""):
+            if path.startswith("api/"):
+                abort(404)
+            if not os.path.exists(os.path.join(front, "index.html")):
+                return ("<h1>MediSafe API is running</h1><p>The web frontend has not been built. "
+                        "Run <code>cd web &amp;&amp; npm install &amp;&amp; npm run build</code>, then restart.</p>"), 503
+            found = _page(path)
+            if found:
+                resp = send_from_directory(front, found)
+                if found.startswith("_next/static/"):
+                    resp.cache_control.max_age = 31536000
+                    resp.cache_control.immutable = True
+                return resp
+            if os.path.exists(os.path.join(front, "404.html")):
+                return send_from_directory(front, "404.html"), 404
             abort(404)
 
     return app

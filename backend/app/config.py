@@ -30,6 +30,11 @@ def _secret_key():
     return key
 
 
+def default_frontend_dir(root=os.path.dirname(BASE_DIR)):
+    """The Next.js static export. Build it with: cd web && npm run build"""
+    return os.path.join(root, "web", "out")
+
+
 class Config:
     SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", "sqlite:///medisafe.db")
@@ -45,15 +50,8 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE") == "1"  # HTTPS-এ deploy করলে 1
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 8                                # ৮ ঘণ্টা পর আবার login
-    # model2 ফোল্ডার: MedEx dataset CSV + Model 2 দাম-তুলনা model (train.py / predict.py / models/*.json)
-    MODEL2_DIR = os.environ.get("MODEL2_DIR", os.path.join(os.path.dirname(BASE_DIR), "model2"))
-    # model1 ফোল্ডার: Model 1 drug interaction risk (DDInter data, drug_names.py, train_interaction.py)
-    MODEL1_DIR = os.environ.get("MODEL1_DIR", os.path.join(os.path.dirname(BASE_DIR), "model1"))
-    # model1/train_interaction.py এই JSON লেখে।
-    # None হলে MODEL1_DIR/models/interaction_risk_model.json ধরা হয়
-    INTERACTION_MODEL_PATH = os.environ.get("INTERACTION_MODEL_PATH")
-    # Frontend ফোল্ডার; পরে frontend আলাদা হলে এটা None করে দিলেই হবে
-    FRONTEND_DIR = os.environ.get("FRONTEND_DIR", os.path.dirname(BASE_DIR))
+    # Frontend folder: the Next.js static export. Set FRONTEND_DIR="" to serve the API only.
+    FRONTEND_DIR = os.environ.get("FRONTEND_DIR", default_frontend_dir())
 
 
 class TestConfig(Config):
