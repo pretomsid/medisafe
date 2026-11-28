@@ -197,6 +197,12 @@ BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node bangla_ui_test.mjs           # every page in Bangla; lists English left on screen
 ```
 
+**Live site check** (safe for production: one throwaway account, deleted at the end; no admin or catalogue needed):
+
+```bash
+BASE=https://medisafe-portal.vercel.app node scripts/live_test.mjs
+```
+
 Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
 
 The pytest suite covers auth, password reset, ownership (another user's data returns 404), admin access
