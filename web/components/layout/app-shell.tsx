@@ -11,6 +11,7 @@ import { useNotifications, useUser } from "@/lib/hooks";
 import { cn, fmtDate, initials } from "@/lib/utils";
 import { ADMIN_MENUS, PATIENT_MENUS, type NavMenu } from "./nav-items";
 import type { User } from "@/lib/types";
+import { LanguageToggle } from "@/components/i18n/language-toggle";
 
 /** Same look as the public site: sticky white top bar, logo, pill-style menus. No sidebar. */
 
@@ -222,6 +223,7 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
             {menus.map((m) => <DesktopMenu key={m.label} menu={m} />)}
           </nav>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <LanguageToggle />
             {user ? (<>{variant === "patient" && <NotificationBell />}<UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
             <button className="rounded-full p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setPanel((p) => !p)}
               aria-label={panel ? "Close menu" : "Open menu"} aria-expanded={panel}>

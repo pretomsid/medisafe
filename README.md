@@ -194,6 +194,7 @@ BASE=http://127.0.0.1:5002 node price_ui_test.mjs                               
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_test.mjs           # 15 steps
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs         # 12 steps (run after price_ui_test: it changes a demo price)
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs                # WCAG 2.1 AA check of 28 pages (axe-core)
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node bangla_ui_test.mjs           # every page in Bangla; lists English left on screen
 ```
 
 Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
@@ -222,7 +223,7 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | Price history | Every listed price is kept with its source and date (imports, demo data and admin edits) and shown on the medicine page |
 | Site text | Admins edit the FAQ and the About text under *Quality → Site text*; the built-in text is used until then |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |
-| Bangla | Safety labels, schedule times and disclaimers switch to বাংলা in Settings. Monographs are English-only in the source data and are not machine-translated. |
+| Bangla | The whole site (public pages, patient app, admin panel, messages and errors) switches to বাংলা with the button in the top bar or in Settings; the choice is saved in the browser. About 1,500 hand-written translations live in `web/lib/bn.ts`. Medicine names, monographs, label text, AI answers and user-entered text stay as written, and PDF reports stay in English. |
 | Medicine assistant | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`; without one it shows only facts from your records and labels |
 | AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 

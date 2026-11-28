@@ -29,8 +29,8 @@
   --color-teal-600: #00786f;
   --color-teal-700: #005f5a;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
 
   --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.12);
   --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 18px 40px -18px rgb(38 43 102 / 0.28);
@@ -52,6 +52,9 @@
   :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
   ::selection { @apply bg-brand-200 text-brand-950; }
 }
+
+/* Bangla chosen: the page stays hidden until the translator has run (see components/i18n/translator.tsx) */
+html.i18n-pending body { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

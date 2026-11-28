@@ -86,7 +86,7 @@ export default function AssistantPage() {
                     {t.a.explanation ? (
                       <div className="rounded-3xl rounded-bl-md bg-canvas px-5 py-4 ring-1 ring-slate-200/70">
                         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700"><Sparkles className="size-3.5" /> {t.a.label}</p>
-                        <p className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{t.a.explanation}</p>
+                        <p translate="no" className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{t.a.explanation}</p>
                       </div>
                     ) : t.a.message && <Alert tone="neutral">{t.a.message}</Alert>}
                     {t.a.records.length > 0 && (

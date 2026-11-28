@@ -100,7 +100,7 @@ export function FoodSection({ food, labelFood }: { food: FoodRecord[]; labelFood
         {labelFood.length > 0 && (
           <div>
             <p className="text-sm font-semibold text-ink">From the U.S. FDA label (quoted)</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">{labelFood.map((s) => <li key={s}>{s}</li>)}</ul>
+            <ul translate="no" className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">{labelFood.map((s) => <li key={s}>{s}</li>)}</ul>
           </div>
         )}
       </CardBody>

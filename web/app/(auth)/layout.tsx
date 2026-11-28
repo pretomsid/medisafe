@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, BellRing, Check, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { LanguageToggle } from "@/components/i18n/language-toggle";
 
 function AuthArt() {
   return (
@@ -31,6 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-ink">
           <ArrowLeft className="size-4" /> Back to home
         </Link>
+        <LanguageToggle />
       </div>
       <div className="mx-auto grid w-full max-w-5xl flex-1 overflow-hidden rounded-[2rem] bg-white shadow-lift lg:grid-cols-[0.9fr_1.1fr]">
         <aside className="relative hidden flex-col overflow-hidden bg-brand-200/80 p-10 lg:flex">
