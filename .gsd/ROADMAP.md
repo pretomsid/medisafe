@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 # Roadmap
 
-> **Current Phase:** 2 - Normalization
+> **Current Phase:** 3 - Catalogue import
 > **Status:** executing
 
 ## Must-Haves (from SPEC)
@@ -26,8 +26,8 @@ updated: 2026-11-29
 |---|---|---|---|
 | 0 | Repository audit | `docs/PRIORITY_1_AUDIT.md`, this roadmap, `SPEC.md` | ✅ done |
 | 1 | Data audit | `scripts/data/*`, `docs/PRIORITY_1_DATA_AUDIT.md` | ✅ done |
-| 2 | Normalization | `backend/app/normalize.py` + tests | ⏳ next |
-| 3 | Catalogue import (local) | schema additions, `import-hf-catalog`, real catalogue in the dev database | ⬜ |
+| 2 | Normalization | `backend/app/normalize.py` + tests | ✅ done |
+| 3 | Catalogue import (local) | schema additions, `import-hf-catalog`, real catalogue in the dev database | ⏳ next |
 | 4 | External sources | DDInter 2.0 local import, hybrid interaction lookup, Oushodh + DGDA adapters | ⬜ |
 | 5 | APIs and frontend | extended catalogue / interaction APIs, admin review, UI labels | ⬜ |
 | 6 | Tests and report | full test run, `docs/PRIORITY_1_FINAL_REPORT.md` | ⬜ |
