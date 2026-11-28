@@ -325,3 +325,31 @@ class DataReport(db.Model):
                 "status": self.status, "admin_note": self.admin_note or "",
                 "created": self.created.isoformat() if self.created else "",
                 "resolved": self.resolved.isoformat() if self.resolved else ""}
+
+
+class IngredientLimit(db.Model):
+    """Published maximum daily dose of an ingredient (imported or admin-entered, always with a source).
+    Used only to warn when the combined daily amount from all listed medicines exceeds it."""
+    id = db.Column(db.Integer, primary_key=True)
+    ingredient = db.Column(db.String(120), unique=True, nullable=False)     # lower case generic name
+    max_daily_mg = db.Column(db.Float, nullable=False)
+    source = db.Column(db.String(160), nullable=False)
+    note = db.Column(db.String(255))
+
+    def to_dict(self):
+        return {"id": self.id, "ingredient": self.ingredient, "max_daily_mg": self.max_daily_mg,
+                "source": self.source, "note": self.note or ""}
+
+
+class FoodInteraction(db.Model):
+    """Published food/drink interaction for an ingredient (e.g. alcohol, grapefruit, dairy), with a source."""
+    id = db.Column(db.Integer, primary_key=True)
+    ingredient = db.Column(db.String(120), nullable=False, index=True)      # lower case generic name
+    food = db.Column(db.String(120), nullable=False)
+    severity = db.Column(db.String(10), nullable=False)                     # high / moderate / low
+    advice = db.Column(db.String(255), nullable=False)
+    source = db.Column(db.String(160), nullable=False)
+
+    def to_dict(self):
+        return {"id": self.id, "ingredient": self.ingredient, "food": self.food, "severity": self.severity,
+                "advice": self.advice, "source": self.source}

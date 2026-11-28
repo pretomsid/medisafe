@@ -10,6 +10,7 @@ import { DemoBanner, Disclaimer, EmptyState, ErrorState, Skeleton } from "@/comp
 import { Tabs } from "@/components/ui/tabs";
 import { InfoSections, type InfoTab } from "@/components/medicine/info-sections";
 import { MedicineRow } from "@/components/medicine/medicine-row";
+import { FoodSection } from "@/components/medicine/extra-findings";
 import { useApi } from "@/lib/hooks";
 import type { MedicineInfo } from "@/lib/types";
 
@@ -63,6 +64,7 @@ function InfoInner() {
             <Card className="mt-4 p-6 lg:p-8">
               <InfoSections tab={tab} monographs={data.monograph ? [data.monograph] : []} label={data.label} />
             </Card>
+            <div className="mt-4"><FoodSection food={data.food ?? []} labelFood={data.label_food ?? []} /></div>
           </div>
           <div className="space-y-5">
             <Card>

@@ -25,7 +25,7 @@ starting, stopping or switching a medicine.
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
 | Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Printable report (PDF), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail, Brand comparison, Price checker, Interaction checker, Safety report (PDF), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
-| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Data import, Reported issues, Data sources & AI, Audit log |
+| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Daily dose limits & food, Data import, Reported issues, Data sources & AI, Audit log |
 
 ### Safety rules built into the code
 
@@ -38,6 +38,9 @@ starting, stopping or switching a medicine.
 - **No data is not safe.** Interaction results are graded high / moderate / low / duplicate / mentioned in
   monograph / no data. Model 1 estimates are labelled "Model estimate (not verified)" and never override
   a verified grade.
+- **Same class, daily totals and food are sourced.** Two medicines of the same drug class are flagged. Each
+  ingredient's daily total (from explicit schedules only) is compared with a published maximum, and food/drink
+  records are listed, but only when a limit or record with a source exists. Otherwise the report says "no data".
 - **Nothing is auto-logged.** A reminder never marks a dose as taken.
 - **Prices are labelled.** Every price shows its source and date; demo prices are badged DEMO, and none is shown as
   live prices. Each one shows its source and date.
@@ -139,7 +142,7 @@ python -m flask --app run create-admin you@example.com
   added (`backend/app/__init__.py`), so pulling new code and restarting is enough.
 - **Load a dataset** (CSV schemas in `docs/AI_INTEGRATION.md`; also available in the admin panel at *Catalogue → Data import*):
   ```bash
-  python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv --source "Dataset v1"
+  python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv \n      --limits limits.csv --food food.csv --source "Dataset v1"
   ```
 - **Demo catalogue:** `python -m flask --app run demo-data load` or `demo-data remove`.
 - **Remove old reference data from an existing database** (e.g. the hosted Neon database still holds the old
@@ -153,7 +156,8 @@ python -m flask --app run create-admin you@example.com
 |---|---|
 | Brands, prices, manufacturers | Imported dataset or admin entries; until then the DEMO catalogue |
 | Uses, side effects, warnings | Imported monographs if present, otherwise the live U.S. FDA label (OpenFDA), labelled as such |
-| Interactions | Duplicate-ingredient rule, verified records (imported or admin-entered), live DDInter and OpenFDA |
+| Interactions | Duplicate-ingredient and same-class rules, verified records (imported or admin-entered), live DDInter and OpenFDA |
+| Maximum daily doses, food and drink | Imported or admin-entered records with their source; food sentences from the FDA label are quoted on Medicine information |
 | Allergy and condition warnings | Your profile, matched against ingredients and monograph text |
 
 ## Environment variables
@@ -173,7 +177,7 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 ## Testing
 
 ```bash
-cd backend && python -m pytest -q            # 64 API tests
+cd backend && python -m pytest -q            # 71 API tests
 cd web && npm run lint && npx tsc --noEmit && npm run build
 python scripts/e2e_smoke.py                  # with the server running: 29 end-to-end API checks
 ```
@@ -187,6 +191,7 @@ DATABASE_URL=sqlite:////tmp/test.db PORT=5002 python backend/run.py > server.log
 cd scripts && npm install
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node ui_test.mjs ../server.log   # 65 steps
 BASE=http://127.0.0.1:5002 node price_ui_test.mjs                                              # 14 steps
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_test.mjs           # 15 steps
 ```
 
 Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
@@ -208,7 +213,7 @@ logging, account deletion and static file serving.
 | AI prescription reader (handwriting, PDFs) | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` |
 | Medicine information | Works (live OpenFDA label; imported monographs when loaded) |
 | Brand comparison, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
-| Interaction checker and safety report | Works: duplicate rule, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet) |
+| Interaction checker and safety report | Works: duplicate and same-class rules, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet). Daily-dose and food checks work once limits/food records are imported or entered (none are bundled). |
 | Schedule, dose tracking, reminders | Works. Reminders appear in the bell; browser notifications only while MediSafe is open in a tab (no push server). |
 | PDF report | Works through the browser's "Save as PDF" |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |

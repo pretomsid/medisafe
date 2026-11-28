@@ -13,6 +13,7 @@ import { useApi, useMeds, useUser } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { InteractionReport, PrescriptionList } from "@/lib/types";
 import { fmtDate } from "@/lib/utils";
+import { DoseSummary } from "@/components/medicine/extra-findings";
 
 function H({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-3 mt-8 border-b border-slate-200 pb-1.5 text-base font-bold text-ink break-after-avoid">{children}</h2>;
@@ -96,7 +97,15 @@ export default function SafetyReportPage() {
             <ul className="space-y-1">{rep.safety.map((w, i) => <li key={i}><span className="font-semibold text-ink">{w.kind === "allergy" ? "Allergy" : "Condition"}, {w.brand}:</span> {w.text}</li>)}</ul>
           ) : <p>None found for the allergies and conditions in your profile.</p>}
 
-          <H>Duplicate ingredients and interactions</H>
+          <H>Total daily dose</H>
+          <DoseSummary report={rep} />
+
+          <H>Food and drink</H>
+          {rep.food?.length ? (
+            <ul className="space-y-1">{rep.food.map((f) => <li key={`${f.medicine}-${f.id}`}><span className="font-semibold text-ink">{f.medicine} + {f.food} ({f.severity}):</span> {f.advice} <span className="text-slate-500">Source: {f.source}.</span></li>)}</ul>
+          ) : <p>No food or drink record for these medicines. This does not mean there is none: ask your pharmacist.</p>}
+
+          <H>Duplicate ingredients, same drug class and interactions</H>
           {found.length ? (
             <ul className="space-y-2">
               {found.map((p, i) => (
@@ -112,7 +121,7 @@ export default function SafetyReportPage() {
 
           <H>Important</H>
           <ul className="list-disc space-y-1 pl-5 text-xs">
-            <li>Sources: duplicate-ingredient rule, your profile, MediSafe&apos;s verified records, and the live DDInter and U.S. FDA label services.</li>
+            <li>Sources: duplicate-ingredient and drug-class rules, published maximum daily doses and food records (each with its source), your profile, MediSafe&apos;s verified records, and the live DDInter and U.S. FDA label services.</li>
             <li>This is not medical advice. Don&apos;t start, stop or change any medicine without asking your doctor or pharmacist.</li>
             <li>&ldquo;No interaction found&rdquo; means none is recorded in the data checked, not that the combination is safe.</li>
           </ul>

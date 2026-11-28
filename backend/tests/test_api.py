@@ -932,3 +932,111 @@ def test_prescription_price_estimate_validation(client):
     assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha", "duration_days": 999}]}).status_code == 400
     client.post("/api/auth/logout")
     assert client.post("/api/prices/estimate", json={"items": [{"name": "Alpha"}]}).status_code == 401
+
+
+# ---------- Same drug class, total daily dose, food/drink ----------
+# Fictional test values only (not medical data): they exercise the rules, not real limits.
+SAME_CLASS_CSV = """name,drug_class,source
+Probenecid,Test class X,Test monographs
+Acyclovir,Test class X,Test monographs
+"""
+LIMITS_CSV = """ingredient,max_daily_mg,source,note
+Paracetamol,1000,Test limits,Test note
+"""
+FOOD_CSV = """ingredient,food,severity,advice,source
+Acyclovir,Test drink,moderate,Test advice,Test food source
+"""
+
+
+def test_same_drug_class_is_flagged_only_when_both_have_a_class(client, tmp_path):
+    register(client)
+    r = check(client, "Delta", "Epsi")["pairs"][0]
+    assert r["category"] == "documented" and "same_class" not in r   # Probenecid has no class yet: no claim
+    _import(client.application, tmp_path, generics=SAME_CLASS_CSV)
+    d = check(client, "Delta", "Epsi")
+    r = d["pairs"][0]
+    assert r["category"] == "class_duplicate" and r["basis"] == "rule" and r["same_class"] == "Test class X"
+    rep = client.post("/api/interactions/report", json={"extra": [{"name": "Delta"}, {"name": "Epsi"}]}).get_json()
+    assert rep["counts"]["class_duplicate"] == 1 and rep["level"] == "moderate"
+
+
+def test_verified_grade_is_kept_when_classes_match(client_ddi, tmp_path):
+    _import(client_ddi.application, tmp_path, generics="name,drug_class,source\nParacetamol,Test class X,T\n"
+                                                      "Probenecid,Test class X,T\n")
+    r = check(client_ddi, "Alpha", "Delta")["pairs"][0]
+    assert r["category"] == "high" and r["basis"] == "verified" and r["same_class"] == "Test class X"
+
+
+def test_total_daily_dose_uses_only_sourced_limits(client, tmp_path):
+    register(client)
+    a = _confirm(client, _typed(client, "Alpha 500 mg 1+1+1")).get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a], "include_current": False}).get_json()
+    assert d["dose_checks"] == [] and d["dose_no_limit"] == ["Paracetamol"] and d["level"] == "none"
+    _import(client.application, tmp_path, limits=LIMITS_CSV)
+    d = client.post("/api/interactions/report", json={"prescription_ids": [a], "include_current": False}).get_json()
+    c = d["dose_checks"][0]
+    assert c["ingredient"] == "Paracetamol" and c["total_mg"] == 1500 and c["limit_mg"] == 1000 and c["over"]
+    assert c["source"] == "Test limits" and d["level"] == "high"
+    b = _confirm(client, _typed(client, "Beta 500 mg 1+0+0")).get_json()["prescription"]["id"]
+    d = client.post("/api/interactions/report", json={"prescription_ids": [b], "include_current": False}).get_json()
+    assert d["dose_checks"][0]["over"] is False and d["dose_checks"][0]["total_mg"] == 500
+
+
+def test_dose_helpers_never_guess():
+    from app import extra_checks
+    assert extra_checks.strength_mg("500 mg", 1) == [500]
+    assert extra_checks.strength_mg("1 g", 1) == [1000]
+    assert extra_checks.strength_mg("120 mg/5 ml", 1) is None           # per volume: can't total without volume
+    assert extra_checks.strength_mg("500 mg", 2) is None                # doesn't match the ingredient list
+    assert extra_checks.units_per_day(freq="twice daily") is None       # not explicit notation
+    assert extra_checks.units_per_day(freq="1+0+1") == 2
+
+
+def test_food_interactions_in_report_and_medicine_info(client, tmp_path):
+    register(client)
+    d = client.post("/api/interactions/report", json={"extra": [{"name": "Epsi"}]}).get_json()
+    assert d["food"] == []
+    _import(client.application, tmp_path, food=FOOD_CSV)
+    d = client.post("/api/interactions/report", json={"extra": [{"name": "Epsi"}]}).get_json()
+    f = d["food"][0]
+    assert f["medicine"] == "Epsi" and f["food"] == "Test drink" and f["source"] == "Test food source"
+    assert d["level"] == "moderate"
+    info = client.get("/api/medicine-info?name=Acyclovir").get_json()
+    assert info["food"][0]["advice"] == "Test advice" and info["label_food"] == []
+
+
+def test_label_food_mentions_quote_label_text():
+    from app import extra_checks
+    label = {"found": True, "sections": [{"text": "Take this tablet with food to reduce stomach upset. Store dry."}]}
+    assert extra_checks.label_food_mentions(label) == ["Take this tablet with food to reduce stomach upset."]
+    assert extra_checks.label_food_mentions({"found": False}) == []
+
+
+def test_admin_manages_limits_and_food(client):
+    register(client, "p@test.com")
+    assert client.get("/api/admin/limits").status_code == 403
+    assert client.post("/api/admin/food", json={}).status_code == 403
+    client.post("/api/auth/logout")
+    _make_admin(client)
+    lim = client.post("/api/admin/limits", json={"ingredient": "Paracetamol", "max_daily_mg": 1000, "source": "T"})
+    assert lim.status_code == 201 and lim.get_json()["ingredient"] == "paracetamol"
+    assert client.post("/api/admin/limits", json={"ingredient": "paracetamol", "max_daily_mg": 900,
+                                                  "source": "T"}).status_code == 400          # one per ingredient
+    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 0, "source": "T"}).status_code == 400
+    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 5}).status_code == 400  # no source
+    lid = lim.get_json()["id"]
+    assert client.put(f"/api/admin/limits/{lid}", json={"max_daily_mg": 800}).get_json()["max_daily_mg"] == 800
+    food = client.post("/api/admin/food", json={"ingredient": "Acyclovir", "food": "Test", "severity": "low",
+                                                "advice": "Test advice", "source": "T"})
+    assert food.status_code == 201
+    assert client.post("/api/admin/food", json={"ingredient": "a", "food": "b", "severity": "safe", "advice": "c",
+                                                "source": "d"}).status_code == 400
+    assert client.get("/api/admin/food?q=acy").get_json()["total"] == 1
+    assert client.delete(f"/api/admin/food/{food.get_json()['id']}").status_code == 200
+    up = client.post("/api/admin/import", data={"source": "Test", "limits": (io.BytesIO(
+        b"ingredient,max_daily_mg,source\nAcyclovir,100,Test\n"), "limits.csv")}, content_type="multipart/form-data")
+    assert up.status_code == 200 and up.get_json()["imported"] == {"limits": 1}
+    st = client.get("/api/admin/data-status").get_json()
+    assert st["limits"] == 2 and "food" in st["schemas"]
+    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
+    assert "create:dose limit" in actions and "update:dose limit" in actions and "delete:food interaction" in actions

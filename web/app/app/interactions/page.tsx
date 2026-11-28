@@ -16,10 +16,11 @@ import { useT } from "@/lib/i18n";
 import { useDebounced } from "@/lib/use-debounce";
 import type { CatalogItem, InteractionPair, InteractionReport, PrescriptionList } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
+import { ExtraFindings } from "@/components/medicine/extra-findings";
 
 const BASIS: Record<string, { label: string; tone: "teal" | "violet" | "amber" | "neutral" }> = {
   verified: { label: "Verified database", tone: "teal" },
-  rule: { label: "Duplicate-ingredient rule", tone: "teal" },
+  rule: { label: "MediSafe rule (same ingredient or class)", tone: "teal" },
   documented: { label: "Mentioned in monograph", tone: "violet" },
   predicted: { label: "Model estimate (not verified)", tone: "amber" },
   none: { label: "No record", tone: "neutral" },
@@ -28,6 +29,7 @@ const BASIS: Record<string, { label: string; tone: "teal" | "violet" | "amber" |
 const PRECAUTION: Record<string, string> = {
   high: "Don't stop either medicine on your own. Contact your doctor or pharmacist soon and tell them you take both.",
   duplicate: "Check with your pharmacist whether you should take both. Together they may exceed the safe total amount of the shared ingredient.",
+  class_duplicate: "Ask your pharmacist whether both are meant to be taken together. Medicines of the same class can add to each other's effects and side effects.",
   moderate: "Ask your doctor or pharmacist whether you need monitoring or a different timing.",
   low: "Usually minor. Mention it at your next visit or ask your pharmacist.",
   documented: "The monograph mentions this combination. Ask your pharmacist what it means for you.",
@@ -61,7 +63,7 @@ function PairCard({ p }: { p: InteractionPair }) {
   const [open, setOpen] = useState(p.category === "high" || p.category === "duplicate");
   const sev = SEVERITY[p.category];
   const basis = BASIS[p.basis || "none"]!;
-  const border = { high: "border-l-rose-500", duplicate: "border-l-rose-500", moderate: "border-l-amber-400", low: "border-l-sky-400", documented: "border-l-violet-400", unknown: "border-l-slate-300" }[p.category];
+  const border = { high: "border-l-rose-500", duplicate: "border-l-rose-500", class_duplicate: "border-l-amber-400", moderate: "border-l-amber-400", low: "border-l-sky-400", documented: "border-l-violet-400", unknown: "border-l-slate-300" }[p.category];
   return (
     <Card className={cn("overflow-hidden border-l-4", border)}>
       <button onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-3 px-5 py-4 text-left" aria-expanded={open}>
@@ -219,9 +221,11 @@ function Checker() {
                     <p className="text-sm text-slate-600">{report.medicines.length} medicines · {report.pairs.length} pairs checked · {fmtDate(report.checked_at)}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {(["high", "duplicate", "moderate", "low", "documented", "unknown"] as const).map((k) => report.counts[k] > 0 && (
+                    {(["high", "duplicate", "class_duplicate", "moderate", "low", "documented", "unknown"] as const).map((k) => report.counts[k] > 0 && (
                       <Badge key={k} tone={SEVERITY[k].tone}>{report.counts[k]} {SEVERITY[k].label.toLowerCase()}</Badge>
                     ))}
+                    {!!report.dose_checks?.filter((c) => c.over).length && <Badge tone="rose">{report.dose_checks.filter((c) => c.over).length} above daily maximum</Badge>}
+                    {!!report.food?.length && <Badge tone="amber">{report.food.length} food / drink</Badge>}
                   </div>
                 </div>
                 {report.level === "none" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
@@ -249,6 +253,8 @@ function Checker() {
                   </CardBody>
                 </Card>
               )}
+
+              <ExtraFindings report={report} />
 
               {groups!.found.map((p, i) => <PairCard key={i} p={p} />)}
 

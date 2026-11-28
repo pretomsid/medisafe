@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import safety
+from . import extra_checks, safety
 from .ai import live_api
 from .auth import error, login_required
 from .models import Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
@@ -109,6 +109,20 @@ def documented(ings_a, ings_b):
     return found
 
 
+def same_class(ia, ib):
+    """Drug class shared by the two medicines (from imported monographs), e.g. two NSAIDs or two PPIs; else None."""
+    def classes(ings):
+        out = {}
+        for i in ings:
+            gm = Generic.query.filter_by(name_key=i).first()
+            if gm and (gm.drug_class or "").strip():
+                out[gm.drug_class.strip().casefold()] = gm.drug_class.strip()
+        return out
+    ca, cb = classes(ia), classes(ib)
+    shared = sorted(set(ca) & set(cb))
+    return ca[shared[0]] if shared else None
+
+
 def check_pair(a, b, live=True):
     ia, ib = ingredients(a), ingredients(b)
     result = {"a": a.brand, "b": b.brand, "category": "unknown", "predicted": None, "verified": [],
@@ -183,6 +197,16 @@ def check_pair(a, b, live=True):
                 if cat in ORDER and (result["category"] not in ORDER or ORDER.index(cat) > ORDER.index(result["category"])):
                     result["category"] = cat
                 break
+
+    # 6. Same drug class (therapeutic duplication by class), from imported monographs
+    cls = same_class(ia, ib)
+    if cls:
+        result["same_class"] = cls
+        result["verified"].insert(0, f"Both medicines are in the same drug class ({cls}). Taking two medicines of "
+                                     f"the same class together is often unintended: check with your pharmacist.")
+        if result["category"] in ("unknown", "documented"):   # verified grades and duplicates are kept
+            result["category"] = "class_duplicate"
+            result["basis"] = "rule"
 
     if result["basis"] == "none" and result["category"] in ORDER:
         result["basis"] = "verified"
@@ -296,10 +320,15 @@ def report():
     origins = {}             # name -> every list it appears in (a medicine listed twice may be taken twice)
     linked_items = set()     # prescription items already added to "My medicines" (same medicine, not a repeat)
 
-    def add(item, name, src, origin, item_id=None):
+    doses = []               # strength + units/day per listed medicine, for the total daily dose check
+
+    def add(item, name, src, origin, item_id=None, strength=None, per_day=None):
         key = (name or "").strip().lower()
         if not name:
             return
+        if item and per_day and (item_id is None or item_id not in linked_items):
+            doses.append({"name": name, "origin": origin, "ingredients": ingredients(item), "strength": strength,
+                          "per_day": per_day})
         if item_id is None or item_id not in linked_items:
             origins.setdefault(key, {"name": name, "origins": []})["origins"].append(origin)
         if key not in seen:
@@ -310,14 +339,16 @@ def report():
         for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
             if m.prescription_item_id:
                 linked_items.add(m.prescription_item_id)
-            add(as_item(m), m.name, "current", "Current medicines")
+            add(as_item(m), m.name, "current", "Current medicines", strength=m.strength,
+                per_day=extra_checks.units_per_day(slots=m.slots, freq=m.freq))
     for rid in rx_ids:
         rx = Prescription.query.filter_by(id=int(rid) if str(rid).isdigit() else -1, user_id=g.user.id).first()
         if not rx:
             return error("Prescription not found", 404)
         for it in rx.items:
             add(as_item(SimpleNamespace(name=it.name, ingredient=it.generic or "")), it.name, "prescription",
-                f"{rx.title} ({rx.rx_date or 'no date'})", item_id=it.id)
+                f"{rx.title} ({rx.rx_date or 'no date'})", item_id=it.id, strength=it.strength,
+                per_day=extra_checks.units_per_day(pattern=it.pattern(), freq=it.frequency))
     for x in extra:
         if not isinstance(x, dict):
             continue
@@ -349,14 +380,20 @@ def report():
     else:      # local database only: fast, and SQLite connections must not be shared between threads
         pairs = [one(ij) for ij in idx]
     warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
+    dose, no_limit = extra_checks.dose_checks(doses)
+    food = extra_checks.food_checks([(it.brand, ingredients(it)) for it, _, _, _ in checked])
+    over = any(c["over"] for c in dose)
     counts = {k: sum(1 for p in pairs if p["category"] == k)
-              for k in ("high", "moderate", "low", "duplicate", "documented", "unknown")}
-    level = ("high" if counts["high"] or counts["duplicate"] else "moderate" if counts["moderate"] or warnings or repeats
-             else "low" if counts["low"] or counts["documented"] else "none")
+              for k in ("high", "moderate", "low", "duplicate", "class_duplicate", "documented", "unknown")}
+    food_serious = any(f["severity"] in ("high", "moderate") for f in food)
+    level = ("high" if counts["high"] or counts["duplicate"] or over
+             else "moderate" if counts["moderate"] or counts["class_duplicate"] or warnings or repeats or food_serious
+             else "low" if counts["low"] or counts["documented"] or food else "none")
     if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
         log(g.user.id, f"Ran safety report on {len(checked)} medicines")
         db.session.commit()
     return jsonify(connected=_predictor is not None, checked_at=date.today().isoformat(),
                    medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
                    unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
+                   dose_checks=dose, dose_no_limit=no_limit, food=food,
                    level=level, live_checked=live, live_apis=live_api.get_live_apis_status())

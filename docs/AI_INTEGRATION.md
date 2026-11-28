@@ -25,9 +25,15 @@ Prepare UTF-8 CSV files with a header row; extra columns are ignored. `*` marks 
 | `products.csv` | `brand*`, `generic*`, `strength`, `form`, `manufacturer`, `price`, `package`, `price_source`, `price_updated`, `type` |
 | `generics.csv` | `name*`, `drug_class`, `therapeutic_class`, `indication`, `indication_text`, `pharmacology`, `side_effects`, `precautions`, `contraindications`, `interactions`, `pregnancy`, `storage`, `source` |
 | `interactions.csv` | `ingredient_a*`, `ingredient_b*`, `severity*` (`high`/`moderate`/`low`), `description*`, `source*` |
+| `limits.csv` | `ingredient*`, `max_daily_mg*`, `source*`, `note`: published maximum daily dose (one row per ingredient) |
+| `food.csv` | `ingredient*`, `food*`, `severity*` (`high`/`moderate`/`low`), `advice*`, `source*`: food, drink and alcohol interactions |
 
 Combination products list their generics joined with `+`, e.g. `Paracetamol + Caffeine`. `package` text such as
 `Unit Price: ৳ 1.20` or `100 ml bottle: ৳ 40.00` is used for per-unit price comparison (`app/pricing.py`).
+
+`drug_class` in `generics.csv` drives the **same drug class** check (two medicines of one class are flagged), and
+`limits.csv` / `food.csv` drive the **total daily dose** and **food and drink** sections of the interaction checker
+and safety report (`app/extra_checks.py`). They can also be edited under **Safety data → Doses & food**.
 
 You can load the files two ways:
 
@@ -35,7 +41,7 @@ You can load the files two ways:
   ```bash
   cd backend
   python -m flask --app run import-catalog --products products.csv --generics generics.csv \
-      --interactions interactions.csv --source "MediSafe dataset v1" [--replace]
+      --interactions interactions.csv --limits limits.csv --food food.csv --source "MediSafe dataset v1" [--replace]
   python -m flask --app run demo-data remove      # once the real catalogue is in
   ```
 - **Admin panel:** go to **Catalogue → Data import**. Rows with problems are skipped and listed with their row numbers.
@@ -67,7 +73,9 @@ ai.MODELS.update(interaction_risk=risk_model.predict, medicine_recogniser=ner_mo
 ## 3. Safety rules that must stay true
 
 - Never present a model output as verified. The `basis` field tells the UI where a grade came from.
-- No interaction data means **"no data"**, never "safe".
+- No interaction data means **"no data"**, never "safe". The same holds for dose limits and food records.
+- Daily totals are added up only from explicit schedules (`1+0+1`) and per-tablet strengths; syrups (`mg/5 ml`) and
+  unclear schedules are left out rather than guessed.
 - Never fill in a dose, frequency or duration that isn't on the prescription.
 - Keep the patient review step: model output is a suggestion until the patient confirms it.
 

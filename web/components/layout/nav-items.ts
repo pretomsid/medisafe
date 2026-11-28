@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
   History, ClipboardList, Bot, BookOpenText, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
-  FileUp, Bell, type LucideIcon,
+  FileUp, Bell, Gauge, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; description?: string };
@@ -53,7 +53,12 @@ export const ADMIN_MENUS: NavMenu[] = [
       { href: "/admin/import/", label: "Data import", icon: FileUp, description: "Load the new dataset (CSV)" },
     ],
   },
-  { label: "Interactions", icon: ShieldAlert, href: "/admin/interactions/" },
+  {
+    label: "Safety data", icon: ShieldAlert, items: [
+      { href: "/admin/interactions/", label: "Interaction records", icon: ShieldAlert, description: "Verified drug pairs" },
+      { href: "/admin/safety/", label: "Doses & food", icon: Gauge, description: "Max daily doses, food and drink" },
+    ],
+  },
   { label: "Users", icon: Users, href: "/admin/users/" },
   {
     label: "Quality", icon: ShieldCheck, items: [

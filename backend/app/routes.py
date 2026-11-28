@@ -630,8 +630,13 @@ def medicine_info():
         Generic.name_key.like(name.casefold() + " %")).order_by(db.func.length(Generic.name_key)).first()
     products = Product.query.filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
     label = live_api.get_openfda_label(name) if request.args.get("live") != "0" else None
+    from . import extra_checks
+    from .models import FoodInteraction
+    keys = {name.casefold()} | ({gm.name_key} if gm else set())
+    food = [f.to_dict() for f in FoodInteraction.query.filter(FoodInteraction.ingredient.in_(keys))]
     return jsonify(name=name, monograph=gm.to_dict() if gm else None, label=label,
-                   products=[_with_unit(p) for p in products])
+                   products=[_with_unit(p) for p in products], food=food,
+                   label_food=extra_checks.label_food_mentions(label))
 
 
 @bp.put("/notifications/<int:nid>/read")

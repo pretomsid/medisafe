@@ -501,7 +501,8 @@ await t("safety report: generate and PDF", async () => {
   await click("Generate report");
   await waitText("MediSafe medicine safety report", 60000);
   const tx = await text();
-  expect(tx.includes("Listed more than once") && tx.includes("Allergy and condition warnings") && tx.includes("Duplicate ingredients and interactions"), "sections missing");
+  expect(tx.includes("Listed more than once") && tx.includes("Allergy and condition warnings") && tx.includes("Duplicate ingredients, same drug class and interactions")
+    && tx.includes("Total daily dose") && tx.includes("Food and drink"), "sections missing");
   const pdf = await page.pdf({ path: path.join(OUT, "safety-report.pdf"), format: "A4" });
   expect(pdf.length > 10000, "pdf too small");
 });
