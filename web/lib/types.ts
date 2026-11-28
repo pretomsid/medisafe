@@ -83,6 +83,34 @@ export interface CatalogItem {
   unit_price?: number | null;
   unit?: string | null;
   is_demo?: boolean;
+  /** DGDA registry status: verified only with a registry reference */
+  dgda_status?: VerificationStatus;
+  dgda_ref?: string;
+  dgda_checked_at?: string;
+  /** "hf-abm" (HF catalogue), "oushodh", "demo", "admin" ... */
+  data_source?: string;
+  /** date_unknown: the source gives no price date; outdated: older than 180 days */
+  price_status?: "date_unknown" | "outdated" | "dated";
+}
+
+export type VerificationStatus = "unverified" | "listed_oushodh" | "verified_registry" | "not_found";
+
+export interface ProductIngredient {
+  position: number;
+  name: string;
+  generic_id: number | null;
+  salt: string;
+  strength_value: number | null;
+  strength_unit: string;
+  per: string;
+  /** how this ingredient is matched to the interaction database (DDInter 2.0) */
+  interaction_data: { status: "exact" | "normalized" | "synonym" | "candidate" | "unmatched" | "not_mapped"; accepted: boolean;
+    ddinter_name: string; suggestion: string; method: string };
+}
+
+export interface Provenance {
+  source: string; name: string; license: string; url: string; note: string; record_id: string;
+  retrieved_at: string; imported_at: string;
 }
 
 /** A generic monograph from the imported dataset. Empty string = not in the data source. */
@@ -107,6 +135,9 @@ export interface CatalogDetail extends CatalogItem {
   generics: GenericMonograph[];
   missing_generics: string[];
   live_info?: unknown;
+  ingredients?: ProductIngredient[];
+  provenance?: Provenance;
+  verification?: { status: VerificationStatus; label: string; ref: string; checked_at: string };
 }
 
 export interface Alternative extends CatalogItem {
@@ -125,7 +156,13 @@ export interface AlternativesResponse {
   disclaimer: string;
 }
 
-export type Severity = "high" | "moderate" | "low" | "duplicate" | "class_duplicate" | "documented" | "unknown";
+export type Severity = "high" | "moderate" | "ungraded" | "low" | "duplicate" | "class_duplicate" | "documented" | "unknown";
+
+/** One interaction record behind a result, with its source (admin record, DDInter 2.0 local or live). */
+export interface InteractionRecord {
+  pair: string; severity: string; level_raw: string; source: string; license: string; source_url: string;
+  mechanism: string; management: string; external_id: string; verified_at: string;
+}
 
 export interface InteractionPair {
   a: string;
@@ -143,6 +180,13 @@ export interface InteractionPair {
   basis?: "verified" | "documented" | "predicted" | "rule" | "none";
   /** both medicines are in this drug class (from imported monographs) */
   same_class?: string;
+  records?: InteractionRecord[];
+  /** different sources grade the same pair differently: every record is shown */
+  conflict?: boolean;
+  /** ingredients whose match to the interaction database is uncertain or missing */
+  mapping_uncertain?: string[];
+  /** external sources that didn't answer during this check */
+  sources_unavailable?: string[];
 }
 
 export interface DoseCheck {

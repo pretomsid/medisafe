@@ -87,7 +87,7 @@ await api("POST", "/auth/register", { name: "A11y Admin", email: ADMIN, password
 execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
   { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
 for (const [u, l] of [["/admin/", "Admin overview"], ["/admin/medicines/", "Admin medicines"], ["/admin/safety/", "Admin doses & food"],
-  ["/admin/content/", "Admin site text"], ["/admin/users/", "Admin users"], ["/admin/activity/", "Admin audit log"]]) await audit(u, l);
+  ["/admin/content/", "Admin site text"], ["/admin/data-review/", "Admin data review"], ["/admin/users/", "Admin users"], ["/admin/activity/", "Admin audit log"]]) await audit(u, l);
 
 fs.writeFileSync(OUT + "a11y-report.json", JSON.stringify(report, null, 2));
 console.log(`\n${ok} passed, ${fail} failed (details: ${OUT}a11y-report.json)`);

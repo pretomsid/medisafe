@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import extra_checks, safety
+from . import ddinter_import, extra_checks, normalize, safety
 from .ai import live_api
 from .auth import error, login_required
 from .models import Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
@@ -123,52 +123,115 @@ def same_class(ia, ib):
     return ca[shared[0]] if shared else None
 
 
+def lookup_key(ingredient):
+    """Name used for interaction lookups: the mapped DDInter drug name when the ingredient's mapping is accepted
+    (exact / normalized / verified synonym), otherwise the ingredient as written. Returns (key, mapping status)."""
+    gm = Generic.query.filter_by(name_key=ingredient).first()
+    if gm and gm.ddinter_name and gm.match_status in normalize.ACCEPTED:
+        return gm.ddinter_name.casefold(), gm.match_status
+    return ingredient, (gm.match_status if gm else "") or ""
+
+
+def _sev_rank(cat):
+    return {"low": 1, "ungraded": 2, "moderate": 3, "high": 4}.get(cat, 0)
+
+
 def check_pair(a, b, live=True):
+    """Every ingredient of A against every ingredient of B (combinations are fully expanded)."""
     ia, ib = ingredients(a), ingredients(b)
     result = {"a": a.brand, "b": b.brand, "category": "unknown", "predicted": None, "verified": [],
-              "management": None, "references": [], "basis": "none"}
+              "management": None, "references": [], "basis": "none", "records": [], "conflict": False,
+              "mapping_uncertain": [], "sources_unavailable": []}
+    ka = {x: lookup_key(x) for x in ia}
+    kb = {y: lookup_key(y) for y in ib}
+    for name, (_, status) in list(ka.items()) + list(kb.items()):
+        if status in (normalize.CANDIDATE, normalize.UNMATCHED) and name.title() not in result["mapping_uncertain"]:
+            result["mapping_uncertain"].append(name.title())
 
-    # একই active ingredient দুই ওষুধে = dose দ্বিগুণ হওয়ার ঝুঁকি (যেমন দুই brand-এর paracetamol)
-    same = sorted(set(ia) & set(ib))
+    # 1. The same active ingredient in both (e.g. two paracetamol brands): too much of one substance
+    def names(x, key):
+        """Every name the ingredient is known by: as written, without salt/notes, and its mapped name."""
+        base = normalize.strip_notes(x)[0]
+        out = {x, normalize.norm_name(base), normalize.salt_moiety(base)[0]}
+        if key[1] in normalize.ACCEPTED:
+            out.add(key[0])
+        syn = normalize.VERIFIED_SYNONYMS.get(normalize.salt_moiety(base)[0])
+        if syn:
+            out.add(syn)
+        return out
+    ma = {x: names(x, ka[x]) for x in ia}
+    mb = {y: names(y, kb[y]) for y in ib}
+    same = sorted({x for x in ia for y in ib if ma[x] & mb[y]} | {y for y in ib for x in ia if ma[x] & mb[y]})
     if same:
         result["category"] = "duplicate"
         result["basis"] = "rule"
-        result["verified"].append(f"Both medicines contain {', '.join(s.title() for s in same)}. Taking both may "
-                                  f"exceed the safe dose (therapeutic duplication rule).")
+        result["verified"].append(f"Both medicines contain {', '.join(sorted({s.title() for s in same}))}. Taking "
+                                  f"both may exceed the safe dose (therapeutic duplication rule).")
         result["references"] = [{
             "citation": "World Health Organization (WHO) Guidelines for ATC/DDD Therapeutic Duplication Screening",
-            "source": "Clinical Pharmacy Practice Guidelines",
-            "link": None
-        }]
-        return result
+            "source": "Clinical Pharmacy Practice Guidelines", "link": None}]
 
-    ddinter_live = None
-    # live=False skips the slow external API calls (steps 2 and 5); used for big lists in the safety report
-    # 1. KnownInteraction (local DDInter verified)
+    # 2. Verified local records for every remaining ingredient pair: admin-entered first, then DDInter 2.0 local
+    worst = None
+    per_pair = {}
     for x in ia:
         for y in ib:
-            k1, k2 = sorted([x, y])
-            for r in KnownInteraction.query.filter_by(generic_a=k1, generic_b=k2):
-                result["verified"].append(f"{r.severity.title()}: {r.text} (Source: {r.source})")
-                sev = normalize_level(r.severity)
-                if sev in ORDER and (result["category"] not in ORDER or ORDER.index(sev) > ORDER.index(result["category"])):
-                    result["category"] = sev
+            if ma[x] & mb[y]:
+                continue
+            keys = {tuple(sorted([x, y])), tuple(sorted([ka[x][0], kb[y][0]]))}
+            rows = []
+            for k1, k2 in keys:
+                rows += KnownInteraction.query.filter_by(generic_a=k1, generic_b=k2).all()
+            for r in sorted(rows, key=lambda r: (r.source == ddinter_import.SOURCE, r.id)):
+                sev = "ungraded" if (r.severity or "").lower() == "unknown" else normalize_level(r.severity)
+                label = "Interaction recorded, severity not graded" if sev == "ungraded" else r.severity.title()
+                pair = f"{x.title()} + {y.title()}"
+                lic = f", {r.license}" if r.license else ""
+                result["verified"].append(f"{pair}: {label}. {r.text} (Source: {r.source}{lic})")
+                result["records"].append({"pair": pair, "severity": sev, "level_raw": r.level_raw or r.severity,
+                                          "source": r.source, "license": r.license or "", "source_url": r.source_url or "",
+                                          "mechanism": r.mechanism or "", "management": r.management or "",
+                                          "external_id": r.external_id or "", "verified_at": r.verified_at or ""})
+                per_pair.setdefault(pair, set()).add(sev)
+                if r.management and not result["management"]:
+                    result["management"] = r.management
+                if worst is None or _sev_rank(sev) > _sev_rank(worst):
+                    worst = sev
+    # different sources grade the same pair differently: show every record, flag the conflict, never merge silently
+    result["conflict"] = any(len(v) > 1 for v in per_pair.values())
+    if worst and (result["category"] != "duplicate" or worst == "high"):
+        result["category"] = worst
 
-    # 2. DDInter Live API (https://ddinter.scbdd.com/): details, management & literature references
+    # 3. Live DDInter (optional cross-check; every ingredient pair, a few at most)
+    ddinter_live = None
+    tried = 0
     for x in (ia if live else []):
         for y in ib:
-            ddinter_live = live_api.check_ddinter_live_interaction(x, y)
-            if ddinter_live:
-                if ddinter_live.get("description") and not any(ddinter_live["description"][:40] in v for v in result["verified"]):
-                    result["verified"].append(f"{ddinter_live['category'].title()}: {ddinter_live['description']} (Source: {ddinter_live['source']})")
-                cat = normalize_level(ddinter_live["category"])
-                if cat in ORDER and (result["category"] not in ORDER or ORDER.index(cat) > ORDER.index(result["category"])):
-                    result["category"] = cat
-                if ddinter_live.get("management"):
-                    result["management"] = ddinter_live["management"]
-                break
-        if ddinter_live:
-            break
+            if ma[x] & mb[y] or tried >= 4:
+                continue
+            tried += 1
+            hit = live_api.check_ddinter_live_interaction(ka[x][0], kb[y][0])
+            if hit is None and live_api.recently_failed("ddinter"):
+                if "DDInter live" not in result["sources_unavailable"]:
+                    result["sources_unavailable"].append("DDInter live")
+                continue
+            if not hit:
+                continue
+            ddinter_live = ddinter_live or hit
+            pair = f"{x.title()} + {y.title()}"
+            if hit.get("description") and not any(hit["description"][:40] in v for v in result["verified"]):
+                result["verified"].append(f"{pair}: {hit['category'].title()}: {hit['description']} (Source: {hit['source']})")
+            cat = normalize_level(hit["category"])
+            if any(rec["pair"] == pair and rec["severity"] != cat for rec in result["records"]):
+                result["conflict"] = True
+            result["records"].append({"pair": pair, "severity": cat, "level_raw": hit["category"], "source": hit["source"],
+                                      "license": "", "source_url": hit.get("detail_url") or "", "mechanism": "",
+                                      "management": hit.get("management") or "", "external_id": str(hit.get("interaction_id") or ""),
+                                      "verified_at": "live"})
+            if cat in ORDER and _sev_rank(cat) > _sev_rank(result["category"]) and (result["category"] != "duplicate" or cat == "high"):
+                result["category"] = cat
+            if hit.get("management"):
+                result["management"] = result["management"] or hit["management"]
 
     # 3. Documented (imported monographs)
     docs = documented(ia, ib) + documented(ib, ia)
@@ -190,10 +253,10 @@ def check_pair(a, b, live=True):
     # 5. OpenFDA Live Drug Interactions
     for x in (ia if live else []):
         for y in ib:
-            live = live_api.check_openfda_interaction(x, y)
-            if live:
-                result["verified"].append(f"{live['category'].title()}: {live['snippet']} (Source: {live['source']})")
-                cat = normalize_level(live["category"])
+            fda = live_api.check_openfda_interaction(x, y)
+            if fda:
+                result["verified"].append(f"{fda['category'].title()}: {fda['snippet']} (Source: {fda['source']})")
+                cat = normalize_level(fda["category"])
                 if cat in ORDER and (result["category"] not in ORDER or ORDER.index(cat) > ORDER.index(result["category"])):
                     result["category"] = cat
                 break
@@ -208,7 +271,7 @@ def check_pair(a, b, live=True):
             result["category"] = "class_duplicate"
             result["basis"] = "rule"
 
-    if result["basis"] == "none" and result["category"] in ORDER:
+    if result["basis"] == "none" and (result["category"] in ORDER or result["category"] == "ungraded"):
         result["basis"] = "verified"
     elif result["basis"] == "none" and result["category"] == "documented":
         result["basis"] = "documented"
@@ -409,10 +472,10 @@ def build_report(d):
     food = extra_checks.food_checks([(it.brand, ingredients(it)) for it, _, _, _ in checked])
     over = any(c["over"] for c in dose)
     counts = {k: sum(1 for p in pairs if p["category"] == k)
-              for k in ("high", "moderate", "low", "duplicate", "class_duplicate", "documented", "unknown")}
+              for k in ("high", "moderate", "ungraded", "low", "duplicate", "class_duplicate", "documented", "unknown")}
     food_serious = any(f["severity"] in ("high", "moderate") for f in food)
     level = ("high" if counts["high"] or counts["duplicate"] or over
-             else "moderate" if counts["moderate"] or counts["class_duplicate"] or warnings or repeats or food_serious
+             else "moderate" if counts["moderate"] or counts["ungraded"] or counts["class_duplicate"] or warnings or repeats or food_serious
              else "low" if counts["low"] or counts["documented"] or food else "none")
     if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
         log(g.user.id, f"Ran safety report on {len(checked)} medicines")

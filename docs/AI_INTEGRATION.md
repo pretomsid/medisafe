@@ -8,11 +8,15 @@ This guide is for the team members who will add the new dataset and models. It e
 
 ## Current state
 
+> **Priority 1 (knowledge base) is in place locally** — see `docs/PRIORITY_1_FINAL_REPORT.md`. In short:
+> `python scripts/data/download_sources.py`, then `flask --app run import-hf-catalog`, `flask --app run import-ddinter`
+> (and `flask --app run sync-oushodh` once `OUSHODH_API_KEY` is set). Production (Neon) has not been imported yet.
+
 | Area | What it uses now |
 |---|---|
-| Medicine catalogue (search, prices, brands) | A 12-item **demo catalogue** of fictional brands and prices, badged *DEMO* everywhere. Remove it with `flask demo-data remove`. |
-| Medicine information | Imported monographs (none yet), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
-| Interaction checks | Duplicate-ingredient rule, allergy/condition screening, verified records (admin-entered or imported), and the **live DDInter and OpenFDA** checks |
+| Medicine catalogue (search, prices, brands) | **21,712 products** from the Hugging Face *all-Bangladeshi-medicines* dataset (CC-BY-2.0), each with its ingredients, provenance and an "unverified" registry status; listed prices have **no date** and are labelled so. The 12 fictional DEMO products are still loaded until removed (`flask demo-data remove`). |
+| Medicine information | Imported monographs (none: the datasets carry no clinical text), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
+| Interaction checks | Duplicate-ingredient rule, allergy/condition screening, admin records, **160,235 local DDInter 2.0 records** (CC BY-NC-SA 4.0) for every ingredient pair, and the **live DDInter and OpenFDA** checks as a cross-check |
 | Reading prescriptions | Gemini/Claude vision (when a key is set), otherwise browser OCR plus line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
 | AI models | None connected: `/api/model-info` reports `"connected": false` |
 

@@ -8,7 +8,7 @@ from datetime import date
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, send_from_directory
 
-from . import ai, interactions, pricing
+from . import ai, interactions, knowledge, pricing
 from .auth import error, login_required, phone_problem
 from .ai import live_api
 from .ai import prescription_extract, text_match
@@ -538,6 +538,8 @@ def catalog():
         query = query.filter(Product.form == form)
     if maker:
         query = query.filter(Product.maker.ilike(f"%{maker}%"))
+    if ingredient := (request.args.get("ingredient") or "").strip()[:100]:
+        query = query.filter(Product.generic.ilike(f"%{ingredient}%"))
     return jsonify([_with_unit(p) for p in query.limit(limit)])
 
 
@@ -559,11 +561,18 @@ def catalog_item(pid):
     """One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup."""
     p = db.get_or_404(Product, pid)
     gens = [Generic.query.filter_by(name_key=x.strip().casefold()).first() for x in p.generic.split("+")]
-    out = {**_with_unit(p), "generics": [x.to_dict() for x in gens if x],
-           "missing_generics": [x.strip() for x, gm in zip(p.generic.split("+"), gens) if not gm]}
+    out = {**_with_unit(p), "generics": [x.to_dict() for x in gens if x and _has_monograph(x)],
+           "missing_generics": [x.strip() for x, gm in zip(p.generic.split("+"), gens) if not gm or not _has_monograph(gm)],
+           **knowledge.product_extras(p)}
     if request.args.get("live") != "0":
         out["live_info"] = live_api.get_live_drug_monograph(p.generic.split("+")[0].strip())
     return jsonify(out)
+
+
+def _has_monograph(gm):
+    """Name-only generic rows (created by catalogue imports) have no clinical text: treat them as no monograph."""
+    return any(getattr(gm, f) for f in ("indication_text", "indication", "side_effects", "precautions",
+                                         "contraindication_text", "interaction_text", "pharmacology", "drug_class"))
 
 
 @bp.get("/catalog/<int:pid>/live")

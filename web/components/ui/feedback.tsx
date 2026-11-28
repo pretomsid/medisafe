@@ -28,6 +28,7 @@ export const SEVERITY: Record<Severity, { label: string; tone: Tone; rank: numbe
   class_duplicate: { label: "Same drug class", tone: "amber", rank: 3, help: "Both medicines belong to the same drug class. Taking two of the same class is often unintended: check with your pharmacist." },
   moderate: { label: "Moderate", tone: "amber", rank: 3, help: "An interaction is recorded that may need monitoring or a change in timing." },
   low: { label: "Low", tone: "sky", rank: 2, help: "A minor interaction is recorded." },
+  ungraded: { label: "Interaction recorded, severity not graded", tone: "amber", rank: 2, help: "An interaction between these ingredients is recorded, but its severity is not graded. Ask your pharmacist." },
   documented: { label: "Mentioned in monograph", tone: "violet", rank: 1, help: "The medicine's monograph mentions the other medicine or its class. Severity is not graded." },
   unknown: { label: "No data", tone: "neutral", rank: 0, help: "No interaction record was found. This does not mean the combination is safe." },
 };

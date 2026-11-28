@@ -2,6 +2,7 @@
 
 Usage:  python scripts/e2e_smoke.py [http://127.0.0.1:5000]
 Creates two throwaway accounts, exercises the main flows, then deletes both accounts."""
+import atexit
 import random
 import sys
 import time
@@ -31,6 +32,16 @@ def check(name, cond, extra=""):
 
 s = requests.Session()
 email = f"e2e{random.randint(1000, 999999)}@medisafe.test"
+print(f"Test accounts: {email} and o{email} (deleted at the end, even if a check fails)")
+
+
+@atexit.register
+def cleanup():
+    """Delete both throwaway accounts however the run ends (a failed check or a crash included)."""
+    for e in (email, "o" + email):
+        c = requests.Session()
+        if c.post(BASE + "/api/auth/login", json={"email": e, "password": "Testpass123"}).status_code == 200:
+            c.delete(BASE + "/api/user", json={"password": "Testpass123"})
 for path in ["/", "/features/", "/login/", "/register/", "/app/", "/app/upload/", "/app/review/", "/admin/", "/app/report/"]:
     r = requests.get(BASE + path)
     check(f"page {path}", r.status_code == 200 and "<html" in r.text[:500].lower(), r.status_code)

@@ -21,6 +21,8 @@ export function MedicineRow({ m, href, right }: { m: CatalogItem & { unit_price?
         <div className="hidden text-right sm:block">
           <p className="text-sm font-semibold text-ink">{m.unit_price != null ? taka(m.unit_price) : taka(m.price)}</p>
           <p className="text-xs text-slate-400">{m.unit_price != null && m.unit ? UNIT_LABEL[m.unit] ?? m.unit : "listed price"}</p>
+          {m.price_status === "date_unknown" && !m.is_demo && <p className="text-[11px] text-amber-800">price date unknown</p>}
+          {m.price_status === "outdated" && !m.is_demo && <p className="text-[11px] text-amber-800">price outdated</p>}
         </div>
       )}
       {href && <ChevronRight className="size-4 shrink-0 text-slate-300 group-hover:text-brand-500" />}

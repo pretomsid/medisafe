@@ -8,6 +8,7 @@ import http.cookiejar
 import json
 import logging
 import re
+import time
 import urllib.parse
 import urllib.request
 
@@ -45,6 +46,17 @@ _INTERACTION_CACHE = {}
 _DRUG_INFO_CACHE = {}
 _DDINTER_CACHE = {}
 _DDINTER_ID_CACHE = {}
+_FAILURES = {}          # service -> time of the last network failure (so "no answer" isn't shown as "no record")
+
+
+def _failed(service):
+    _FAILURES[service] = time.time()
+
+
+def recently_failed(service, within=300):
+    """True when the service failed in the last `within` seconds (timeouts, errors, blocked network)."""
+    t = _FAILURES.get(service)
+    return bool(t and time.time() - t < within)
 
 
 def _clean_term(term: str) -> str:
@@ -129,6 +141,7 @@ def get_ddinter_drug_id(drug_name: str):
                             _DDINTER_ID_CACHE[clean] = res
                             return res
         except Exception as e:
+            _failed("ddinter")
             logger.debug("DDInter ID lookup error for %s: %s", v, e)
 
     _DDINTER_ID_CACHE[clean] = (None, None)
@@ -220,6 +233,7 @@ def check_ddinter_live_interaction(drug_a: str, drug_b: str):
                 _DDINTER_CACHE[pair_key] = result
                 return result
     except Exception as e:
+        _failed("ddinter")
         logger.debug("DDInter checker error for %s + %s: %s", drug_a, drug_b, e)
 
     _DDINTER_CACHE[pair_key] = None

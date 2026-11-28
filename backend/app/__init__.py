@@ -22,6 +22,11 @@ def _add_missing_columns():
                     ddl = col.type.compile(dialect=db.engine.dialect)
                     with db.engine.begin() as conn:
                         conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
+            for idx in table.indexes:           # indexes added to existing tables later (create_all skips them)
+                try:
+                    idx.create(db.engine, checkfirst=True)
+                except Exception:
+                    pass
     except Exception:
         pass
 
@@ -41,6 +46,8 @@ def create_app(config=Config):
     app.register_blueprint(admin.public)
     app.register_blueprint(assistant.bp)
     app.register_blueprint(prices.bp)
+    from . import knowledge
+    app.register_blueprint(knowledge.bp)
     from . import ratelimit
     app.before_request(ratelimit.check)
     app.cli.add_command(admin.create_admin_command)
@@ -51,6 +58,13 @@ def create_app(config=Config):
     from . import api_doc, schema_doc
     app.cli.add_command(schema_doc.export_schema_command)
     app.cli.add_command(api_doc.export_api_docs_command)
+    from . import catalog_import
+    app.cli.add_command(catalog_import.import_hf_catalog_command)
+    from . import ddinter_import
+    app.cli.add_command(ddinter_import.import_ddinter_command)
+    app.cli.add_command(ddinter_import.map_ingredients_command)
+    from .sources import oushodh as oushodh_source
+    app.cli.add_command(oushodh_source.sync_oushodh_command)
 
     with app.app_context():
         from sqlalchemy import event

@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
   History, ClipboardList, Bot, BookOpenText, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
-  FileUp, Bell, Gauge, PenLine, type LucideIcon,
+  FileUp, Bell, Gauge, PenLine, ClipboardCheck, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; description?: string };
@@ -51,6 +51,7 @@ export const ADMIN_MENUS: NavMenu[] = [
       { href: "/admin/manufacturers/", label: "Manufacturers", icon: Building2, description: "Companies and renames" },
       { href: "/admin/generics/", label: "Generics", icon: Tags, description: "Ingredients and monographs" },
       { href: "/admin/import/", label: "Data import", icon: FileUp, description: "Load the new dataset (CSV)" },
+      { href: "/admin/data-review/", label: "Data sources & review", icon: ClipboardCheck, description: "Imports, matches, duplicates, verification" },
     ],
   },
   {

@@ -18,7 +18,8 @@ AUTH_LABEL = {"public": "Public", "login": "Logged in", "admin": "Admin"}
 GROUPS = {"auth": "Accounts and sign-in", "data": "Profile, medicines, records, catalogue",
           "prescriptions": "Prescriptions", "interactions": "Interactions and safety report",
           "schedule": "Schedule, doses and reminders", "prices": "Prices", "assistant": "AI assistant",
-          "admin": "Admin", "data_reports": "Reported issues and site text"}
+          "admin": "Admin", "knowledge": "Medicine knowledge base and data review",
+          "data_reports": "Reported issues and site text"}
 
 
 # Endpoints whose view has no docstring are described here.
@@ -96,6 +97,15 @@ SUMMARIES = {
     "GET /api/admin/audit": "Audit log of every admin change (?entity=).",
     "GET /api/admin/data-status": "Catalogue counts, connected models and the CSV import schemas.",
     "POST /api/admin/demo-data": "Load or remove the labelled DEMO catalogue.",
+    "GET /api/generics/{gid}/brands": "Catalogue products that contain this ingredient.",
+    "GET /api/admin/import-runs": "Import history: source, file, checksum, counts and errors of every dataset import (?kind=).",
+    "GET /api/admin/review/ingredients": "Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first.",
+    "PUT /api/admin/review/ingredients/{gid}": "Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged.",
+    "GET /api/admin/review/duplicates": "Suspected duplicate products: same brand, strength, form and manufacturer.",
+    "GET /api/admin/review/prices": "Products whose latest prices from different sources disagree.",
+    "GET /api/admin/review/verification": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
+    "PUT /api/admin/products/{pid}/verification": "Set a product's registry status; 'verified_registry' needs the registry reference that was checked.",
+    "GET /api/admin/sources": "Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry.",
     "PUT /api/admin/content/{key}": "Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about).",
 }
 PARAM = re.compile(r"<(?:([a-z]+)(?:\(([^)]*)\))?:)?([a-z_]+)>")
