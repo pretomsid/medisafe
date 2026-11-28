@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-89 endpoints.
+98 endpoints.
 
 
 ## Accounts and sign-in
@@ -138,6 +138,20 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `GET` | `/api/admin/stats` | Admin | Platform statistics: users, prescriptions, catalogue size, top searches, reading results, 14-day series. |
 | `GET` | `/api/admin/users` | Admin | List accounts (name, email, role and counts only; no health data). ?q=, ?role= |
 | `PUT` | `/api/admin/users/{uid}` | Admin | Change an account's role or disable/enable it (not your own). |
+
+## Medicine knowledge base and data review
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/admin/import-runs` | Admin | Import history: source, file, checksum, counts and errors of every dataset import (?kind=). |
+| `PUT` | `/api/admin/products/{pid}/verification` | Admin | Set a product's registry status; 'verified_registry' needs the registry reference that was checked. |
+| `GET` | `/api/admin/review/duplicates` | Admin | Suspected duplicate products: same brand, strength, form and manufacturer. |
+| `GET` | `/api/admin/review/ingredients` | Admin | Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first. |
+| `PUT` | `/api/admin/review/ingredients/{gid}` | Admin | Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged. |
+| `GET` | `/api/admin/review/prices` | Admin | Products whose latest prices from different sources disagree. |
+| `GET` | `/api/admin/review/verification` | Admin | Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found). |
+| `GET` | `/api/admin/sources` | Admin | Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry. |
+| `GET` | `/api/generics/{gid}/brands` | Logged in | Catalogue products that contain this ingredient. |
 
 ## Reported issues and site text
 

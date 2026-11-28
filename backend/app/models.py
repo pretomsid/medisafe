@@ -117,6 +117,18 @@ PRICE_SNAPSHOT_SOURCE = "Imported dataset (listed price, not live)"
 PRICE_SNAPSHOT_DATE = ""
 
 
+PRICE_STALE_DAYS = 180
+
+
+def price_status(updated):
+    """"date_unknown" (no price date at the source), "outdated" (older than PRICE_STALE_DAYS) or "dated"."""
+    try:
+        d = date.fromisoformat(str(updated)[:10])
+    except (TypeError, ValueError):
+        return "date_unknown"
+    return "outdated" if (date.today() - d).days > PRICE_STALE_DAYS else "dated"
+
+
 class Product(db.Model):
     """Medicine catalogue (shared by all users). Filled by the CSV import pipeline (seed.py) or by admins.
     is_demo marks the fictional demo catalogue, which the UI always badges as DEMO."""
@@ -155,7 +167,8 @@ class Product(db.Model):
                 "price_source": self.price_source or PRICE_SNAPSHOT_SOURCE,
                 "price_updated": self.price_updated or PRICE_SNAPSHOT_DATE, "is_demo": bool(self.is_demo),
                 "dgda_status": self.dgda_status or "unverified", "dgda_ref": self.dgda_ref or "",
-                "dgda_checked_at": self.dgda_checked_at or "", "data_source": self.source or ""}
+                "dgda_checked_at": self.dgda_checked_at or "", "data_source": self.source or "",
+                "price_status": price_status(self.price_updated)}
 
 
 class PriceRecord(db.Model):

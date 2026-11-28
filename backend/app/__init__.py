@@ -46,6 +46,8 @@ def create_app(config=Config):
     app.register_blueprint(admin.public)
     app.register_blueprint(assistant.bp)
     app.register_blueprint(prices.bp)
+    from . import knowledge
+    app.register_blueprint(knowledge.bp)
     from . import ratelimit
     app.before_request(ratelimit.check)
     app.cli.add_command(admin.create_admin_command)

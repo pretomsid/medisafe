@@ -2936,6 +2936,321 @@
         ]
       }
     },
+    "/api/admin/import-runs": {
+      "get": {
+        "summary": "Import history: source, file, checksum, counts and errors of every dataset import (?kind=).",
+        "description": "Import history: source, file, checksum, counts and errors of every dataset import (?kind=).",
+        "operationId": "knowledge.import_runs_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/products/{pid}/verification": {
+      "put": {
+        "summary": "Set a product's registry status; 'verified_registry' needs the registry reference that was checked.",
+        "description": "Set a product's registry status; 'verified_registry' needs the registry reference that was checked.",
+        "operationId": "knowledge.set_verification_put",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/review/duplicates": {
+      "get": {
+        "summary": "Suspected duplicate products: same brand, strength, form and manufacturer.",
+        "description": "Suspected duplicate products: same brand, strength, form and manufacturer.",
+        "operationId": "knowledge.review_duplicates_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/review/ingredients": {
+      "get": {
+        "summary": "Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first.",
+        "description": "Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first.",
+        "operationId": "knowledge.review_ingredients_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/review/ingredients/{gid}": {
+      "put": {
+        "summary": "Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged.",
+        "description": "Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged.",
+        "operationId": "knowledge.review_ingredient_put",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/review/prices": {
+      "get": {
+        "summary": "Products whose latest prices from different sources disagree.",
+        "description": "Products whose latest prices from different sources disagree.",
+        "operationId": "knowledge.review_prices_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/review/verification": {
+      "get": {
+        "summary": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
+        "description": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
+        "operationId": "knowledge.review_verification_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/sources": {
+      "get": {
+        "summary": "Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry.",
+        "description": "Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry.",
+        "operationId": "knowledge.sources_status_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/generics/{gid}/brands": {
+      "get": {
+        "summary": "Catalogue products that contain this ingredient.",
+        "description": "Catalogue products that contain this ingredient.",
+        "operationId": "knowledge.generic_brands_get",
+        "tags": [
+          "Medicine knowledge base and data review"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/content/{key}": {
       "get": {
         "summary": "Public: the edited text, or null so the website shows its built-in text.",

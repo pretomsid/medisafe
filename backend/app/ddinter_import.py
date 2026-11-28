@@ -122,7 +122,8 @@ def ddinter_drugs_from_db():
                                     KnownInteraction.generic_b).filter(KnownInteraction.source == SOURCE):
         ia, ib = (x or "|").split("|", 1)
         names[ia], names[ib] = a, b
-    return names
+    # records store lower case for lookups; DDInter writes names in sentence case ("Acetylsalicylic acid")
+    return {i: n[:1].upper() + n[1:] for i, n in names.items()}
 
 
 def map_ingredients(drugs):
