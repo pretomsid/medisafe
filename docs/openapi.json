@@ -3150,8 +3150,8 @@
     },
     "/api/admin/review/verification": {
       "get": {
-        "summary": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
-        "description": "Products by DGDA registry status (?status=unverified, listed_oushodh, verified_registry or not_found).",
+        "summary": "Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh).",
+        "description": "Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh).",
         "operationId": "knowledge.review_verification_get",
         "tags": [
           "Medicine knowledge base and data review"

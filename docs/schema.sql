@@ -3,6 +3,19 @@
 -- The app creates these tables itself on start-up (db.create_all); this file documents them.
 
 
+-- dgda_registry_entry: One concept of the DGDA registered-drugs FHIR ValueSet, exactly as published (code, display, system).
+CREATE TABLE dgda_registry_entry (
+    id SERIAL NOT NULL,
+    code VARCHAR(120) NOT NULL,
+    display VARCHAR(500),
+    system VARCHAR(255),
+    valueset_url VARCHAR(255),
+    valueset_version VARCHAR(60),
+    retrieved_at VARCHAR(25),
+    PRIMARY KEY (id),
+    UNIQUE (code)
+);
+
 -- food_interaction: Published food/drink interaction for an ingredient (e.g. alcohol, grapefruit, dairy), with a source.
 CREATE TABLE food_interaction (
     id SERIAL NOT NULL,
@@ -88,7 +101,11 @@ CREATE TABLE product (
     dgda_ref VARCHAR(120),
     dgda_checked_at VARCHAR(25),
     oushodh_id VARCHAR(64),
-    PRIMARY KEY (id)
+    therapeutic_class VARCHAR(255),
+    superseded_by INTEGER,
+    supersede_reason VARCHAR(160),
+    PRIMARY KEY (id),
+    FOREIGN KEY(superseded_by) REFERENCES product (id) ON DELETE SET NULL
 );
 CREATE INDEX ix_product_brand ON product (brand);
 CREATE INDEX ix_product_form ON product (form);
@@ -97,6 +114,7 @@ CREATE INDEX ix_product_is_demo ON product (is_demo);
 CREATE INDEX ix_product_oushodh_id ON product (oushodh_id);
 CREATE INDEX ix_product_source_id ON product (source_id);
 CREATE INDEX ix_product_source_record ON product (source, source_id);
+CREATE INDEX ix_product_superseded_by ON product (superseded_by);
 
 -- rate_counter: Requests in one rate-limit window (ratelimit.py). Holds no request content, only a bucket and user id / IP.
 CREATE TABLE rate_counter (
@@ -170,6 +188,31 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX ix_audit_log_admin_id ON audit_log (admin_id);
 CREATE INDEX ix_audit_log_created ON audit_log (created);
+
+-- clinical_info: Clinical label text for one product, exactly as the source gives it (never generated or merged).
+CREATE TABLE clinical_info (
+    id SERIAL NOT NULL,
+    product_id INTEGER NOT NULL,
+    source VARCHAR(160) NOT NULL,
+    source_url VARCHAR(500),
+    retrieved_at VARCHAR(25),
+    license VARCHAR(160),
+    license_status VARCHAR(20),
+    indications TEXT,
+    composition TEXT,
+    pharmacology TEXT,
+    dosage TEXT,
+    interaction TEXT,
+    contraindications TEXT,
+    side_effects TEXT,
+    pregnancy_lactation TEXT,
+    precautions TEXT,
+    overdose TEXT,
+    storage TEXT,
+    PRIMARY KEY (id),
+    UNIQUE (product_id),
+    FOREIGN KEY(product_id) REFERENCES product (id) ON DELETE CASCADE
+);
 
 -- data_report: A patient's report that some medicine information looks wrong. Reviewed by admins.
 CREATE TABLE data_report (

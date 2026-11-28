@@ -14,7 +14,7 @@ This guide is for the team members who will add the new dataset and models. It e
 
 | Area | What it uses now |
 |---|---|
-| Medicine catalogue (search, prices, brands) | **21,712 products** from the Hugging Face *all-Bangladeshi-medicines* dataset (CC-BY-2.0), each with its ingredients, provenance and an "unverified" registry status; listed prices have **no date** and are labelled so. The 12 fictional DEMO products are still loaded until removed (`flask demo-data remove`). |
+| Medicine catalogue (search, prices, brands) | **BDDrugBank v1.0.0** (24,725 products, MedEx snapshot of 27 Sep 2025, CC BY 4.0, label-text rights under review) as the primary catalogue, plus 1,762 products found only in the Hugging Face dataset; HF duplicates are superseded. Prices are dated and labelled "outdated". The 12 fictional DEMO products are still loaded until removed (`flask demo-data remove`). See `docs/FREE_FIRST_DATA_REPORT.md`. |
 | Medicine information | Imported monographs (none: the datasets carry no clinical text), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
 | Interaction checks | Duplicate-ingredient rule, allergy/condition screening, admin records, **160,235 local DDInter 2.0 records** (CC BY-NC-SA 4.0) for every ingredient pair, and the **live DDInter and OpenFDA** checks as a cross-check |
 | Reading prescriptions | Gemini/Claude vision (when a key is set), otherwise browser OCR plus line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
