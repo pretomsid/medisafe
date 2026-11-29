@@ -33,7 +33,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `GET` | `/api/catalog/{pid}` | Logged in | One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup. |
 | `GET` | `/api/catalog/{pid}/live` | Logged in | Live monograph for the product's first generic. |
 | `GET` | `/api/catalog/forms` | Logged in | Dosage forms in the catalogue, most common first. |
-| `GET` | `/api/medicine-info` | Logged in | Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. |
+| `GET` | `/api/medicine-info` | Logged in | Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. A brand name (e.g. "Napa") is resolved to its generic through the catalogue and returned in `brand`. |
 | `GET` | `/api/meds` | Logged in | The user's medicines (current and previous). |
 | `POST` | `/api/meds` | Logged in | Add a medicine to My medicines; returns allergy/condition/duplicate warnings. |
 | `DELETE` | `/api/meds/{mid}` | Logged in | Delete a medicine from the list. |

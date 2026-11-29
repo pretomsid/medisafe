@@ -842,6 +842,22 @@ def test_medicine_info_uses_live_label(client, monkeypatch):
     assert client.get("/api/medicine-info?name=ab").status_code == 400
 
 
+def test_medicine_info_accepts_brand_name(client, monkeypatch):
+    from app.ai import live_api
+    asked = []
+    monkeypatch.setattr(live_api, "get_openfda_label", lambda g: asked.append(g) or {"generic": g, "found": False, "sections": []})
+    register(client)
+    for text in ("beta", "Beta 500 mg"):  # a brand, with or without its strength
+        d = client.get("/api/medicine-info", query_string={"name": text}).get_json()
+        assert d["name"] == "Paracetamol" and d["brand"]["brand"] == "Beta" and d["brand"]["generics"] == ["Paracetamol"]
+        assert d["products"][0]["brand"] == "Beta"  # the brand typed comes first
+    assert asked[-1] == "Paracetamol"  # the label is looked up for the generic, not the brand
+    d = client.get("/api/medicine-info?name=Paracetamol").get_json()
+    assert d["brand"] is None and d["name"] == "Paracetamol"
+    d = client.get("/api/medicine-info?name=Notabrandxyz").get_json()
+    assert d["brand"] is None and d["products"] == []
+
+
 def test_assistant_without_key_shows_records_only(client, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

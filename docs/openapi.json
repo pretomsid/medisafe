@@ -360,8 +360,8 @@
     },
     "/api/medicine-info": {
       "get": {
-        "summary": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label.",
-        "description": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label.",
+        "summary": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. A brand name (e.g. \"Napa",
+        "description": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. A brand name (e.g. \"Napa\") is resolved to its generic through the catalogue and returned in `brand`.",
         "operationId": "data.medicine_info_get",
         "tags": [
           "Profile, medicines, records, catalogue"

@@ -402,6 +402,11 @@ export interface MedicineInfo {
   food?: FoodRecord[];
   /** sentences from the FDA label that mention food, meals, alcohol … (quoted) */
   label_food?: string[];
+  /** set when the text typed was a brand name: the catalogue products and the generic(s) they contain */
+  brand?: { query: string; brand: string; generics: string[];
+    products: { id: number; generic: string; strength?: string | null; form?: string | null; maker?: string | null }[] } | null;
+  /** the separate ingredients when `name` is a combination ("Paracetamol + Caffeine") */
+  ingredients?: string[];
 }
 
 export interface ModelStatus { connected: boolean; note: string }
