@@ -1,7 +1,7 @@
-"""Free prescription reader, part 2: OCR text -> candidate medicines.
+"""Prescription text -> candidate medicines.
 
-OCR itself runs in the user's browser (Tesseract.js), so no paid API and no key are needed, and the photo never
-leaves the device. This module only receives the recognised *text* and finds medicines in it by:
+The text comes from OCRia-nano-1 on the server (ocria.py) or is typed by the patient. No paid API or key is
+needed. This module finds medicines in the text by:
   1. a registered medicine-name recogniser (set_recogniser; none yet: the old model was removed),
   2. matching words against the medicine catalogue (whatever has been imported, or the demo catalogue),
   3. otherwise, recognising lines that look like prescription lines ("Tab. X 500 mg 1+0+1 7 days").
@@ -16,9 +16,42 @@ STOP = {"tablet", "tablets", "capsule", "capsules", "syrup", "daily", "after", "
         "doctor", "advice", "water", "fever", "pain", "cold", "drops", "cream", "ointment", "injection", "tabs",
         "this", "that", "from", "have", "years", "year", "male", "female", "weight", "phone", "address", "hospital",
         "clinic", "chamber", "signature", "regd", "mbbs", "nutrition", "diet", "follow", "review", "visit", "test"}
-STRENGTH = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|µg|g|ml|iu)\b", re.I)
+# \b starts a number only at its first digit, so a long run of digits is scanned once, not once per digit.
+STRENGTH_RE = re.compile(r"\b(\d+(?:\.\d+)?)[ \t]*(mg|mcg|µg|g|ml|iu)\b", re.I)
+_GLUED = re.compile(r"(?<=[A-Za-z])(?=\d)")
+
+
+class _Strength:
+    """STRENGTH.search(line): also finds a strength glued to the name ("Napa500mg") by searching a copy of the line
+    with a space between a letter and a digit."""
+    @staticmethod
+    def search(line):
+        return STRENGTH_RE.search(_GLUED.sub(" ", line or ""))
+
+
+STRENGTH = _Strength()
 FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|bid|tds|tid|qid|od|sos|stat|hs)\b|"
                   r"\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
+# OCR often reads the digit 0 as the letter O ("O+0+1"). Only inside the strict a+b+c notation, with at least one
+# real digit, is O read back as 0; such a line is marked uncertain so the patient checks it against the paper.
+# Spaces are bounded ({0,3}) so a long run of characters can never make the search slow.
+OCR_FREQ = re.compile(r"(?<![A-Za-z0-9])([0-9Oo])[ \t]{0,3}([+\-])[ \t]{0,3}([0-9Oo])[ \t]{0,3}\2[ \t]{0,3}([0-9Oo])"
+                      r"(?:[ \t]{0,3}\2[ \t]{0,3}([0-9Oo]))?(?![A-Za-z0-9])")
+
+
+def _freq(line, ocr=True):
+    """(frequency as written, or corrected from OCR's O/0 mix-up; True when it was corrected).
+    ocr=False (typed text): only what was written."""
+    m = FREQ.search(line)
+    if m:
+        return m.group(0), False
+    m = OCR_FREQ.search(line) if ocr else None
+    if m and any(c and c.isdigit() for c in m.groups()):
+        parts = [c for c in (m.group(1), m.group(3), m.group(4), m.group(5)) if c]
+        return m.group(2).join(c.replace("O", "0").replace("o", "0") for c in parts), True
+    return None, False
+
+
 DOSE = re.compile(r"\b(\d+(?:\.\d+)?|half|one|two)\s*(tab(?:let)?s?|cap(?:sule)?s?|ml|tsp|drops?)\b", re.I)
 DURATION = re.compile(r"\b(?:for\s+)?(\d+)\s*(days?|weeks?|months?)\b", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
@@ -38,9 +71,10 @@ MED_PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s
                         r"drops?|oint(?:ment)?|cream|gel|inh(?:aler)?|sachet)\b\.?", re.I)
 
 
-def _line_candidate(line):
+def _line_candidate(line, ocr=True):
     """A line that looks like a prescription line becomes an (uncertain) medicine, without any catalogue."""
-    strength, freq, dur, dose = STRENGTH.search(line), FREQ.search(line), DURATION.search(line), DOSE.search(line)
+    strength, dur, dose = STRENGTH.search(line), DURATION.search(line), DOSE.search(line)
+    freq, _ = _freq(line, ocr)
     # a "Tab./Cap./Syp." prefix alone isn't enough ("Tablets are kept dry"): it needs dosing details too
     if not ((MED_PREFIX.match(line) and (strength or freq or dur or dose)) or (strength and (freq or dur))):
         return None
@@ -50,12 +84,13 @@ def _line_candidate(line):
     if len(name) < 3 or name.lower() in STOP:
         return None
     return {"name": name, "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
-            "dose": dose.group(0) if dose else None, "frequency": freq.group(0) if freq else None,
+            "dose": dose.group(0) if dose else None, "frequency": freq,
             "duration": dur.group(0) if dur else None, "raw": line.strip()[:200], "uncertain": True}
 
 
-def find_medicines(text, brands, limit=30):
-    """text: OCR output. brands: {lowercase brand: canonical brand} (may be empty). Returns medicine dicts."""
+def find_medicines(text, brands, limit=30, ocr=True):
+    """text: OCR output. brands: {lowercase brand: canonical brand} (may be empty). Returns medicine dicts.
+    ocr=False for text the user typed: OCR corrections (O read back as 0) are not applied."""
     if _recogniser:
         return _recogniser(text)[:limit]
     found, seen = [], set()
@@ -88,24 +123,39 @@ def find_medicines(text, brands, limit=30):
                 continue
             seen.add(low)
             strength = STRENGTH.search(line)
-            freq = FREQ.search(line)
+            freq, corrected = _freq(line, ocr)
             dose = DOSE.search(line)
             dur = DURATION.search(line)
             found.append({"name": brands[low],
                           "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
                           "dose": dose.group(0) if dose else None,
-                          "frequency": freq.group(0) if freq else None,
+                          "frequency": freq,
                           "duration": dur.group(0) if dur else None,
                           "raw": line.strip()[:200],
-                          "uncertain": True if fuzzy else False})
+                          "uncertain": bool(fuzzy or corrected)})
             if len(found) >= limit:
                 return found
-        if not hits and (cand := _line_candidate(line)) and cand["name"].lower() not in seen:
+        if not hits and (cand := _line_candidate(line, ocr)) and cand["name"].lower() not in seen:
             seen.add(cand["name"].lower())
             found.append(cand)
             if len(found) >= limit:
                 return found
     return found
+
+
+RX_LINE = re.compile(r"^\s*(?:\d+\s*[\.\):]\s*\S|(?:tab|cap|syp|syr|susp|inj|drops?)\b)", re.I)
+
+
+def medicine_line_count(text):
+    """How many lines look like medicine lines ("1) ...", "Tab. ...") whatever the reader made of the words.
+    Used to tell whether a reading found every medicine on the prescription."""
+    return sum(1 for line in (text or "").splitlines() if RX_LINE.match(line) and re.search(r"[A-Za-z]{3}", line))
+
+
+def reading_is_complete(text, meds):
+    """True when every medicine line gave a medicine and every medicine has a schedule as written. False for a
+    partial reading (typical of handwriting): some lines missed or schedules garbled ("1+0H1", "O+OM")."""
+    return bool(meds) and len(meds) >= medicine_line_count(text) and all(m.get("frequency") for m in meds)
 
 
 def parse_manual(text, brands, limit=30):
@@ -116,7 +166,7 @@ def parse_manual(text, brands, limit=30):
         line = raw.strip()
         if len(line) < 2:
             continue
-        hits = find_medicines(line, brands)[:1]          # one medicine per typed line
+        hits = find_medicines(line, brands, ocr=False)[:1]   # one medicine per typed line
         if not hits:
             clean = PREFIX.sub("", line, count=1)
             m = re.match(r"[A-Za-z][A-Za-z\-\. ]*?(?=\s+\d|\s*[,;(]|\s*$)", clean)

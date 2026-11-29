@@ -187,7 +187,7 @@ export default function Landing() {
             text="A layered check that always prefers verified data, and tells you which layer an answer came from." />
           <div className="mt-12 grid gap-4 lg:grid-cols-5">
             {[
-              ["Read", "Text is read from your photo, in your browser or by an AI reader if one is configured."],
+              ["Read", "Text is read from your photo or PDF on the server by the OCRia-nano-1 reader."],
               ["Match", "Each name is matched to the medicine catalogue; anything unclear is flagged for you to check."],
               ["Confirm", "You review and correct the list. Unmatched names are kept as you typed them."],
               ["Check", "Pairs are checked against DDInter, monographs and duplicate-ingredient rules."],

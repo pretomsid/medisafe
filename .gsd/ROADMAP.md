@@ -33,6 +33,7 @@ updated: 2026-11-29
 | 6 | Tests and report | full test run, `docs/PRIORITY_1_FINAL_REPORT.md` | ✅ done |
 
 ## Approval gates
-- Removing the DEMO products (after the real import) — confirm with the owner first.
+- ~~Removing the DEMO products (after the real import) — confirm with the owner first.~~ Done 2026-11-29 with the
+  owner's approval: real HF + DDInter import run locally first, then `flask demo-data remove` (12 removed).
 - Any import into Neon (production) — separate approval and `DATABASE_URL` from the owner.
 - Untracking `backend/instance/medisafe.db` from git — owner's decision.

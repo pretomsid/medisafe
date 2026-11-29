@@ -10,7 +10,7 @@ Integration hooks (see docs/AI_INTEGRATION.md):
   * Equivalent-brand ranker  -> MODELS["alternatives"] (optional re-ranking of database matches)
 
 Live external APIs that stay connected: live_api.py (DDInter, OpenFDA, RxNav, DailyMed) and
-prescription_extract.py (Gemini / Claude vision readers).
+ocria.py (OCRia-nano-1 prescription OCR) and gemini.py (assistant).
 """
 
 # Registry of plugged-in models. Empty means "not connected"; /api/model-info reports this honestly.

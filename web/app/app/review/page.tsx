@@ -6,14 +6,13 @@ import { FileText, Keyboard, RefreshCw, ScanSearch } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/field";
 import { Alert, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
+import { MedicineListInput } from "@/components/prescription/medicine-list-input";
 import { ReviewEditor, type Header } from "@/components/prescription/review-editor";
 import { api, type Warning } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { ocrImage } from "@/lib/ocr";
 import type { Draft, DraftItem, PrescriptionDetail, RecordItem } from "@/lib/types";
 import { todayISO } from "@/lib/utils";
 
@@ -51,17 +50,11 @@ function NothingFound({ rec, draft, onUpdated }: { rec: Rec; draft: Draft; onUpd
     try { await api.readText(rec.id, text, true); onUpdated(); } catch (e) { toast.error(e); } finally { setBusy(""); }
   }
   async function retry() {
-    setBusy("Trying the AI reader…");
+    setBusy("Reading the prescription again…");
     try {
-      const r = await api.readRecord(rec.id).catch(() => null);
-      if (r?.extracted?.status === "ok" && r.extracted.medicines?.length) return onUpdated();
-      if (/\.pdf$/i.test(rec.file)) throw new Error("No AI reader is available for PDFs on this server. Type the medicines instead.");
-      setBusy("Reading the photo in your browser…");
-      const blob = await fetch(api.recordInlineUrl(rec.id), { credentials: "include" }).then((r) => r.blob());
-      const t = await ocrImage(blob, (m) => setBusy(m));
-      const r2 = await api.readText(rec.id, t || " ");
-      if (r2.extracted?.status === "ok") onUpdated();
-      else throw new Error(r2.extracted?.message || "No medicine names were recognised.");
+      const r = await api.readRecord(rec.id);
+      if (r.extracted?.status === "ok" && r.extracted.medicines?.length) onUpdated();
+      else throw new Error(r.extracted?.message || "No medicine names were recognised.");
     } catch (e) { toast.error(e); } finally { setBusy(""); }
   }
   return (
@@ -69,8 +62,9 @@ function NothingFound({ rec, draft, onUpdated }: { rec: Rec; draft: Draft; onUpd
       <CardHeader icon={<ScanSearch className="size-4.5" />} title="We couldn't read the medicines automatically"
         description={draft.message || "This often happens with handwriting or unclear photos. Nothing was guessed."} />
       <CardBody className="space-y-4">
-        <Textarea label="Type the medicines from the prescription, one per line" rows={6} value={text} onChange={(e) => setText(e.target.value)}
-          placeholder={"Napa 500 mg 1+0+1 7 days\nSeclo 20 mg 1+0+0"} maxLength={5000} />
+        <MedicineListInput label="Type the medicines from the prescription, one per line" rows={6} value={text} onChange={setText}
+          placeholder={"Napa 500 mg 1+0+1 7 days\nSeclo 20 mg 1+0+0"}
+          hint="Look at the photo beside this box. Matching medicines from the catalogue appear as you type a name." />
         <div className="flex flex-wrap gap-2">
           <Button onClick={typed} loading={busy === "Saving…"}><Keyboard className="size-4" /> Continue with typed list</Button>
           {rec.has_file && <Button variant="outline" onClick={retry} loading={!!busy && busy !== "Saving…"}><RefreshCw className="size-4" /> Try reading again</Button>}
@@ -119,7 +113,7 @@ function FromRecord({ id }: { id: number }) {
 
   return (
     <>
-      <PageHeader eyebrow={d.engine ? `Read by: ${d.engine === "browser-ocr" ? "in-browser reader" : d.engine === "manual" ? "typed list" : d.engine}` : undefined}
+      <PageHeader eyebrow={d.engine ? `Read by: ${d.engine === "manual" ? "typed list" : d.engine}` : undefined}
         title="Review your prescription"
         description="Compare each line with the paper and correct anything that's wrong. Only what you confirm is saved." />
       {!d.items.length && !manual ? (

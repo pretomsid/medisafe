@@ -9,12 +9,12 @@ import {
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/field";
+import { Input } from "@/components/ui/field";
 import { Alert, Disclaimer } from "@/components/ui/feedback";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { MedicineListInput } from "@/components/prescription/medicine-list-input";
 import { api, uploadWithProgress } from "@/lib/api";
-import { ocrImage } from "@/lib/ocr";
 import { cn, todayISO } from "@/lib/utils";
 
 const MAX = 10 * 1024 * 1024;
@@ -70,27 +70,15 @@ export default function UploadPage() {
       patch(j.key, { stage: "failed", message: e instanceof Error ? e.message : "Upload failed" });
       return null;
     }
-    let ex = rec.extracted;
+    const ex = rec.extracted;
     if (ex?.status === "ok" && ex.medicines?.length) {
-      patch(j.key, { stage: "done", recordId: rec.id, found: ex.medicines.length, message: `Read by the AI reader: ${ex.medicines.length} medicines found` });
+      patch(j.key, { stage: "done", recordId: rec.id, found: ex.medicines.length, message: ex.engine === "ocria-1"
+        ? `Read by the handwriting reader (OCRia-1): ${ex.medicines.length} medicines found. Check every line.`
+        : `Read on the server (OCRia-nano-1): ${ex.medicines.length} medicines found` });
       return rec.id;
     }
-    // no server reader (or it failed): read the photo in the browser
-    if (j.file.type.startsWith("image/")) {
-      patch(j.key, { stage: "reading", recordId: rec.id, message: "Reading the photo in your browser…" });
-      try {
-        const text = await ocrImage(j.file, (m) => patch(j.key, { message: m }));
-        const r2 = await api.readText(rec.id, text || " ");
-        ex = r2.extracted;
-        if (ex?.status === "ok" && ex.medicines?.length) {
-          patch(j.key, { stage: "done", found: ex.medicines.length, message: `${ex.medicines.length} medicines recognised` });
-          return rec.id;
-        }
-      } catch { /* fall through to manual */ }
-    }
-    patch(j.key, { stage: "manual", recordId: rec.id, message: j.file.type === "application/pdf"
-      ? "Saved. PDFs need the AI reader, so type the medicines on the next screen."
-      : "Saved, but no medicines could be recognised. You can type them on the next screen." });
+    patch(j.key, { stage: "manual", recordId: rec.id,
+      message: "Saved, but no medicines could be recognised. You can type them on the next screen." });
     return rec.id;
   }
 
@@ -195,7 +183,7 @@ export default function UploadPage() {
               </>
             ) : (
               <>
-                <Textarea label="Medicines, one per line" rows={7} value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={5000}
+                <MedicineListInput label="Medicines, one per line" rows={7} value={typed} onChange={setTyped}
                   placeholder={"Napa 500 mg 1+0+1 7 days\nSeclo 20 mg 1+0+0 before meal 14 days\nMontelukast 10 mg 0+0+1"}
                   hint="Brand or generic name, then strength, schedule (morning+noon+night) and duration if written. Unknown names are kept as typed." />
                 <Button size="lg" onClick={submitTyped} loading={typing}>Continue to review</Button>
@@ -216,7 +204,7 @@ export default function UploadPage() {
             </CardBody>
           </Card>
           <Alert tone="info" title="How reading works">
-            If an AI reader is configured on this server, it reads the file first. Otherwise the photo is read in your browser and only the text is sent. You check every line next.
+            The server reads the file with OCRia-nano-1, and handwriting with OCRia-1 if it is turned on. The medicines are matched to the catalogue and you check every line next.
           </Alert>
           <p className="flex gap-2 px-1 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0" /> Files are private to your account and never shared at a public link.</p>
           <Disclaimer className="px-1" />

@@ -45,11 +45,12 @@ New models plug in through `interactions.set_predictor`, `ai.text_match.set_reco
 | `app/schedule.py` | Daily schedule, dose logs, reminders and reminder notifications |
 | `app/interactions.py` | Interaction checks and safety report (duplicate rule, verified records, live APIs, model hook) |
 | `app/safety.py` | Allergy and condition screening |
-| `app/assistant.py` | Medicine assistant (Gemini/Claude, grounded in records and labels) |
+| `app/assistant.py` | Medicine assistant (Gemini, grounded in records and labels) |
+| `app/ai/gemini.py` | Gemini REST client with automatic model choice |
 | `app/admin.py` | Admin API, data import, demo data, audit log |
 | `app/seed.py` | CSV import pipeline, legacy clean-up, demo catalogue |
 | `app/pricing.py` | Package price parsing for per-unit comparison |
 | `app/rx_parse.py` | Conservative parsing of `1+0+1`, durations and meal timing |
 | `app/ai/live_api.py` | DDInter, OpenFDA, RxNav, DailyMed live integrations |
-| `app/ai/prescription_extract.py` | Gemini / Claude vision prescription reader |
+| `app/ai/ocria.py` | OCRia-nano-1 server-side OCR (no key) |
 | `app/ai/text_match.py` | OCR text → candidate medicines (recogniser hook, catalogue matching, line extraction) |

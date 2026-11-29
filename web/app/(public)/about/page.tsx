@@ -45,7 +45,7 @@ export default function About() {
               "Admins manage the medicine catalogue and can see account emails, but not your health records.",
               "Uploaded files are checked by content and stored privately, never at a public URL.",
               "Health details in your profile are optional. Leave out anything you don't want to share.",
-              "If an AI reader is enabled, the prescription image is sent to that provider only to read it.",
+              "Prescriptions are read on MediSafe's own server (OCRia-nano-1). Only if that fails and the handwriting reader is turned on, the image is sent to LlamaIndex (OCRia-1) to be read; they delete it after 48 hours.",
               "Delete any prescription, or your entire account and data, from Settings.",
             ].map((t) => (
               <li key={t} className="rounded-2xl bg-white p-5 text-[15px] leading-relaxed text-slate-600 ring-1 ring-slate-200/70">{t}</li>

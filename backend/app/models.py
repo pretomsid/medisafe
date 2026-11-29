@@ -316,7 +316,7 @@ class Prescription(db.Model):
     patient_name = db.Column(db.String(120))
     rx_date = db.Column(db.String(10), index=True)
     notes = db.Column(db.String(500))
-    source = db.Column(db.String(20))            # gemini / claude / browser-ocr / manual
+    source = db.Column(db.String(20))            # ocria-nano-1 / manual
     created = db.Column(db.DateTime, default=datetime.now)
     updated = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     items = db.relationship("PrescriptionItem", backref="prescription", cascade="all, delete-orphan",

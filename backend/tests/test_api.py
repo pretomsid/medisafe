@@ -31,8 +31,11 @@ def reset_login_limits():
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    """Tests never call the live APIs; tests that need them mock the specific function."""
+    """Tests never call the live APIs; tests that need them mock the specific function. The server-side OCR model
+    (OCRia-nano-1) is off here too; tests/test_ocria.py covers it."""
     from app.ai import live_api
+    monkeypatch.setenv("OCRIA_ENABLED", "0")
+    monkeypatch.delenv("LLAMA_CLOUD_API_KEY", raising=False)     # handwriting reader off; tests/test_llamaparse.py
     monkeypatch.setattr(live_api, "check_ddinter_live_interaction", lambda a, b: None)
     monkeypatch.setattr(live_api, "check_openfda_interaction", lambda a, b: None)
     monkeypatch.setattr(live_api, "get_live_drug_monograph", lambda g: {"generic": g, "source": "mock"})
@@ -241,25 +244,22 @@ def _upload_rx(client, **kw):
                        content_type="multipart/form-data")
 
 
-def test_prescription_without_api_key_is_unavailable_but_saved(client, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+def test_prescription_without_ocr_is_unavailable_but_saved(client):
+    """OCRia off (or not installed): the upload still succeeds and says why nothing was read."""
     register(client)
     r = _upload_rx(client)
     assert r.status_code == 201
-    assert r.get_json()["extracted"]["status"] == "unavailable"
+    ex = r.get_json()["extracted"]
+    assert ex["status"] == "unavailable" and "not installed" in ex["message"] and ex["medicines"] == []
     rid = r.get_json()["id"]
     assert client.get(f"/api/records/{rid}/file").data == PDF  # stored in DB, not just /tmp
 
 
 def test_prescription_extraction_and_import(client, monkeypatch):
-    from app.ai import prescription_extract as px
-    fake = {"status": "ok", "message": "", "doctor": "Dr. A", "date": "2024-05-01", "diagnosis": "Fever",
-            "medicines": [
-                {"name": "Alpha", "strength": "500 mg", "dose": "1 tablet", "frequency": "1+0+1", "duration": "5 days",
-                 "uncertain": False},
-                {"name": "Unknownol", "strength": None, "dose": "1", "frequency": "daily", "duration": None,
-                 "uncertain": True}]}
-    monkeypatch.setattr(px, "extract", lambda data, ext: dict(fake, medicines=[dict(m) for m in fake["medicines"]]))
+    from app.ai import ocria
+    monkeypatch.setattr(ocria, "available", lambda: True)
+    monkeypatch.setattr(ocria, "read_text", lambda data: (
+        "Dr. A\nTab. Alpha 500 mg 1 tablet 1+0+1 5 days\nTab. Unknownol 250 mg 0+0+1 3 days", None))
     register(client)
     r = _upload_rx(client).get_json()
     meds = r["extracted"]["medicines"]
@@ -295,21 +295,19 @@ def test_safety_report_combines_current_and_prescription_meds(client):
     assert client.post("/api/interactions/report", json={"extra": "x"}).status_code == 400
 
 
-def test_free_text_reader_matches_catalog(client, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_typed_list_for_an_unread_upload(client, monkeypatch):
+    """When a photo could not be read, the patient types the medicines; every typed name is kept."""
     register(client)
     rid = _upload_rx(client).get_json()["id"]
     out = client.post(f"/api/records/{rid}/read-text", json={
-        "text": "Dr. Rahman\nRx\n1. Tab. Alpha 500 mg  1+0+1  for 5 days\n2. Cap Beta 1 capsule twice daily\nWater daily"})
+        "text": "Alpha 500 mg  1+0+1  for 5 days\nBeta 1 capsule twice daily\nNewbrandol 10 mg", "manual": True})
     d = out.get_json()["extracted"]
     names = [m["name"] for m in d["medicines"]]
-    assert names == ["Alpha", "Beta"] and d["engine"] == "browser-ocr"
+    assert names == ["Alpha", "Beta", "Newbrandol"] and d["engine"] == "manual" and d["status"] == "ok"
     assert d["medicines"][0]["strength"] == "500 mg" and d["medicines"][0]["frequency"] == "1+0+1"
-    assert d["medicines"][0]["match"]["generic"] == "Paracetamol"
-    nothing = client.post(f"/api/records/{rid}/read-text", json={"text": "random words only here"}).get_json()
-    assert nothing["extracted"]["status"] == "error"
+    assert d["medicines"][0]["match"]["generic"] == "Paracetamol" and d["medicines"][2]["match"] is None
     assert client.post(f"/api/records/{rid}/read-text", json={"text": ""}).status_code == 400
+    assert client.post(f"/api/records/{rid}/read-text", json={"text": " \n "}).status_code == 400
 
 
 def test_store_only_mode_skips_reading(client):
@@ -320,49 +318,216 @@ def test_store_only_mode_skips_reading(client):
     assert r.status_code == 201 and r.get_json()["extracted"] is None
 
 
-def test_gemini_model_discovery_and_fallback(monkeypatch):
-    """Model names change; the reader asks Gemini which flash models exist and tries the newest first."""
+def test_gemini_key_is_for_the_assistant_only(client, monkeypatch):
+    """GEMINI_API_KEY turns on the assistant, never the prescription reader (no image is sent to Gemini)."""
     import requests as rq
-    from app.ai import prescription_extract as px
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(rq, "post", lambda *a, **kw: pytest.fail("no network call expected"))
+    monkeypatch.setattr(rq, "get", lambda *a, **kw: pytest.fail("no network call expected"))
+    register(client)
+    assert _upload_rx(client).get_json()["extracted"]["engine"] == "ocria-nano-1"
+    assert client.get("/api/assistant/status").get_json()["configured"] is True
+
+
+def test_claude_is_not_used_anywhere(client, monkeypatch):
+    """Claude is paid and was removed: an ANTHROPIC_API_KEY turns nothing on, and no code imports the SDK."""
+    import pathlib
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    register(client)
+    assert client.get("/api/assistant/status").get_json()["configured"] is False
+    r = client.post("/api/assistant", json={"question": "What is Alpha for?"}).get_json()
+    assert r["configured"] is False and r["explanation"] is None
+    assert _upload_rx(client).get_json()["extracted"]["engine"] == "ocria-nano-1"
+    app_dir = pathlib.Path(__file__).resolve().parents[1] / "app"
+    users = [p.name for p in app_dir.rglob("*.py") if "anthropic" in p.read_text(encoding="utf-8").lower()]
+    assert users == []
+
+
+class _R:
+    def __init__(self, code, body): self.status_code, self._b = code, body
+    def json(self): return self._b
+
+
+def _gemini_list(url, **kw):
+    return _R(200, {"models": [
+        {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.8-flash-image", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.8-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.9-pro", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/text-embedding", "supportedGenerationMethods": ["embedContent"]}]})
+
+
+@pytest.fixture
+def fresh_gemini(monkeypatch):
+    from app.ai import gemini
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    px._GEMINI_LIST.clear(); px._GEMINI_OK.clear()
-    ok_json = {"is_prescription": True, "doctor_name": "Dr X", "prescription_date": None, "diagnosis": None,
-               "medicines": [{"name": "Pantonix", "strength": "40 mg", "dose": None, "frequency": "1+0+1",
-                              "duration": None, "uncertain": True}]}
-    calls = []
+    monkeypatch.setattr(gemini, "_ok", {})
+    monkeypatch.setattr(gemini, "_listed", {})
+    monkeypatch.setattr(gemini, "_cool", {})
+    return gemini
 
-    class R:
-        def __init__(self, code, body): self.status_code, self._b = code, body
-        def json(self): return self._b
 
-    def fake_get(url, **kw):
-        return R(200, {"models": [
-            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
-            {"name": "models/gemini-3.8-flash-image", "supportedGenerationMethods": ["generateContent"]},
-            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
-            {"name": "models/gemini-3.9-pro", "supportedGenerationMethods": ["generateContent"]},
-            {"name": "models/text-embedding", "supportedGenerationMethods": ["embedContent"]}]})
+def test_gemini_model_discovery_and_fallback(fresh_gemini, monkeypatch):
+    """Model names change; the newest regular flash model is tried first, then the next one on 404."""
+    import requests as rq
+    gemini, calls = fresh_gemini, []
 
     def fake_post(url, **kw):
         calls.append(url.split("/models/")[1].split(":")[0])
+        assert kw["headers"]["x-goog-api-key"] == "k" and "key=" not in url      # key in a header, not the URL
         if "3.8-flash" in url:
-            return R(404, {"error": {"message": "gone"}})
-        return R(200, {"candidates": [{"content": {"parts": [{"text": json.dumps(ok_json)}]}}]})
+            return _R(404, {"error": {"message": "gone"}})
+        return _R(200, {"candidates": [{"content": {"parts": [{"text": " It treats pain. "}]}}]})
 
-    import json
-    monkeypatch.setattr(rq, "get", fake_get)
+    monkeypatch.setattr(rq, "get", _gemini_list)
     monkeypatch.setattr(rq, "post", fake_post)
-    res = px.extract(b"x", "jpg")
-    assert calls == ["gemini-3.8-flash", "gemini-2.5-flash"]      # newest first, then falls back on 404
-    assert res["status"] == "ok" and res["medicines"][0]["name"] == "Pantonix"
-    assert px._GEMINI_OK["model"] == "gemini-2.5-flash"
-    calls.clear(); px.extract(b"x", "jpg")
-    assert calls[0] == "gemini-2.5-flash"                          # remembers the working model
-    monkeypatch.setattr(rq, "post", lambda url, **kw: R(429, {"error": {"message": "quota"}}))
-    px._GEMINI_OK.clear()
-    bad = px.extract(b"x", "jpg")
-    assert bad["status"] == "error" and "429" in bad["message"]
+    assert gemini.generate("sys", "q") == ("It treats pain.", "gemini:gemini-2.5-flash")
+    assert calls == ["gemini-3.8-flash", "gemini-2.5-flash"]      # newest regular first; image/pro/embed skipped
+    calls.clear()
+    gemini.generate("sys", "q")
+    assert calls == ["gemini-2.5-flash"]                           # remembers the model that worked
+
+
+def test_gemini_retries_without_thinking_setting(fresh_gemini, monkeypatch):
+    import requests as rq
+    bodies = []
+
+    def fake_post(url, **kw):
+        bodies.append(kw["json"]["generationConfig"])
+        if "thinkingConfig" in kw["json"]["generationConfig"]:
+            return _R(400, {"error": {"message": "thinking not supported"}})
+        return _R(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", fake_post)
+    assert fresh_gemini.generate("sys", "q")[0] == "ok"
+    assert "thinkingConfig" in bodies[0] and "thinkingConfig" not in bodies[1]
+
+
+@pytest.mark.parametrize("code", [401, 403, 429])
+def test_gemini_stops_on_bad_key_or_quota(fresh_gemini, monkeypatch, code):
+    import requests as rq
+    calls = []
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", lambda url, **kw: calls.append(url) or _R(code, {"error": {"message": "x"}}))
+    with pytest.raises(RuntimeError, match=f"HTTP {code}"):
+        fresh_gemini.generate("sys", "q")
+    assert len(calls) == 1                                          # other models would fail the same way
+
+
+def test_gemini_network_errors_and_failed_discovery(fresh_gemini, monkeypatch):
+    import requests as rq
+
+    def boom(*a, **kw):
+        raise rq.ConnectionError("offline")
+
+    monkeypatch.setattr(rq, "get", boom)
+    monkeypatch.setattr(rq, "post", boom)
+    with pytest.raises(RuntimeError, match="ConnectionError"):
+        fresh_gemini.generate("sys", "q")
+
+
+def test_gemini_stops_within_its_time_budget(fresh_gemini, monkeypatch):
+    """Real behaviour seen on 2026-11-29: the newest model timed out and the next was busy (503). Slow models are
+    skipped, and the whole question stays within the budget instead of trying every model for 25 s each."""
+    import requests as rq
+    gemini, clock, calls = fresh_gemini, [0.0], []
+    monkeypatch.setattr(gemini, "_now", lambda: clock[0])
+
+    def slow_post(url, **kw):
+        calls.append(kw["timeout"])
+        clock[0] += kw["timeout"]                    # every model waits for its full timeout
+        raise rq.ReadTimeout("slow")
+
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", slow_post)
+    with pytest.raises(RuntimeError, match="ReadTimeout"):
+        gemini.generate("sys", "q", budget=45)
+    assert clock[0] <= 45 and calls == [25, 20]      # second try only gets what is left
+
+
+def test_gemini_skips_a_busy_model(fresh_gemini, monkeypatch):
+    import requests as rq
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", lambda url, **kw: _R(503, {"error": {"message": "high demand"}}) if "3.8" in url
+                        else _R(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}))
+    assert fresh_gemini.generate("sys", "q") == ("ok", "gemini:gemini-2.5-flash")
+
+
+def test_a_slow_or_busy_model_is_tried_last_for_a_while(fresh_gemini, monkeypatch):
+    """Seen live: gemini-3.8-flash timed out on every question. After one timeout it is skipped for 10 minutes,
+    so the next question goes straight to a model that answers."""
+    import requests as rq
+    gemini, calls = fresh_gemini, []
+    clock = [0.0]
+    monkeypatch.setattr(gemini, "_now", lambda: clock[0])
+
+    def post(url, **kw):
+        model = url.split("/models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "gemini-3.8-flash":
+            raise rq.ReadTimeout("slow")
+        return _R(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", post)
+    gemini.generate("sys", "q")
+    gemini._ok.clear()                                   # even without the "last worked" memory
+    calls.clear()
+    gemini.generate("sys", "q")
+    assert calls == ["gemini-2.5-flash"]                 # 3.8 is resting
+    clock[0] += gemini.COOL_SECONDS + 1
+    gemini._ok.clear()
+    calls.clear()
+    gemini.generate("sys", "q")
+    assert calls[0] == "gemini-3.8-flash"                # tried again after the rest
+
+
+def test_assistant_failure_offers_retry(client, monkeypatch):
+    from app import assistant
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(assistant, "_ask_llm", lambda s, p: (_ for _ in ()).throw(RuntimeError("HTTP 503")))
+    register(client)
+    r = client.post("/api/assistant", json={"question": "What is paracetamol?"}).get_json()
+    assert r["explanation"] is None and r["retry"] is True
+    assert "busy or slow" in r["message"] and r["records"] is not None
+    assert "503" not in r["message"] and "RuntimeError" not in r["message"]    # error details stay in the server log
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("Your medicine is **Napa** (Paracetamol).", "Your medicine is Napa (Paracetamol)."),
+    ("It helps with:\n* Headaches\n* The common cold\n- Fever", "It helps with:\n• Headaches\n• The common cold\n• Fever"),
+    ("## What it is for\nPain.", "What it is for\nPain."),
+    ("Take *only* as written.", "Take only as written."),
+    ("Dose 1+0+1 and 2*3 tablets stay as written.", "Dose 1+0+1 and 2*3 tablets stay as written."),
+    ("• Already plain\n\n\n\nEnd.", "• Already plain\n\nEnd."),
+])
+def test_assistant_answer_is_plain_text(raw, clean):
+    from app.assistant import plain_text
+    assert plain_text(raw) == clean
+
+
+def test_assistant_answers_with_gemini_end_to_end(client, fresh_gemini, monkeypatch):
+    """Through the real route: Gemini gets the rules and the patient's records, the reply is labelled AI."""
+    import requests as rq
+    sent = {}
+
+    def fake_post(url, **kw):
+        sent.update(kw["json"])
+        return _R(200, {"candidates": [{"content": {"parts": [{"text": "Alpha is used for pain. Ask your pharmacist."}]}}]})
+
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", fake_post)
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
+    r = client.post("/api/assistant", json={"question": "What is Alpha for?"}).get_json()
+    assert r["configured"] is True and r["explanation"].startswith("Alpha is used")
+    assert "AI-generated" in r["label"]
+    assert "Never diagnose" in sent["systemInstruction"]["parts"][0]["text"]
+    assert "Alpha" in sent["contents"][0]["parts"][0]["text"]
 
 
 def test_manual_typed_prescription(client):
@@ -824,14 +989,16 @@ def test_admin_import_and_demo_endpoints(client):
 
 
 # ---------- Reading prescriptions without a catalogue ----------
-def test_ocr_text_without_catalogue_finds_uncertain_lines(client):
+def test_ocr_text_without_catalogue_finds_uncertain_lines(client, monkeypatch):
+    from app.ai import ocria
     client.application.test_cli_runner().invoke(args=["clear-legacy-data", "--yes"])
     register(client)
-    files = {"file": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 64), "rx.png"), "title": "Rx", "cat": "Prescription",
-             "mode": "Store only (manual)"}
-    rid = client.post("/api/records", data=files, content_type="multipart/form-data").get_json()["id"]
     text = "Dr. Someone MBBS\nDate 01/11/2026\nTab. Napa 500 mg 1+0+1 7 days\nTablets are kept dry\nCap Fexo 120mg 0+0+1"
-    r = client.post(f"/api/records/{rid}/read-text", json={"text": text}).get_json()
+    monkeypatch.setattr(ocria, "available", lambda: True)
+    monkeypatch.setattr(ocria, "read_text", lambda data: (text, None))      # OCRia's output for this photo
+    files = {"file": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 64), "rx.png"), "title": "Rx", "cat": "Prescription"}
+    r = client.post("/api/records", data=files, content_type="multipart/form-data").get_json()
+    rid = r["id"]
     meds = r["extracted"]["medicines"]
     assert [m["name"] for m in meds] == ["Napa", "Fexo"] and all(m["uncertain"] for m in meds)
     draft = client.get(f"/api/records/{rid}/draft").get_json()
@@ -879,7 +1046,6 @@ def test_medicine_info_accepts_brand_name(client, monkeypatch):
 
 def test_assistant_without_key_shows_records_only(client, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     register(client)
     client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
     assert client.get("/api/assistant/status").get_json()["configured"] is False

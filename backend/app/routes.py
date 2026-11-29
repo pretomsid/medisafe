@@ -11,7 +11,7 @@ from flask import Blueprint, current_app, g, jsonify, request, send_file, send_f
 from . import ai, interactions, knowledge, normalize, pricing
 from .auth import error, login_required, phone_problem
 from .ai import live_api
-from .ai import prescription_extract, text_match
+from .ai import llamaparse, ocria, text_match
 from .models import (Activity, Generic, KnownInteraction, Medication, Notification, Product, Record, SearchLog,
                      User, db, log)
 
@@ -227,13 +227,58 @@ def upload_record():
     return jsonify(r.to_dict()), 201
 
 
+NOTHING_FOUND = ("No medicine lines were recognised in this file. Use a clearer, well-lit photo, or type the "
+                 "medicines in.")
+
+
+def _score(meds):
+    """Which reading found more: medicines first, then medicines with a schedule as written."""
+    return (len(meds), sum(1 for m in meds if m.get("frequency")))
+
+
 def _read_prescription(data, ext):
-    """Run the AI reader and match each medicine to the catalog (so ingredient/strength can be filled in)."""
-    res = prescription_extract.extract(data, ext)
-    for m in res.get("medicines", []):
+    """Prescription readers, both from LlamaIndex:
+      1. OCRia-nano-1 on this server (ai/ocria.py): free, fast, good on printed text. A complete reading (every
+         medicine line found, every schedule readable) is used as it is and nothing leaves the server.
+      2. If nano found nothing or only part of it (typical of handwriting) and LLAMA_CLOUD_API_KEY is set: OCRia-1
+         through LlamaParse (ai/llamaparse.py). The reading that found more is used; OCRia-1's medicines, and a
+         partial nano reading, are always marked uncertain.
+    The text is matched to the catalogue (text_match) and each medicine to a product. If nothing is found, the review
+    screen asks the patient to type the medicines.
+    Status: ok / unavailable (no reader installed) / error (unreadable or no medicines)."""
+    base = {"doctor": None, "date": None, "diagnosis": None, "imported": False}
+    notes, nano = [], []
+    if ocria.available():
+        txt, err = ocria.read_text(data)
+        nano = text_match.find_medicines(txt, _brand_index()) if txt else []
+        if text_match.reading_is_complete(txt, nano):
+            return _found(base, nano, ocria.ENGINE)
+        if not nano:
+            notes.append(err or "The printed-text reader found no medicines.")
+    if llamaparse.configured():
+        txt, err = llamaparse.read_text(data, ext)
+        hand = text_match.find_medicines(txt, _brand_index()) if txt else []
+        best, engine = (hand, llamaparse.ENGINE) if hand and _score(hand) >= _score(nano) else (nano, ocria.ENGINE)
+        if best:
+            for m in best:
+                m["uncertain"] = True                # handwriting or a partial reading: check every line
+            return _found(base, best, engine)
+        return {**base, "status": "error", "medicines": [], "engine": llamaparse.ENGINE,
+                "message": err or NOTHING_FOUND}
+    if nano:                                         # partial reading, no handwriting reader: still useful
+        return _found(base, nano, ocria.ENGINE)
+    if not ocria.available():
+        return {**base, "status": "unavailable", "medicines": [], "engine": ocria.ENGINE,
+                "message": "The prescription reader (OCRia-nano-1) is not installed on this server."}
+    msg = notes[0] if notes and "found no medicines" not in notes[0] else NOTHING_FOUND
+    return {**base, "status": "error", "medicines": [], "engine": ocria.ENGINE,
+            "message": msg + " Handwriting needs the handwriting reader (OCRia-1), which is not turned on here."}
+
+
+def _found(base, meds, engine):
+    for m in meds:
         m["match"] = _catalog_match(m.get("name"), m.get("strength"))
-    res["imported"] = False
-    return res
+    return {**base, "status": "ok", "message": "", "medicines": meds, "engine": engine}
 
 
 def _norm_strength(v):
@@ -324,25 +369,21 @@ def typed_prescription():
 @bp.post("/records/<int:rid>/read-text")
 @login_required
 def read_record_text(rid):
-    """Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by
-    matching words against the catalog. Works without any paid API key."""
+    """The patient types the medicines of an uploaded prescription that could not be read (one per line). Every
+    typed name is kept and matched to the catalogue; nothing is corrected or guessed."""
     r = owned(Record, rid)
     if r.category != "Prescription":
         return error("Only prescriptions can be read automatically")
     txt = (request.get_json(silent=True) or {}).get("text")
     if not isinstance(txt, str) or not txt.strip() or len(txt) > 30000:
         return error("No readable text was sent")
-    manual = bool((request.get_json(silent=True) or {}).get("manual"))   # typed by the user: keep every name
-    meds = (text_match.parse_manual if manual else text_match.find_medicines)(txt, _brand_index())
+    meds = text_match.parse_manual(txt, _brand_index())
+    if not meds:
+        return error("Type at least one medicine name")
     for m in meds:
-        m["match"] = _catalog_match(m["name"], m.get("strength")) or (_generic_match(m["name"]) if manual else None)
-    if meds:
-        r.extracted = {"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
-                       "medicines": meds, "imported": False, "engine": "manual" if manual else "browser-ocr"}
-    else:
-        r.extracted = {"status": "error", "engine": "browser-ocr", "imported": False,
-                       "message": "No medicine lines were recognised in this photo. Use a clearer, well-lit photo of a "
-                                  "printed prescription, or type the medicines in."}
+        m["match"] = _catalog_match(m["name"], m.get("strength")) or _generic_match(m["name"])
+    r.extracted = {"status": "ok", "message": "", "doctor": None, "date": None, "diagnosis": None,
+                   "medicines": meds, "imported": False, "engine": "manual"}
     db.session.commit()
     return jsonify(r.to_dict())
 
