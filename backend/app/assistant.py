@@ -124,11 +124,11 @@ def ask():
               + ("Answer in simple Bangla (বাংলা). Keep medicine names in English." if lang == "bn" else "Answer in English."))
     try:
         text, engine = _ask_llm(RULES, prompt)
-    except Exception as e:
+    except Exception as e:      # details go to the server log only, never to the browser
         current_app.logger.warning("assistant: Gemini failed: %s", e)
         return jsonify(configured=True, records=records, explanation=None, retry=True,
                        message="The AI explanation couldn't be generated right now: Google's free Gemini service is "
-                               f"busy or slow. Please try again in a moment. ({str(e)[:100]})"), 200
+                               "busy or slow. Please try again in a moment."), 200
     text = plain_text(text)
     log(g.user.id, "Asked the medicine assistant")
     db.session.commit()

@@ -493,7 +493,8 @@ def test_assistant_failure_offers_retry(client, monkeypatch):
     register(client)
     r = client.post("/api/assistant", json={"question": "What is paracetamol?"}).get_json()
     assert r["explanation"] is None and r["retry"] is True
-    assert "busy or slow" in r["message"] and "HTTP 503" in r["message"] and r["records"] is not None
+    assert "busy or slow" in r["message"] and r["records"] is not None
+    assert "503" not in r["message"] and "RuntimeError" not in r["message"]    # error details stay in the server log
 
 
 @pytest.mark.parametrize("raw,clean", [

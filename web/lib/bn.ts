@@ -851,7 +851,7 @@ export const BN: Record<string, string> = {
   "Prescriptions are read on MediSafe's own server (OCRia-nano-1). Only if that fails and the handwriting reader is turned on, the image is sent to LlamaIndex (OCRia-1) to be read; they delete it after 48 hours.": "প্রেসক্রিপশন MediSafe-এর নিজের সার্ভারে (OCRia-nano-1) পড়া হয়। সেটি না পারলে এবং হাতের লেখার রিডার চালু থাকলে, শুধু পড়ার জন্য ছবিটি LlamaIndex-এ (OCRia-1) পাঠানো হয়; তারা ৪৮ ঘণ্টা পরে সেটি মুছে ফেলে।",
   "Plus the prescription reader: OCRia-nano-1 on the server, and OCRia-1 (LlamaParse) for handwriting when LLAMA_CLOUD_API_KEY is set.": "সাথে প্রেসক্রিপশন রিডার: সার্ভারে OCRia-nano-1, আর LLAMA_CLOUD_API_KEY দেওয়া থাকলে হাতের লেখার জন্য OCRia-1 (LlamaParse)।",
   "Reading your records and asking Gemini… {0}s. The free service can take up to 30 seconds.": "আপনার রেকর্ড পড়ে Gemini-কে জিজ্ঞেস করা হচ্ছে… {0} সেকেন্ড। বিনামূল্যের সেবাটিতে ৩০ সেকেন্ড পর্যন্ত লাগতে পারে।",
-  "The AI explanation couldn't be generated right now: Google's free Gemini service is busy or slow. Please try again in a moment. ({0})": "এই মুহূর্তে AI ব্যাখ্যা তৈরি করা গেল না: Google-এর বিনামূল্যের Gemini সেবাটি ব্যস্ত বা ধীর। একটু পরে আবার চেষ্টা করুন। ({0})",
+  "The AI explanation couldn't be generated right now: Google's free Gemini service is busy or slow. Please try again in a moment.": "এই মুহূর্তে AI ব্যাখ্যা তৈরি করা গেল না: Google-এর বিনামূল্যের Gemini সেবাটি ব্যস্ত বা ধীর। একটু পরে আবার চেষ্টা করুন।",
   "Try again": "আবার চেষ্টা করুন",
   "No medicine names were recognised.": "কোনো ওষুধের নাম চেনা যায়নি।",
   "No medicine selected": "কোনো ওষুধ বেছে নেওয়া হয়নি",

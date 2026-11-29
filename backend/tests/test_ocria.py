@@ -125,6 +125,15 @@ def test_ocr_zero_read_as_letter_o(line, freq, uncertain):
     assert (m["frequency"], m["uncertain"], m["raw"]) == (freq, uncertain, line)
 
 
+def test_schedule_search_stays_fast_on_hostile_input():
+    """CodeQL py/polynomial-redos: a long run of 0s and spaces must not make the O->0 schedule search slow."""
+    import time
+    line = "Alpha " + "0 " * 20000 + "x"
+    t = time.perf_counter()
+    text_match.find_medicines(line, BRANDS)
+    assert time.perf_counter() - t < 1.0
+
+
 def test_typed_text_is_never_corrected():
     """The O->0 correction is for OCR output only; a typed list keeps what the patient wrote."""
     m = text_match.parse_manual("Alpha 500 mg O+0+1", BRANDS)[0]

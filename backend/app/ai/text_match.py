@@ -21,7 +21,9 @@ FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|b
                   r"\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
 # OCR often reads the digit 0 as the letter O ("O+0+1"). Only inside the strict a+b+c notation, with at least one
 # real digit, is O read back as 0; such a line is marked uncertain so the patient checks it against the paper.
-OCR_FREQ = re.compile(r"(?<![A-Za-z0-9])([0-9Oo])\s*([+\-])\s*([0-9Oo])\s*\2\s*([0-9Oo])(?:\s*\2\s*([0-9Oo]))?(?![A-Za-z0-9])")
+# Spaces are bounded ({0,3}) so a long run of characters can never make the search slow.
+OCR_FREQ = re.compile(r"(?<![A-Za-z0-9])([0-9Oo])[ \t]{0,3}([+\-])[ \t]{0,3}([0-9Oo])[ \t]{0,3}\2[ \t]{0,3}([0-9Oo])"
+                      r"(?:[ \t]{0,3}\2[ \t]{0,3}([0-9Oo]))?(?![A-Za-z0-9])")
 
 
 def _freq(line, ocr=True):
