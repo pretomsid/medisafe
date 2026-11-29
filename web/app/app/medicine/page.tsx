@@ -91,7 +91,7 @@ function Detail() {
                   <li key={name} className="rounded-2xl border border-slate-200 p-4">
                     <p className="font-semibold text-ink">{name.trim()}</p>
                     <p className="mt-1 text-sm text-slate-500">{g?.drug_class || "Drug class not in our data yet"}</p>
-                    <Link href={`/app/medicine-info/?name=${encodeURIComponent(name.trim())}`} className="mt-2 inline-block text-sm font-semibold text-brand-600 hover:underline">
+                    <Link href={`/app/search/?q=${encodeURIComponent(name.trim())}`} className="mt-2 inline-block text-sm font-semibold text-brand-600 hover:underline">
                       About {name.trim()}
                     </Link>
                   </li>

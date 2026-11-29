@@ -63,7 +63,7 @@ function Detail() {
                         <Scale className="size-3.5" /> Compare brands
                       </Link>
                     )}
-                    <Link href={`/app/medicine-info/?name=${encodeURIComponent((i.generic || i.name).split("+")[0]!.trim())}`}
+                    <Link href={`/app/search/?q=${encodeURIComponent((i.generic || i.name).split("+")[0]!.trim())}`}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
                       <BookOpenText className="size-3.5" /> About this medicine
                     </Link>

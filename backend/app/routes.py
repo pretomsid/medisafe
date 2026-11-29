@@ -8,7 +8,7 @@ from datetime import date
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, send_from_directory
 
-from . import ai, interactions, knowledge, pricing
+from . import ai, interactions, knowledge, normalize, pricing
 from .auth import error, login_required, phone_problem
 from .ai import live_api
 from .ai import prescription_extract, text_match
@@ -537,8 +537,9 @@ def catalog():
         query = query.order_by(Product.brand)
     if form:
         query = query.filter(Product.form == form)
-    if maker:
-        query = query.filter(Product.maker.ilike(f"%{maker}%"))
+    if maker:  # maker_exact=1 when the name was picked from the /catalog/makers list
+        query = query.filter(Product.maker == maker if request.args.get("maker_exact") == "1"
+                             else Product.maker.ilike(f"%{maker}%"))
     if ingredient := (request.args.get("ingredient") or "").strip()[:100]:
         query = query.filter(Product.generic.ilike(f"%{ingredient}%"))
     return jsonify([_with_unit(p) for p in query.limit(limit)])
@@ -555,6 +556,16 @@ def catalog_forms():
     rows = db.session.query(Product.form, db.func.count()).filter(Product.superseded_by.is_(None)) \
         .group_by(Product.form).order_by(db.func.count().desc())
     return jsonify([f for f, _ in rows if f])
+
+
+@bp.get("/catalog/makers")
+@login_required
+def catalog_makers():
+    """Manufacturers of the products shown (not superseded), alphabetical, with how many products each has."""
+    rows = (db.session.query(Product.maker, db.func.count())
+            .filter(Product.superseded_by.is_(None), Product.maker.isnot(None), Product.maker != "")
+            .group_by(Product.maker).order_by(db.func.lower(Product.maker)))
+    return jsonify([{"name": m, "products": n} for m, n in rows])
 
 
 @bp.get("/catalog/<int:pid>")
@@ -636,13 +647,20 @@ def model_info():
 @bp.get("/medicine-info")
 @login_required
 def medicine_info():
-    """Information for a generic name: imported monograph first (if any), plus the live OpenFDA label."""
+    """Information for a generic name: imported monograph first (if any), plus the live OpenFDA label.
+    A brand name (e.g. "Napa") is resolved to its generic through the catalogue and returned in `brand`."""
     name = (request.args.get("name") or "").strip()[:120]
     if len(name) < 3:
-        return error("Enter a generic name (at least 3 letters)")
+        return error("Enter a generic or brand name (at least 3 letters)")
+    brand = _brand_lookup(name)
+    if brand and len(brand["generics"]) == 1:
+        name = brand["generics"][0]
     gm = Generic.query.filter_by(name_key=name.casefold()).first() or Generic.query.filter(
         Generic.name_key.like(name.casefold() + " %")).order_by(db.func.length(Generic.name_key)).first()
-    products = Product.active().filter(db.func.lower(Product.generic) == name.lower()).limit(20).all()
+    products = Product.active().filter(db.func.lower(Product.generic) == name.lower())
+    if brand:  # the brand the patient typed comes first
+        products = products.order_by(db.case((db.func.lower(Product.brand) == brand["brand"].casefold(), 0), else_=1))
+    products = products.limit(20).all()
     label = live_api.get_openfda_label(name) if request.args.get("live") != "0" else None
     from . import extra_checks
     from .models import FoodInteraction
@@ -650,7 +668,24 @@ def medicine_info():
     food = [f.to_dict() for f in FoodInteraction.query.filter(FoodInteraction.ingredient.in_(keys))]
     return jsonify(name=name, monograph=gm.to_dict() if gm else None, label=label,
                    products=[_with_unit(p) for p in products], food=food,
-                   label_food=extra_checks.label_food_mentions(label))
+                   label_food=extra_checks.label_food_mentions(label), brand=brand,
+                   ingredients=normalize.split_generic(name) if "+" in name else [])
+
+
+def _brand_lookup(text):
+    """When the text is a brand name (e.g. "Napa", "Napa 500 mg") rather than a generic, the generic(s) it contains.
+    Only used if the text is not itself a known generic. Exact brand match only, nothing guessed."""
+    key = text.casefold()
+    if Generic.query.filter_by(name_key=key).first() or Product.active().filter(db.func.lower(Product.generic) == key).first():
+        return None
+    bare = re.sub(r"\s+\d.*$", "", text).strip() or text  # "Napa 500 mg" -> "Napa"
+    rows = Product.active().filter(db.func.lower(Product.brand) == bare.casefold()).limit(200).all()
+    if not rows:
+        return None
+    generics = sorted({p.generic for p in rows if p.generic}, key=str.casefold)
+    return {"query": text, "brand": rows[0].brand, "generics": generics,
+            "products": [{"id": p.id, "generic": p.generic, "strength": p.strength, "form": p.form, "maker": p.maker}
+                         for p in rows[:20]]}
 
 
 @bp.put("/notifications/<int:nid>/read")

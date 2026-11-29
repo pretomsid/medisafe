@@ -182,6 +182,15 @@ def test_duplicate_ingredient_is_flagged(client):
     assert r["pairs"][0]["category"] == "duplicate"
 
 
+def test_live_fda_never_downgrades_a_duplicate(client, monkeypatch):
+    from app.ai import live_api
+    monkeypatch.setattr(live_api, "check_openfda_interaction", lambda a, b: {"category": "low", "snippet": "x", "source": "FDA"})
+    register(client)
+    r = client.post("/api/interactions/report", json={"extra": [{"name": "Alpha", "source": "manual"}, {"name": "Beta", "source": "manual"}],
+                                                      "live": True, "include_current": False}).get_json()
+    assert r["pairs"][0]["category"] == "duplicate" and r["level"] == "high"
+
+
 def test_allergy_and_condition_screening(client):
     register(client)
     client.put("/api/user", json={"allergies": ["Acyclovir"], "conditions": ["Kidney disease"]})
@@ -840,6 +849,32 @@ def test_medicine_info_uses_live_label(client, monkeypatch):
     assert d["label"]["found"] and d["label"]["sections"][0]["text"] == "Used for pain."
     assert [p["brand"] for p in d["products"]] and d["monograph"] is None
     assert client.get("/api/medicine-info?name=ab").status_code == 400
+
+
+def test_catalog_manufacturer_list_and_exact_filter(client):
+    register(client)
+    makers = client.get("/api/catalog/makers").get_json()
+    assert {"name": "Maker A", "products": 1} in makers and [m["name"] for m in makers] == sorted((m["name"] for m in makers), key=str.lower)
+    rows = client.get("/api/catalog?maker=Maker%20A&maker_exact=1").get_json()
+    assert [r["brand"] for r in rows] == ["Alpha"]
+    assert client.get("/api/catalog?maker=Maker&maker_exact=1").get_json() == []  # exact: no partial match
+    assert len(client.get("/api/catalog?maker=Maker").get_json()) >= 5          # typed text still matches partially
+
+
+def test_medicine_info_accepts_brand_name(client, monkeypatch):
+    from app.ai import live_api
+    asked = []
+    monkeypatch.setattr(live_api, "get_openfda_label", lambda g: asked.append(g) or {"generic": g, "found": False, "sections": []})
+    register(client)
+    for text in ("beta", "Beta 500 mg"):  # a brand, with or without its strength
+        d = client.get("/api/medicine-info", query_string={"name": text}).get_json()
+        assert d["name"] == "Paracetamol" and d["brand"]["brand"] == "Beta" and d["brand"]["generics"] == ["Paracetamol"]
+        assert d["products"][0]["brand"] == "Beta"  # the brand typed comes first
+    assert asked[-1] == "Paracetamol"  # the label is looked up for the generic, not the brand
+    d = client.get("/api/medicine-info?name=Paracetamol").get_json()
+    assert d["brand"] is None and d["name"] == "Paracetamol"
+    d = client.get("/api/medicine-info?name=Notabrandxyz").get_json()
+    assert d["brand"] is None and d["products"] == []
 
 
 def test_assistant_without_key_shows_records_only(client, monkeypatch):

@@ -294,7 +294,9 @@ await t("medicine search with suggestions and filters", async () => {
   await go("/app/search/");
   await click("Paracetamol", { tag: "button", exact: true });
   await waitText("matches", 15000);
-  await (await page.$('input[aria-label="Manufacturer"]')).type("Sample Labs");
+  const makers = await page.$$eval('select[aria-label="Manufacturer"] option', (o) => o.map((x) => x.value));
+  expect(makers.includes("Sample Labs Ltd.") && makers.includes("Demo Pharma Ltd."), "manufacturer list missing");
+  await page.select('select[aria-label="Manufacturer"]', "Sample Labs Ltd.");
   await sleep(1200);
   await waitText("Demo catalogue: fictional brands");      // the filter leaves only demo products
   const tx = await text();
@@ -445,7 +447,7 @@ await t("notifications menu opens and marks read", async () => {
 await t("top-bar menus reach every section", async () => {
   await go("/app/");
   expect(!(await page.$("aside")), "sidebar should not be present");
-  for (const [menu, item, url] of [["Prescriptions", "My prescriptions", "/app/prescriptions"], ["Medicines", "Medicine information", "/app/medicine-info"],
+  for (const [menu, item, url] of [["Prescriptions", "My prescriptions", "/app/prescriptions"], ["Medicines", "Check interaction", "/app/check-interaction"],
     ["Medicines", "Price checker", "/app/prices"], ["Schedule", "Reminders", "/app/reminders"], ["Schedule", "Notifications", "/app/notifications"],
     ["Safety", "Safety report", "/app/safety-report"]]) {
     await click(menu, { tag: "header nav button" });
@@ -455,15 +457,24 @@ await t("top-bar menus reach every section", async () => {
   await click("Assistant", { tag: "header nav a" });
   await page.waitForFunction(() => location.pathname.startsWith("/app/assistant"), { timeout: 10000 });
 });
-await t("medicine information page (live OpenFDA label)", async () => {
-  await go("/app/medicine-info/");
+await t("medicine search shows uses, side effects and warnings (live OpenFDA label)", async () => {
+  await go("/app/search/");
   await click("Omeprazole", { tag: "button", exact: true });
   await waitText("Source: OpenFDA", 20000);
   await click("Side effects", { tag: "[role=tab]" });
   await page.waitForFunction(() => document.querySelectorAll("h3").length && /Source: OpenFDA/.test(document.body.innerText), { timeout: 10000 });
   await waitText("DEMO Omez");
+  await go("/app/medicine-info/?name=Omeprazole");               // old links are sent to search
+  await page.waitForFunction(() => location.pathname.startsWith("/app/search") && location.search.includes("Omeprazole"), { timeout: 10000 });
 });
 await snap("medicine-info");
+await t("check interaction: two medicines", async () => {
+  await go("/app/check-interaction/");
+  await (await page.$('input[aria-label="First medicine"]')).type("DEMO Paramol");
+  await (await page.$('input[aria-label="Second medicine"]')).type("DEMO Feverin");
+  await click("Check interaction", { tag: "form button" });
+  await waitText("Duplicate ingredient", 60000);
+});
 await t("reminders page: set times, toggle on and off", async () => {
   await api("POST", "/api/meds", { name: "Remindol", freq: "1+0+0" });
   await go("/app/reminders/");
@@ -720,7 +731,7 @@ await t("mobile: every patient page renders without horizontal overflow", async 
   for (const u of ["/", "/login/", "/app/", "/app/upload/", "/app/prescriptions/", `/app/prescriptions/view/?id=${rxA}`, "/app/medicines/",
     "/app/search/?q=paracetamol", "/app/prices/", "/app/interactions/", "/app/schedule/", "/app/history/", "/app/profile/", "/app/settings/",
     `/app/compare-prescriptions/?a=${rxA}&b=${rxB}`, "/app/reminders/", "/app/notifications/", "/app/safety-report/", "/app/assistant/",
-    "/app/medicine-info/?name=Omeprazole", "/app/compare-brands/", "/admin/", "/admin/medicines/", "/admin/import/"]) {
+    "/app/search/?q=Omeprazole", "/app/check-interaction/", "/app/compare-brands/", "/admin/", "/admin/medicines/", "/admin/import/"]) {
     for (const [w, h] of [[390, 844], [820, 1180]]) {
       await page.setViewport({ width: w, height: h, isMobile: w < 500, hasTouch: true });
       await go(u);

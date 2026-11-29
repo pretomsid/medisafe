@@ -1,93 +1,20 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookOpenText, Search, SearchX } from "lucide-react";
-import { PageHeader } from "@/components/layout/app-shell";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { DemoBanner, Disclaimer, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
-import { Tabs } from "@/components/ui/tabs";
-import { InfoSections, type InfoTab } from "@/components/medicine/info-sections";
-import { MedicineRow } from "@/components/medicine/medicine-row";
-import { FoodSection } from "@/components/medicine/extra-findings";
-import { useApi } from "@/lib/hooks";
-import type { MedicineInfo } from "@/lib/types";
+import { Skeleton } from "@/components/ui/feedback";
 
-const EXAMPLES = ["Paracetamol", "Omeprazole", "Amoxicillin", "Metformin", "Amlodipine"];
-
-function InfoInner() {
+/** Medicine information now lives in Medicine search; old links (/app/medicine-info/?name=…) are sent there. */
+function Redirect() {
   const params = useSearchParams();
   const router = useRouter();
-  const name = (params.get("name") || "").trim();
-  const [q, setQ] = useState(name);
-  const [tab, setTab] = useState<InfoTab>("uses");
-  const { data, error, isLoading, mutate } = useApi<MedicineInfo>(name.length >= 3 ? `/medicine-info?name=${encodeURIComponent(name)}` : null);
-
-  const go = (v: string) => { const t = v.trim(); if (t.length >= 3) router.push(`/app/medicine-info/?name=${encodeURIComponent(t)}`); };
-  const has = data && (data.monograph || data.label?.found);
-
-  return (
-    <>
-      <PageHeader icon={BookOpenText} eyebrow="Medicine information" title={name ? name : "Look up a medicine"}
-        description="Uses, side effects, precautions and interactions for an active ingredient (generic name). Text is shown as published, with its source.">
-        <form onSubmit={(e) => { e.preventDefault(); go(q); }} className="flex max-w-xl gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Generic name, e.g. Omeprazole" aria-label="Generic name"
-              className="h-12 w-full rounded-full border border-slate-200 bg-white pl-12 pr-4 text-base shadow-soft focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
-          </div>
-          <Button type="submit" size="lg">Look up</Button>
-        </form>
-        {!name && (
-          <p className="mt-3 text-sm text-slate-500">Try: {EXAMPLES.map((e, i) => (
-            <span key={e}><button type="button" onClick={() => go(e)} className="font-medium text-brand-600 hover:underline">{e}</button>{i < EXAMPLES.length - 1 ? ", " : ""}</span>
-          ))}</p>
-        )}
-      </PageHeader>
-
-      {!name ? (
-        <Card><EmptyState icon={BookOpenText} title="Search by the ingredient">The generic name is printed under the brand name on the strip or box.</EmptyState></Card>
-      ) : error ? <ErrorState error={error} onRetry={() => mutate()} /> : isLoading || !data ? (
-        <div className="space-y-4"><Skeleton className="h-12" /><Skeleton className="h-72" /></div>
-      ) : !has ? (
-        <Card><EmptyState icon={SearchX} title={`No published information found for “${name}”`}>
-          Check the spelling and use the generic (ingredient) name rather than the brand. Your pharmacist can also help.
-        </EmptyState></Card>
-      ) : (
-        <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-          <div>
-            <Tabs value={tab} onChange={setTab} tabs={[
-              { id: "uses", label: "Uses" }, { id: "overview", label: "How it works" }, { id: "side", label: "Side effects" },
-              { id: "precautions", label: "Precautions" }, { id: "interactions", label: "Interactions" },
-            ]} />
-            <Card className="mt-4 p-6 lg:p-8">
-              <InfoSections tab={tab} monographs={data.monograph ? [data.monograph] : []} label={data.label} />
-            </Card>
-            <div className="mt-4"><FoodSection food={data.food ?? []} labelFood={data.label_food ?? []} /></div>
-          </div>
-          <div className="space-y-5">
-            <Card>
-              <CardHeader title="Brands in the catalogue" description={`Products containing ${name}`} />
-              <CardBody className="px-2">
-                {data.products.length ? (
-                  <>
-                    {data.products.some((p) => p.is_demo) && <DemoBanner className="mx-4 mb-3" />}
-                    <div className="divide-y divide-slate-100">
-                      {data.products.map((p) => <MedicineRow key={p.id} m={p} href={`/app/medicine/?id=${p.id}`} />)}
-                    </div>
-                  </>
-                ) : <p className="px-4 text-sm text-slate-500">No brands with this ingredient in the catalogue yet.</p>}
-              </CardBody>
-            </Card>
-            <Disclaimer>General information about the ingredient, not about your prescription. Don&apos;t start, stop or change a medicine without asking your doctor or pharmacist.</Disclaimer>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  useEffect(() => {
+    const name = (params.get("name") || "").trim();
+    router.replace(name ? `/app/search/?q=${encodeURIComponent(name)}` : "/app/search/");
+  }, [params, router]);
+  return <Skeleton className="h-52 rounded-[2rem]" />;
 }
 
 export default function MedicineInfoPage() {
-  return <Suspense fallback={<Skeleton className="h-52 rounded-[2rem]" />}><InfoInner /></Suspense>;
+  return <Suspense fallback={<Skeleton className="h-52 rounded-[2rem]" />}><Redirect /></Suspense>;
 }

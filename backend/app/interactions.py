@@ -272,10 +272,14 @@ def check_pair(a, b, live=True):
     # 5. OpenFDA Live Drug Interactions
     for x in (ia if live else []):
         for y in ib:
+            if ma[x] & mb[y]:  # the same ingredient: already the duplicate rule, not an interaction
+                continue
             fda = live_api.check_openfda_interaction(x, y)
             if fda:
                 result["verified"].append(f"{fda['category'].title()}: {fda['snippet']} (Source: {fda['source']})")
                 cat = normalize_level(fda["category"])
+                if result["category"] == "duplicate" and cat != "high":  # a duplicate is only outranked by "high"
+                    break
                 if cat in ORDER and (result["category"] not in ORDER or ORDER.index(cat) > ORDER.index(result["category"])):
                     result["category"] = cat
                 break
