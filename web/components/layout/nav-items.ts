@@ -33,12 +33,9 @@ export const PATIENT_MENUS: NavMenu[] = [
       { href: "/app/notifications/", label: "Notifications", icon: Bell, description: "Warnings and reminders" },
     ],
   },
-  {
-    label: "Safety", icon: ShieldAlert, items: [
-      { href: "/app/interactions/", label: "Interaction checker", icon: ShieldAlert, description: "Across several prescriptions" },
-      { href: "/app/safety-report/", label: "Safety report", icon: ClipboardList, description: "Duplicates, allergies, interactions (PDF)" },
-    ],
-  },
+  // The interaction checker page (/app/interactions/) is not in the menu: "Check interaction" and the safety report
+  // cover it. It stays reachable from medicine, prescription and dashboard buttons.
+  { label: "Safety", icon: ClipboardList, href: "/app/safety-report/" },
   { label: "Assistant", icon: Bot, href: "/app/assistant/" },
 ];
 

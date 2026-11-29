@@ -448,14 +448,17 @@ await t("top-bar menus reach every section", async () => {
   await go("/app/");
   expect(!(await page.$("aside")), "sidebar should not be present");
   for (const [menu, item, url] of [["Prescriptions", "My prescriptions", "/app/prescriptions"], ["Medicines", "Check interaction", "/app/check-interaction"],
-    ["Medicines", "Price checker", "/app/prices"], ["Schedule", "Reminders", "/app/reminders"], ["Schedule", "Notifications", "/app/notifications"],
-    ["Safety", "Safety report", "/app/safety-report"]]) {
+    ["Medicines", "Price checker", "/app/prices"], ["Schedule", "Reminders", "/app/reminders"], ["Schedule", "Notifications", "/app/notifications"]]) {
     await click(menu, { tag: "header nav button" });
     await click(item, { tag: "header nav a" });
     await page.waitForFunction((u) => location.pathname.startsWith(u), { timeout: 10000 }, url);
   }
-  await click("Assistant", { tag: "header nav a" });
-  await page.waitForFunction(() => location.pathname.startsWith("/app/assistant"), { timeout: 10000 });
+  for (const [link, url] of [["Safety", "/app/safety-report"], ["Assistant", "/app/assistant"]]) {   // direct links
+    await click(link, { tag: "header nav a" });
+    await page.waitForFunction((u) => location.pathname.startsWith(u), { timeout: 10000 }, url);
+  }
+  expect(!(await page.evaluate(() => document.querySelector("header")?.innerText.includes("Interaction checker"))),
+    "Interaction checker is no longer in the menu");
 });
 await t("medicine search shows uses, side effects and warnings (live OpenFDA label)", async () => {
   await go("/app/search/");
