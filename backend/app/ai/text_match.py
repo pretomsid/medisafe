@@ -16,7 +16,8 @@ STOP = {"tablet", "tablets", "capsule", "capsules", "syrup", "daily", "after", "
         "doctor", "advice", "water", "fever", "pain", "cold", "drops", "cream", "ointment", "injection", "tabs",
         "this", "that", "from", "have", "years", "year", "male", "female", "weight", "phone", "address", "hospital",
         "clinic", "chamber", "signature", "regd", "mbbs", "nutrition", "diet", "follow", "review", "visit", "test"}
-STRENGTH = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|µg|g|ml|iu)\b", re.I)
+# (?<![\d.]) starts a number only at its first digit, so a long run of digits is scanned once, not once per digit.
+STRENGTH = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)[ \t]*(mg|mcg|µg|g|ml|iu)\b", re.I)
 FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|bid|tds|tid|qid|od|sos|stat|hs)\b|"
                   r"\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
 # OCR often reads the digit 0 as the letter O ("O+0+1"). Only inside the strict a+b+c notation, with at least one

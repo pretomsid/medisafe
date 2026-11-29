@@ -128,10 +128,13 @@ def test_ocr_zero_read_as_letter_o(line, freq, uncertain):
 def test_schedule_search_stays_fast_on_hostile_input():
     """CodeQL py/polynomial-redos: a long run of 0s and spaces must not make the O->0 schedule search slow."""
     import time
-    line = "Alpha " + "0 " * 20000 + "x"
-    t = time.perf_counter()
-    text_match.find_medicines(line, BRANDS)
-    assert time.perf_counter() - t < 1.0
+    for line in ("Alpha " + "0 " * 20000 + "x", "Tab. Alpha " + "0" * 30000 + " x", "Tab. Zolfin " + "0" * 30000):
+        t = time.perf_counter()
+        text_match.find_medicines(line, BRANDS)
+        text_match.parse_manual(line, BRANDS)
+        assert time.perf_counter() - t < 1.0, line[:20]
+    m = text_match.find_medicines("Tab. Alpha 1500mg 1+0+1", BRANDS)[0]       # strengths still read as before
+    assert m["strength"] == "1500 mg" and text_match.find_medicines("Alpha 2.5 ml", BRANDS)[0]["strength"] == "2.5 ml"
 
 
 def test_typed_text_is_never_corrected():
