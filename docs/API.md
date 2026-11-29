@@ -50,7 +50,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `POST` | `/api/records/{rid}/extract` | Logged in | Read (or re-read) a stored prescription. |
 | `GET` | `/api/records/{rid}/file` | Logged in | Download the uploaded file (owner only; ?inline=1 to view). |
 | `POST` | `/api/records/{rid}/import-meds` | Logged in | Add the medicines the user confirmed from a prescription to their medication list (with safety screening). |
-| `POST` | `/api/records/{rid}/read-text` | Logged in | Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by matching words against the catalog. Works without any paid API key. |
+| `POST` | `/api/records/{rid}/read-text` | Logged in | The patient types the medicines of an uploaded prescription that could not be read (one per line). Every typed name is kept and matched to the catalogue; nothing is corrected or guessed. |
 | `POST` | `/api/records/typed` | Logged in | Manual entry: the user types the medicines (one per line); no file needed. Creates a prescription record that goes through the same review + safety check as an uploaded one. |
 | `DELETE` | `/api/user` | Logged in | Permanently delete the account and every record that belongs to it. Needs the current password. |
 | `GET` | `/api/user` | Logged in | The logged-in user's profile. |

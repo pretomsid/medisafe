@@ -10,25 +10,25 @@ database and the medicine-data pipeline. The previous datasets and models were r
 flowchart LR
     subgraph Browser
         UI["Next.js static export (web/out)<br/>React 19 · TypeScript · Tailwind 4"]
-        OCR["Tesseract.js<br/>(free in-browser OCR)"]
     end
     subgraph Server["Flask app (backend/app)"]
         API["/api/* blueprints<br/>auth · routes · prescriptions · schedule · interactions · admin"]
         Static["Static file server for web/out"]
         Rules["Safety engine<br/>duplicates · allergies · conditions"]
         Hooks["AI integration hooks<br/>(no model connected yet)"]
+        OCR["OCRia-nano-1 OCR<br/>(LiteParse, CPU, no key)"]
     end
     DB[("SQLite (local) / Postgres (Vercel)")]
-    AI["Gemini / Claude vision<br/>(optional, server-side)"]
+    AI["Google Gemini<br/>(assistant only, optional)"]
     Live["DDInter · OpenFDA · RxNav · DailyMed<br/>(live lookups)"]
 
     UI -- "same-origin JSON + session cookie" --> API
-    OCR -- "recognised text only" --> API
+    API -- "photo / PDF" --> OCR
     Static --> UI
     API --> DB
     API --> Rules
     API -.-> Hooks
-    API -. "if a key is set" .-> AI
+    API -. "assistant, if GEMINI_API_KEY is set" .-> AI
     API -. "only when the patient asks" .-> Live
 ```
 
@@ -166,9 +166,10 @@ Simplifications made on purpose for a small team:
 ## 3. Prescription pipeline
 
 1. **Upload** (`POST /api/records`): the file type is checked by its first bytes, it's stored in the
-   database, and the server AI reader runs if a key is configured.
-2. **Fallback**: with no server reader, the browser runs Tesseract.js and sends only the text
-   (`POST /api/records/<id>/read-text`). The patient can also type the medicines.
+   database.
+2. **OCR**: OCRia-nano-1 reads the file on the server (`ai/ocria.py`). If it finds nothing or only part of it (a line missed or a
+   schedule unreadable) and `LLAMA_CLOUD_API_KEY` is set, OCRia-1 reads it through LlamaParse (`ai/llamaparse.py`, for handwriting; every line marked uncertain). If nothing
+   is found, the patient types the medicines (`POST /api/records/<id>/read-text`).
 3. **Match**: lines that look like prescription lines are extracted without any catalogue (`text_match._line_candidate`,
    always uncertain), and names are matched to whatever catalogue is loaded (`routes._catalog_match`). The written strength and oral
    forms are preferred, and ambiguous brands are flagged.

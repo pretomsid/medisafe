@@ -5,14 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Calculator, FileText, Keyboard, Loader2, PiggyBank, RotateCcw, UploadCloud } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Select, Textarea } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { Alert, DemoBadge, DemoBanner, Disclaimer } from "@/components/ui/feedback";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { MedicineListInput } from "@/components/prescription/medicine-list-input";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { ocrImage } from "@/lib/ocr";
 import type { DraftItem, PriceEstimate, PriceRequestItem, PrescriptionList } from "@/lib/types";
 import { cn, fmtDate, taka, todayISO } from "@/lib/utils";
 
@@ -67,15 +67,9 @@ export function PrescriptionPrice() {
     try {
       setBusy("Uploading…");
       const rec = await uploadWithProgress(fd, (p) => setBusy(`Uploading… ${p}%`));
-      let ok = rec.extracted?.status === "ok" && !!rec.extracted.medicines?.length;
-      if (!ok && f.type.startsWith("image/")) {
-        setBusy("Reading the photo in your browser…");
-        const text = await ocrImage(f, (m) => setBusy(m));
-        const r2 = await api.readText(rec.id, text || " ");
-        ok = r2.extracted?.status === "ok" && !!r2.extracted.medicines?.length;
-      }
+      const ok = rec.extracted?.status === "ok" && !!rec.extracted.medicines?.length;
       if (!ok) {
-        toast.error(f.type === "application/pdf" ? "PDFs need the AI reader on this server. Type the medicines instead." : "No medicines could be read from this photo. Type them instead.");
+        toast.error("No medicines could be read from this file. Type them instead.");
         setSource("type");
         return;
       }
@@ -130,7 +124,7 @@ export function PrescriptionPrice() {
             </div>
           ) : source === "type" ? (
             <div className="space-y-3">
-              <Textarea label="Medicines, one per line" rows={6} value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={5000}
+              <MedicineListInput label="Medicines, one per line" rows={6} value={typed} onChange={setTyped}
                 placeholder={"Napa 500 mg 1+0+1 7 days\nSeclo 20 mg 1+0+0 14 days"} hint="Include the schedule (1+0+1) and duration (7 days) so the quantity can be worked out." />
               <Button onClick={fromTyped}><Calculator className="size-4" /> Calculate price</Button>
             </div>

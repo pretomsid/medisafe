@@ -428,6 +428,7 @@ export interface AssistantAnswer {
   engine?: string;
   label?: string;
   lang?: "en" | "bn";
+  retry?: boolean;      // the AI service was busy: asking again may work
 }
 
 export interface PriceLine {

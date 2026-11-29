@@ -32,7 +32,7 @@ const check = (n, c, x = "") => { c ? ok++ : fail++; console.log(c ? "PASS" : "F
 const leftovers = {};
 
 // English words left on screen (ignoring brand names, units, codes and medicine content)
-const ALLOW = /^(MediSafe|DEMO|PDF|CSV|JPG|PNG|MB|AI|API|DDInter|OpenFDA|FDA|U\.S\.|RxNav|NIH|DailyMed|BNF|DGDA|Gemini|Claude|BMI|ml|gm|mg|kg|cm|English|AM|PM|Tk|ID|OK|UTF-8|Admin|NSAIDs|SMTP)$/;
+const ALLOW = /^(MediSafe|DEMO|PDF|CSV|JPG|PNG|MB|AI|API|DDInter|OpenFDA|FDA|U\.S\.|RxNav|NIH|DailyMed|BNF|DGDA|OCRia-nano-1|OCRia-1|LlamaIndex|LlamaParse|Gemini|BMI|ml|gm|mg|kg|cm|English|AM|PM|Tk|ID|OK|UTF-8|Admin|NSAIDs|SMTP)$/;
 const scan = () => p.evaluate(() => {
   const out = [];
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

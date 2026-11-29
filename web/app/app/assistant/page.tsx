@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Bot, Database, Send, ShieldAlert, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, Database, RotateCcw, Send, ShieldAlert, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,19 @@ const SUGGESTIONS = [
   "Why did MediSafe warn me about an interaction?",
 ];
 
-type Turn = { q: string; a: AssistantAnswer | null };
+type Turn = { q: string; a: AssistantAnswer | null; lang: "en" | "bn" };
+
+/** Shown while Gemini works on an answer: the free service often needs 10 to 30 seconds. */
+function Waiting() {
+  const [s, setS] = useState(0);
+  useEffect(() => { const t = setInterval(() => setS((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  return (
+    <div className="max-w-[85%] space-y-2" role="status" aria-live="polite">
+      <Skeleton className="h-16" />
+      <p className="text-xs text-slate-500">Reading your records and asking Gemini… {s}s. The free service can take up to 30 seconds.</p>
+    </div>
+  );
+}
 
 export default function AssistantPage() {
   const toast = useToast();
@@ -29,14 +41,14 @@ export default function AssistantPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
 
-  async function ask(question: string) {
+  async function ask(question: string, again = false, askLang: "en" | "bn" = lang) {
     const text = question.trim();
     if (text.length < 3) return;
-    setQ("");
+    if (!again) setQ("");
     setBusy(true);
-    setTurns((t) => [...t, { q: text, a: null }]);
+    setTurns((t) => (again ? t.map((x, i) => (i === t.length - 1 ? { ...x, a: null } : x)) : [...t, { q: text, a: null, lang: askLang }]));
     try {
-      const a = await api.ask(text, lang);
+      const a = await api.ask(text, askLang);
       setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a } : x)));
     } catch (e) {
       toast.error(e);
@@ -81,14 +93,23 @@ export default function AssistantPage() {
             {turns.map((t, i) => (
               <div key={i} className="space-y-3">
                 <div className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[15px] text-white">{t.q}</div>
-                {!t.a ? <Skeleton className="h-24 max-w-[85%]" /> : (
+                {!t.a ? <Waiting /> : (
                   <div className="max-w-[92%] space-y-3">
                     {t.a.explanation ? (
                       <div className="rounded-3xl rounded-bl-md bg-canvas px-5 py-4 ring-1 ring-slate-200/70">
                         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700"><Sparkles className="size-3.5" /> {t.a.label}</p>
                         <p translate="no" className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{t.a.explanation}</p>
                       </div>
-                    ) : t.a.message && <Alert tone="neutral">{t.a.message}</Alert>}
+                    ) : t.a.message && (
+                      <Alert tone={t.a.retry ? "warning" : "neutral"}>
+                        {t.a.message}
+                        {t.a.retry && i === turns.length - 1 && (
+                          <Button size="sm" variant="outline" className="mt-3" loading={busy} onClick={() => ask(t.q, true, t.lang)}>
+                            <RotateCcw className="size-4" /> Try again
+                          </Button>
+                        )}
+                      </Alert>
+                    )}
                     {t.a.records.length > 0 && (
                       <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3" open={!t.a.explanation}>
                         <summary className="cursor-pointer text-sm font-semibold text-ink"><Database className="mr-1.5 inline size-4 text-brand-600" />From your records and drug labels ({t.a.records.length})</summary>

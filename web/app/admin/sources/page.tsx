@@ -37,7 +37,7 @@ export default function SourcesPage() {
                 <Badge tone={a.connected ? "teal" : "neutral"}>{a.connected ? "Enabled" : "Off"}</Badge>
               </div>
             ))}
-            <p className="pt-1 text-xs text-slate-500">Plus the prescription reader: Gemini or Claude vision when GEMINI_API_KEY / ANTHROPIC_API_KEY is set.</p>
+            <p className="pt-1 text-xs text-slate-500">Plus the prescription reader: OCRia-nano-1 on the server, and OCRia-1 (LlamaParse) for handwriting when LLAMA_CLOUD_API_KEY is set.</p>
           </CardBody>
         </Card>
         <Card>

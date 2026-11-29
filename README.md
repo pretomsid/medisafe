@@ -51,10 +51,10 @@ starting, stopping or switching a medicine.
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS 4, lucide-react, SWR, Tesseract.js |
+| Frontend | Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS 4, lucide-react, SWR |
 | Backend | Flask 3 + Flask-SQLAlchemy, Python 3.10+ |
 | Database | SQLite locally (pre-seeded file), PostgreSQL (Neon) on Vercel |
-| AI / data | Live APIs: DDInter, OpenFDA, RxNav, DailyMed; optional Gemini/Claude (prescription reader and assistant). **No trained models or bundled datasets**: see [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md) |
+| AI / data | Live APIs: DDInter, OpenFDA, RxNav, DailyMed; OCRia-nano-1 (LlamaIndex, server-side prescription OCR, no key) and optional OCRia-1 via LlamaParse for handwriting (`LLAMA_CLOUD_API_KEY`, free tier); free Gemini (assistant). **No trained models or bundled datasets**: see [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md) |
 
 **Why Flask instead of Next.js API routes + Prisma?** The project already had a tested Flask backend, the
 real datasets and the Python ML models. The team kept that backend and rebuilt the frontend in Next.js.
@@ -168,7 +168,7 @@ See [`backend/.env.example`](backend/.env.example) for the full list. The main o
 | `SECRET_KEY` | Signing session cookies. **Required in production**; must be the same on every instance. |
 | `DATABASE_URL` | Postgres in production (SQLite file by default) |
 | `SESSION_COOKIE_SECURE=1` | HTTPS deployments |
-| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | Optional server-side prescription reader (better for handwriting and PDFs) |
+| `GEMINI_API_KEY` | Medicine assistant (free Gemini tier) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` | Emailing password-reset links. Without them, links go to the server log. |
 | `RATELIMIT_ENABLED=0` | Turns off the per-minute request limits (on by default) |
 
@@ -220,8 +220,7 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | Feature | Status |
 |---|---|
 | Accounts, roles, profile, account deletion | Works |
-| Upload with in-browser OCR, typed entry, review/confirm | Works with no keys. Handwriting needs the AI reader. |
-| AI prescription reader (handwriting, PDFs) | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` |
+| Upload with server-side OCR (OCRia-nano-1, JPG/PNG/PDF), typed entry, review/confirm | Works with no keys (needs `liteparse` and `lit models pull ocria-nano`). Handwriting needs the AI reader. |
 | Medicine information | Works (live OpenFDA label; imported monographs when loaded) |
 | Brand comparison, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
 | Interaction checker and safety report | Works: duplicate and same-class rules, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet). Daily-dose and food checks work once limits/food records are imported or entered (none are bundled). |
@@ -231,7 +230,7 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | Site text | Admins edit the FAQ and the About text under *Quality → Site text*; the built-in text is used until then |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |
 | Bangla | The whole site (public pages, patient app, admin panel, messages and errors) switches to বাংলা with the button in the top bar or in Settings; the choice is saved in the browser. About 1,500 hand-written translations live in `web/lib/bn.ts`. Medicine names, monographs, label text, AI answers and user-entered text stay as written, and PDF reports stay in English. |
-| Medicine assistant | Needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`; without one it shows only facts from your records and labels |
+| Medicine assistant | Needs `GEMINI_API_KEY` (free); without one it shows only facts from your records and labels |
 | AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 
 ---

@@ -122,7 +122,7 @@ export const api = {
   uploadPhoto: (file: File) => { const fd = new FormData(); fd.append("photo", file); return request<User>("POST", "/user/photo", fd); },
   deletePhoto: () => request<User>("DELETE", "/user/photo"),
 
-  // assistant (uses the configured Gemini / Claude key on the server)
+  // assistant (uses the free Gemini key on the server)
   assistantStatus: () => request<{ configured: boolean; message: string | null }>("GET", "/assistant/status"),
   ask: (question: string, lang: "en" | "bn") => request<AssistantAnswer>("POST", "/assistant", { question, lang }),
 

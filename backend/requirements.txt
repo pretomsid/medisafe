@@ -10,4 +10,6 @@ reportlab>=4.0
 pytest
 # MySQL-এ যেতে চাইলে নিচের লাইন চালু করে .env-এ DATABASE_URL বদলান
 # pymysql
-anthropic>=0.50
+# Server-side prescription OCR (LlamaIndex OCRia-nano-1). After installing, pull the models once:
+#   lit models pull ocria-nano
+liteparse>=2.21

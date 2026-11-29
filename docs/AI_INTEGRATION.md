@@ -17,7 +17,7 @@ This guide is for the team members who will add the new dataset and models. It e
 | Medicine catalogue (search, prices, brands) | **BDDrugBank v1.0.0** (24,725 products, MedEx snapshot of 27 Sep 2025, CC BY 4.0, label-text rights under review) as the primary catalogue, plus 1,762 products found only in the Hugging Face dataset; HF duplicates are superseded. Prices are dated and labelled "outdated". The 12 fictional DEMO products are still loaded until removed (`flask demo-data remove`). See `docs/FREE_FIRST_DATA_REPORT.md`. |
 | Medicine information | Imported monographs (none: the datasets carry no clinical text), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
 | Interaction checks | Duplicate-ingredient rule, allergy/condition screening, admin records, **160,235 local DDInter 2.0 records** (CC BY-NC-SA 4.0) for every ingredient pair, and the **live DDInter and OpenFDA** checks as a cross-check |
-| Reading prescriptions | Gemini/Claude vision (when a key is set), otherwise browser OCR plus line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
+| Reading prescriptions | OCRia-nano-1 OCR on the server, then OCRia-1 via LlamaParse for handwriting when `LLAMA_CLOUD_API_KEY` is set (always marked uncertain), plus catalogue matching and line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
 | AI models | None connected: `/api/model-info` reports `"connected": false` |
 
 ## 1. Load the new dataset
@@ -58,7 +58,7 @@ ready, and add it to `ai.MODELS` so `/api/model-info` and the admin pages show i
 | Model | Hook | Contract |
 |---|---|---|
 | Interaction risk | `interactions.set_predictor(fn)` | `fn(generic_a: str, generic_b: str) -> {"category": "low"\|"moderate"\|"high", "confidence": 0..1}` or `None`. Estimates below 0.6 confidence are ignored. An estimate **never overrides a verified grade** and is shown as "Model estimate (not verified)". |
-| Medicine name recognition | `ai.text_match.set_recogniser(fn)` | `fn(ocr_text: str) -> [{"name", "strength", "dose", "frequency", "duration", "raw", "uncertain"}]`. Used instead of catalogue matching for browser-OCR text. Mark anything unsure as `uncertain: True`. |
+| Medicine name recognition | `ai.text_match.set_recogniser(fn)` | `fn(ocr_text: str) -> [{"name", "strength", "dose", "frequency", "duration", "raw", "uncertain"}]`. Used instead of catalogue matching for OCRia-nano-1 text. Mark anything unsure as `uncertain: True`. |
 | Equivalent-brand ranking | `ai.MODELS["alternatives"]` | Optional re-ranking of the database matches in `routes.alternatives`. Matching itself stays an exact rule (same generic, strength, form and type) for safety. |
 
 Example:
@@ -86,8 +86,8 @@ ai.MODELS.update(interaction_risk=risk_model.predict, medicine_recogniser=ner_mo
 ## 4. Live APIs (unchanged)
 
 `backend/app/ai/live_api.py` connects DDInter (live checker), OpenFDA (labels and interactions), RxNav and DailyMed.
-`backend/app/ai/prescription_extract.py` connects the Gemini and Claude vision readers through `GEMINI_API_KEY`
-and `ANTHROPIC_API_KEY`. The assistant (`app/assistant.py`) uses the same keys. Check them with:
+`backend/app/ai/ocria.py` runs LlamaIndex OCRia-nano-1 on the server's CPU (no key). The assistant (`app/assistant.py`)
+uses free Google Gemini (`GEMINI_API_KEY`, `app/ai/gemini.py`) and never Claude. Check them with:
 
 ```bash
 python -m flask --app run check-live-apis

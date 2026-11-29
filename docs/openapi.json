@@ -964,8 +964,8 @@
     },
     "/api/records/{rid}/read-text": {
       "post": {
-        "summary": "Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by matching words ag",
-        "description": "Free reader: the browser OCRs the photo (Tesseract.js) and sends only the text; medicines are found by matching words against the catalog. Works without any paid API key.",
+        "summary": "The patient types the medicines of an uploaded prescription that could not be read (one per line). Every typed name is k",
+        "description": "The patient types the medicines of an uploaded prescription that could not be read (one per line). Every typed name is kept and matched to the catalogue; nothing is corrected or guessed.",
         "operationId": "data.read_record_text_post",
         "tags": [
           "Profile, medicines, records, catalogue"

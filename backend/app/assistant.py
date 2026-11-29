@@ -1,19 +1,17 @@
 """Medicine information assistant.
 
-Uses the already-integrated LLM APIs (GEMINI_API_KEY or ANTHROPIC_API_KEY, the same configuration as the
-prescription reader). Answers are grounded in the patient's own confirmed records and in published label text
+Uses Google Gemini (GEMINI_API_KEY, free tier). Answers are grounded in the patient's own confirmed records and in published label text
 (imported monographs or the live OpenFDA label). The response keeps the two apart:
   records     : facts copied from MediSafe's database / labels, shown verbatim
   explanation : the AI's plain-language explanation, labelled as AI-generated
 Disabled (HTTP 503 with a clear message) when no key is configured. No trained MediSafe model is involved.
 """
 import json
-import os
 import re
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
-from .ai import live_api, prescription_extract
+from .ai import gemini, live_api
 from .auth import error, login_required
 from .models import Generic, Medication, Prescription, db, log
 
@@ -27,11 +25,12 @@ Strict rules:
 - If the question mentions severe or emergency symptoms (chest pain, trouble breathing, fainting, severe allergic
   reaction, bleeding, suicidal thoughts), tell them to seek urgent medical care / call 999 first.
 - Use simple words, short paragraphs, at most about 180 words.
+- Write plain text, not Markdown: no asterisks, no # headings, no bold. For a list, start each line with "• ".
 - End with one line reminding them to confirm with their doctor or pharmacist."""
 
 
 def configured():
-    return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"))
+    return gemini.configured()
 
 
 def _records(user, question):
@@ -81,43 +80,21 @@ def _records(user, question):
     return facts
 
 
+def plain_text(text):
+    """Markdown the model may still send -> plain text: bold/italic marks and headings removed, "* " / "- " bullets
+    become "• ". The words themselves are never changed."""
+    out = []
+    for line in (text or "").splitlines():
+        line = re.sub(r"^\s*#{1,6}\s+", "", line)
+        line = re.sub(r"^(\s*)[*\-]\s+", r"\1• ", line)
+        line = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), line)
+        line = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", line)
+        out.append(line.rstrip())
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
 def _ask_llm(system, prompt):
-    if os.environ.get("GEMINI_API_KEY"):
-        import requests
-        key = os.environ["GEMINI_API_KEY"]
-        body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.2, "thinkingConfig": {"thinkingBudget": 0}}}
-        last = ""
-        for model in prescription_extract._gemini_models(requests, key)[:4]:
-            try:
-                r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, timeout=25)
-            except Exception as e:
-                last = type(e).__name__
-                continue
-            if r.status_code == 400:   # some models reject thinkingConfig
-                body2 = {**body, "generationConfig": {"temperature": 0.2}}
-                r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body2, timeout=25)
-            if r.status_code == 200:
-                try:
-                    return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip(), f"gemini:{model}"
-                except Exception:
-                    last = "unreadable reply"
-                    continue
-            last = f"HTTP {r.status_code}"
-            if r.status_code in (401, 403, 429):
-                break
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise RuntimeError(f"The AI service didn't answer ({last}).")
-    import anthropic
-    client = anthropic.Anthropic(timeout=40.0, max_retries=1)
-    resp = client.messages.create(model=prescription_extract.MODEL, max_tokens=900, system=system,
-                                  messages=[{"role": "user", "content": prompt}])
-    text = next((b.text for b in resp.content if b.type == "text"), "").strip()
-    if not text:
-        raise RuntimeError("The AI service returned no answer.")
-    return text, f"claude:{prescription_extract.MODEL}"
+    return gemini.generate(system, prompt)
 
 
 @bp.get("/status")
@@ -125,7 +102,7 @@ def _ask_llm(system, prompt):
 def status():
     return jsonify(configured=configured(),
                    message=None if configured() else
-                   "The assistant needs an AI key on the server (GEMINI_API_KEY or ANTHROPIC_API_KEY). "
+                   "The assistant needs a free Gemini key on the server (GEMINI_API_KEY). "
                    "All other MediSafe features work without it.")
 
 
@@ -148,8 +125,11 @@ def ask():
     try:
         text, engine = _ask_llm(RULES, prompt)
     except Exception as e:
-        return jsonify(configured=True, records=records, explanation=None,
-                       message=f"The AI explanation couldn't be generated right now. {str(e)[:120]}"), 200
+        current_app.logger.warning("assistant: Gemini failed: %s", e)
+        return jsonify(configured=True, records=records, explanation=None, retry=True,
+                       message="The AI explanation couldn't be generated right now: Google's free Gemini service is "
+                               f"busy or slow. Please try again in a moment. ({str(e)[:100]})"), 200
+    text = plain_text(text)
     log(g.user.id, "Asked the medicine assistant")
     db.session.commit()
     return jsonify(configured=True, records=records, explanation=text, engine=engine, lang=lang,
