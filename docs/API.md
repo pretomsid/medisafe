@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-98 endpoints.
+99 endpoints.
 
 
 ## Accounts and sign-in
@@ -33,6 +33,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `GET` | `/api/catalog/{pid}` | Logged in | One product with the full monograph of each of its generics. ?live=0 skips the slow live lookup. |
 | `GET` | `/api/catalog/{pid}/live` | Logged in | Live monograph for the product's first generic. |
 | `GET` | `/api/catalog/forms` | Logged in | Dosage forms in the catalogue, most common first. |
+| `GET` | `/api/catalog/makers` | Logged in | Manufacturers of the products shown (not superseded), alphabetical, with how many products each has. |
 | `GET` | `/api/medicine-info` | Logged in | Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. A brand name (e.g. "Napa") is resolved to its generic through the catalogue and returned in `brand`. |
 | `GET` | `/api/meds` | Logged in | The user's medicines (current and previous). |
 | `POST` | `/api/meds` | Logged in | Add a medicine to My medicines; returns allergy/condition/duplicate warnings. |

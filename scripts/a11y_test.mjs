@@ -62,7 +62,7 @@ const rx = (await api("GET", "/prescriptions")).body.prescriptions[0];
 const prod = (await api("GET", "/catalog?q=DEMO&limit=1")).body[0];
 for (const [u, l] of [
   ["/app/", "Dashboard"], ["/app/upload/", "Upload"], ["/app/prescriptions/", "Prescriptions"], [`/app/prescriptions/view/?id=${rx.id}`, "Prescription detail"],
-  ["/app/medicines/", "My medicines"], ["/app/search/", "Search"], [`/app/medicine/?id=${prod.id}`, "Medicine detail"],
+  ["/app/medicines/", "My medicines"], ["/app/search/", "Search"], ["/app/check-interaction/", "Check interaction"], [`/app/medicine/?id=${prod.id}`, "Medicine detail"],
   ["/app/prices/", "Prices"], ["/app/interactions/", "Interactions"], ["/app/safety-report/", "Safety report"],
   ["/app/schedule/", "Schedule"], ["/app/reminders/", "Reminders"], ["/app/history/", "History"], ["/app/profile/", "Profile"],
   ["/app/settings/", "Settings"], [`/app/report/?id=${rx.id}`, "Prescription report"],

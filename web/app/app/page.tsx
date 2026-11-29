@@ -28,7 +28,7 @@ type Dashboard = {
 
 const QUICK = [
   { href: "/app/upload/", label: "Upload prescription", icon: Upload },
-  { href: "/app/medicine-info/", label: "Check a medicine", icon: Search },
+  { href: "/app/search/", label: "Check a medicine", icon: Search },
   { href: "/app/prices/", label: "Compare prices", icon: Scale },
   { href: "/app/interactions/", label: "Check interactions", icon: ShieldAlert },
   { href: "/app/compare-prescriptions/", label: "Compare prescriptions", icon: GitCompareArrows },

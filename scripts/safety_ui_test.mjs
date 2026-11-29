@@ -1,5 +1,5 @@
 // Browser test for the safety checks added in P1: admin "Doses & food" page, total daily dose and food records
-// in the interaction checker / safety report, and the food section on Medicine information.
+// in the interaction checker / safety report, and the food section in Medicine search.
 // Run against a test server on a COPY of the database (it creates accounts and safety records):
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_test.mjs
 // Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
@@ -119,8 +119,8 @@ check("checker: level is serious", t.includes("Serious findings to discuss"));
 await p.screenshot({ path: OUT + "interactions.png", fullPage: true });
 
 // ---- medicine information shows recorded food interactions ----
-await p.goto(BASE + "/app/medicine-info/?name=Omeprazole", { waitUntil: "networkidle0" });
-await waitText("Brands in the catalogue", 60000);
+await p.goto(BASE + "/app/search/?q=Omeprazole", { waitUntil: "networkidle0" });
+await waitText("Food and drink", 60000);
 await sleep(1000);
 t = await text();
 check("medicine info: food section", t.includes("Food and drink") && t.includes("Browser test advice"));

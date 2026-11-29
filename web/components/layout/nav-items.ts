@@ -1,6 +1,6 @@
 import {
-  LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
-  History, ClipboardList, Bot, BookOpenText, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
+  ArrowLeftRight, LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
+  History, ClipboardList, Bot, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
   FileUp, Bell, Gauge, PenLine, ClipboardCheck, type LucideIcon,
 } from "lucide-react";
 
@@ -19,9 +19,8 @@ export const PATIENT_MENUS: NavMenu[] = [
   },
   {
     label: "Medicines", icon: Pill, items: [
-      { href: "/app/medicines/", label: "My medicines", icon: Pill, description: "Current and previous" },
-      { href: "/app/search/", label: "Medicine search", icon: Search, description: "Brand, generic or manufacturer" },
-      { href: "/app/medicine-info/", label: "Medicine information", icon: BookOpenText, description: "Uses, side effects, warnings" },
+      { href: "/app/check-interaction/", label: "Check interaction", icon: ArrowLeftRight, description: "Do two medicines interact?" },
+      { href: "/app/search/", label: "Medicine search", icon: Search, description: "Uses, side effects, warnings, manufacturers" },
       { href: "/app/prices/", label: "Price checker", icon: Scale, description: "Estimate what a course costs" },
       { href: "/app/compare-brands/", label: "Brand comparison", icon: Building2, description: "Same medicine, other companies" },
     ],

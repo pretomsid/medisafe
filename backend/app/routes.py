@@ -537,8 +537,9 @@ def catalog():
         query = query.order_by(Product.brand)
     if form:
         query = query.filter(Product.form == form)
-    if maker:
-        query = query.filter(Product.maker.ilike(f"%{maker}%"))
+    if maker:  # maker_exact=1 when the name was picked from the /catalog/makers list
+        query = query.filter(Product.maker == maker if request.args.get("maker_exact") == "1"
+                             else Product.maker.ilike(f"%{maker}%"))
     if ingredient := (request.args.get("ingredient") or "").strip()[:100]:
         query = query.filter(Product.generic.ilike(f"%{ingredient}%"))
     return jsonify([_with_unit(p) for p in query.limit(limit)])
@@ -555,6 +556,16 @@ def catalog_forms():
     rows = db.session.query(Product.form, db.func.count()).filter(Product.superseded_by.is_(None)) \
         .group_by(Product.form).order_by(db.func.count().desc())
     return jsonify([f for f, _ in rows if f])
+
+
+@bp.get("/catalog/makers")
+@login_required
+def catalog_makers():
+    """Manufacturers of the products shown (not superseded), alphabetical, with how many products each has."""
+    rows = (db.session.query(Product.maker, db.func.count())
+            .filter(Product.superseded_by.is_(None), Product.maker.isnot(None), Product.maker != "")
+            .group_by(Product.maker).order_by(db.func.lower(Product.maker)))
+    return jsonify([{"name": m, "products": n} for m, n in rows])
 
 
 @bp.get("/catalog/<int:pid>")

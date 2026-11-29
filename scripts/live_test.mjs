@@ -116,7 +116,7 @@ try {
 
   // ---- live medicine information (OpenFDA) ----
   await step("medicine info", async () => {
-    await p.goto(BASE + "/app/medicine-info/?name=Omeprazole", { waitUntil: "networkidle0" });
+    await p.goto(BASE + "/app/search/?q=Omeprazole", { waitUntil: "networkidle0" });
     await waitText("FDA", 60000);
     check("medicine information loads the live FDA label", /side effects|Warnings|indications/i.test(await text()));
   });

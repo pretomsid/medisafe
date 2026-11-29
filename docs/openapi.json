@@ -358,6 +358,35 @@
         ]
       }
     },
+    "/api/catalog/makers": {
+      "get": {
+        "summary": "Manufacturers of the products shown (not superseded), alphabetical, with how many products each has.",
+        "description": "Manufacturers of the products shown (not superseded), alphabetical, with how many products each has.",
+        "operationId": "data.catalog_makers_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/medicine-info": {
       "get": {
         "summary": "Information for a generic name: imported monograph first (if any), plus the live OpenFDA label. A brand name (e.g. \"Napa",
