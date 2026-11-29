@@ -16,8 +16,20 @@ STOP = {"tablet", "tablets", "capsule", "capsules", "syrup", "daily", "after", "
         "doctor", "advice", "water", "fever", "pain", "cold", "drops", "cream", "ointment", "injection", "tabs",
         "this", "that", "from", "have", "years", "year", "male", "female", "weight", "phone", "address", "hospital",
         "clinic", "chamber", "signature", "regd", "mbbs", "nutrition", "diet", "follow", "review", "visit", "test"}
-# (?<![\d.]) starts a number only at its first digit, so a long run of digits is scanned once, not once per digit.
-STRENGTH = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)[ \t]*(mg|mcg|µg|g|ml|iu)\b", re.I)
+# \b starts a number only at its first digit, so a long run of digits is scanned once, not once per digit.
+STRENGTH_RE = re.compile(r"\b(\d+(?:\.\d+)?)[ \t]*(mg|mcg|µg|g|ml|iu)\b", re.I)
+_GLUED = re.compile(r"(?<=[A-Za-z])(?=\d)")
+
+
+class _Strength:
+    """STRENGTH.search(line): also finds a strength glued to the name ("Napa500mg") by searching a copy of the line
+    with a space between a letter and a digit."""
+    @staticmethod
+    def search(line):
+        return STRENGTH_RE.search(_GLUED.sub(" ", line or ""))
+
+
+STRENGTH = _Strength()
 FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|bid|tds|tid|qid|od|sos|stat|hs)\b|"
                   r"\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
 # OCR often reads the digit 0 as the letter O ("O+0+1"). Only inside the strict a+b+c notation, with at least one

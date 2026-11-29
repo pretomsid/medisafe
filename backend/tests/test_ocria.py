@@ -135,6 +135,8 @@ def test_schedule_search_stays_fast_on_hostile_input():
         assert time.perf_counter() - t < 1.0, line[:20]
     m = text_match.find_medicines("Tab. Alpha 1500mg 1+0+1", BRANDS)[0]       # strengths still read as before
     assert m["strength"] == "1500 mg" and text_match.find_medicines("Alpha 2.5 ml", BRANDS)[0]["strength"] == "2.5 ml"
+    assert text_match.STRENGTH.search("Tab. Napa500mg 1+0+1").groups() == ("500", "mg")        # glued to the name
+    assert text_match.STRENGTH.search("(20mg)").groups() == ("20", "mg")
 
 
 def test_typed_text_is_never_corrected():
