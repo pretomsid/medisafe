@@ -24,7 +24,7 @@ starting, stopping or switching a medicine.
 | Area | Pages |
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
-| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail (with price history), Brand comparison, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
+| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail (with price history), Alternative medicine, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
 | Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Daily dose limits & food, Data import, Reported issues, Data sources & AI, Site text (FAQ / About), Audit log |
 
 ### Safety rules built into the code
@@ -222,7 +222,7 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | Accounts, roles, profile, account deletion | Works |
 | Upload with server-side OCR (OCRia-nano-1, JPG/PNG/PDF), typed entry, review/confirm | Works with no keys (needs `liteparse` and `lit models pull ocria-nano`). Handwriting needs the AI reader. |
 | Medicine information | Works (live OpenFDA label; imported monographs when loaded) |
-| Brand comparison, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
+| Alternative medicine, price estimates | Work with the DEMO catalogue now; real prices once the new dataset is imported |
 | Interaction checker and safety report | Works: duplicate and same-class rules, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet). Daily-dose and food checks work once limits/food records are imported or entered (none are bundled). |
 | Schedule, dose tracking, reminders | Works. Reminders appear in the bell; browser notifications only while MediSafe is open in a tab (no push server). |
 | PDF reports | Downloaded as real PDFs made on the server (prescription report and safety report). Printing still works too. The built-in PDF fonts are Latin-only, so Bangla text in a PDF shows as "?" (the on-screen report shows it correctly). |

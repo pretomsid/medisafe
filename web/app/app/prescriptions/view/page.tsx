@@ -60,7 +60,7 @@ function Detail() {
                   <div className="mt-2 flex flex-wrap gap-3">
                     {i.product_id && (
                       <Link href={`/app/compare-brands/?id=${i.product_id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
-                        <Scale className="size-3.5" /> Compare brands
+                        <Scale className="size-3.5" /> Alternative medicine
                       </Link>
                     )}
                     <Link href={`/app/search/?q=${encodeURIComponent((i.generic || i.name).split("+")[0]!.trim())}`}

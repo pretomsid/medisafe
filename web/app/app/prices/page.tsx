@@ -82,7 +82,7 @@ function SingleMedicines() {
                           <Link href={`/app/medicine/?id=${l.item.id}`} className="font-semibold text-ink hover:text-brand-700">{l.item.brand} {l.item.strength}</Link>
                           <p className="text-xs text-slate-500">{l.item.generic} · {l.item.maker}</p>
                         </div>
-                        <Link href={`/app/compare-brands/?id=${l.item.id}`} className="rounded-full p-2 text-slate-400 hover:bg-brand-50 hover:text-brand-600" title="Compare brands" aria-label="Compare brands"><Scale className="size-4" /></Link>
+                        <Link href={`/app/compare-brands/?id=${l.item.id}`} className="rounded-full p-2 text-slate-400 hover:bg-brand-50 hover:text-brand-600" title="Alternative medicine" aria-label="Alternative medicine"><Scale className="size-4" /></Link>
                         <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="rounded-full p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${l.item.brand}`}><Trash2 className="size-4" /></button>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">

@@ -23,7 +23,7 @@ function Picker() {
   const { data, isLoading } = useApi<CatalogItem[]>(dq.length >= 2 ? `/catalog?${new URLSearchParams({ q: dq, limit: "12" })}` : null);
   return (
     <>
-      <PageHeader icon={Building2} eyebrow="Medicines" title="Brand comparison"
+      <PageHeader icon={Building2} eyebrow="Medicines" title="Alternative medicine"
         description="Pick a medicine to see other brands and companies with the same generic, strength and dosage form, compared by price per unit.">
         <div className="relative max-w-xl">
           <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
@@ -78,7 +78,7 @@ function Compare() {
         <ArrowLeft className="size-4" /> {s.brand}
       </Link>
       {s.is_demo && <DemoBanner className="mb-5" />}
-      <PageHeader icon={Building2} eyebrow="Medicines" title="Brand comparison"
+      <PageHeader icon={Building2} eyebrow="Medicines" title="Alternative medicine"
         description={<>Products with the same generic (<b className="text-ink">{s.generic}</b>), strength (<b className="text-ink">{s.strength}</b>) and dosage form (<b className="text-ink">{s.form}</b>).</>} />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -149,7 +149,7 @@ function Compare() {
           </div>
         )}
         <div className="space-y-2 border-t border-slate-100 px-5 py-4">
-          <Disclaimer>Brand comparison is informational. Confirm any brand substitution with your pharmacist or prescribing clinician.</Disclaimer>
+          <Disclaimer>Alternatives are shown for information only. Confirm any brand substitution with your pharmacist or prescribing clinician.</Disclaimer>
           <p className="text-xs text-slate-400">Prices: {s.price_source}{s.price_updated ? ` (${s.price_updated})` : ""}; not live pharmacy prices. Matching: same generic, strength, dosage form and product type ({data.model}).</p>
         </div>
       </Card>

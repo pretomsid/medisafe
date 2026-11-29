@@ -49,7 +49,7 @@ function Detail() {
         description={<>{m.generic} · {m.strength} · <span className="inline-flex items-center gap-1"><Building2 className="size-4" /> {m.maker}</span>
           {!m.is_demo && <span className="ml-2 inline-flex align-middle"><VerificationBadge status={m.dgda_status} refNo={m.dgda_ref} /></span>}</>}
         actions={<>
-          <ButtonLink href={`/app/compare-brands/?id=${m.id}`} variant="secondary"><Scale className="size-4" /> Compare brands</ButtonLink>
+          <ButtonLink href={`/app/compare-brands/?id=${m.id}`} variant="secondary"><Scale className="size-4" /> Alternative medicine</ButtonLink>
           <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" /> Add to my medicines</Button>
         </>}>
         <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto]">

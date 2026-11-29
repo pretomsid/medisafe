@@ -340,8 +340,8 @@ await t("report an issue on a medicine", async () => {
   await click("Send report");
   await waitText("An admin will review it");
 });
-await t("brand comparison sort + lowest highlight", async () => {
-  await click("Compare brands");
+await t("alternative medicine sort + lowest highlight", async () => {
+  await click("Alternative medicine");
   await page.waitForFunction(() => location.pathname.startsWith("/app/compare-brands"), { timeout: 10000 });
   await waitText("Matching brands", 15000);
   const sel = await page.$('select[aria-label="Sort"]');
