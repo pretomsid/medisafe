@@ -22,7 +22,7 @@ export const PATIENT_MENUS: NavMenu[] = [
       { href: "/app/check-interaction/", label: "Check interaction", icon: ArrowLeftRight, description: "Do two medicines interact?" },
       { href: "/app/search/", label: "Medicine search", icon: Search, description: "Uses, side effects, warnings, manufacturers" },
       { href: "/app/prices/", label: "Price checker", icon: Scale, description: "Estimate what a course costs" },
-      { href: "/app/compare-brands/", label: "Brand comparison", icon: Building2, description: "Same medicine, other companies" },
+      { href: "/app/compare-brands/", label: "Alternative medicine", icon: Building2, description: "Same medicine, other companies" },
     ],
   },
   {
