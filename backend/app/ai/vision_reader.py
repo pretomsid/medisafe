@@ -38,6 +38,10 @@ How these prescriptions are written:
 - Meal timing is often Bangla: "খাবার পরে" = "after meal", "খাবার আগে" = "before meal", "ভরা পেটে" = "after meal",
   "খালি পেটে" = "empty stomach", "রাতে" = "at night", "সকালে" = "in the morning".
 - Duration: "7 days", "৭ দিন" = "7 days", "1 month", "চলবে" = "continue".
+- Eye and ear drops: "E/D" = eye drop, "Ear/D" = ear drop, "E/O" = eye ointment, "BE" = both eyes, "RE"/"LE" = right/
+  left eye. Bangla: "ফোঁটা" = drop(s), "দুই চোখে" = both eyes, "২বার" = 2 times daily, "৪বার" = 4 times daily,
+  "ঘন্টা পর পর" = every ... hours. For drops write e.g. frequency "2 times daily", dose "1 drop", instructions "both eyes".
+- A diagnosis is often written above the medicines (e.g. "Allergic conjunctivitis (BE)"); put it in "diagnosis".
 - Lines under "Adv", "Advice", "উপদেশ" and test lists ("CBC", "X-ray") are not medicines.
 
 Rules:

@@ -326,7 +326,7 @@ def _norm_strength(v):
 ORAL_SOLID = ("tablet", "capsule")
 
 
-FORM_WORDS = {"tab": "tablet", "cap": "capsule", "syp": "syrup", "syr": "syrup", "susp": "suspension",
+FORM_WORDS = {"ed": "ophthalmic", "eye": "ophthalmic", "eo": "ophthalmic", "tab": "tablet", "cap": "capsule", "syp": "syrup", "syr": "syrup", "susp": "suspension",
               "inj": "injection", "drop": "drop", "oint": "ointment", "cream": "cream", "gel": "gel", "inh": "inhaler",
               "supp": "suppository", "sach": "sachet", "pow": "powder", "sol": "solution", "spray": "spray"}
 
