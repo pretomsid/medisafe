@@ -89,8 +89,9 @@ def read(data: bytes, ext: str):
         return None, "The file is too large for the handwriting reader (15 MB)."
     part = {"inline_data": {"mime_type": MEDIA.get(ext, "image/jpeg"), "data": base64.standard_b64encode(data).decode()}}
     try:
-        text, model = gemini.generate(SYSTEM, PROMPT, temperature=0, timeout=40, tries=3,
-                                      budget=float(os.environ.get("PRESCRIPTION_VISION_BUDGET", "50")),
+        # several models in turn: on the free tier the newest are often busy (503) or have no quota (429)
+        text, model = gemini.generate(SYSTEM, PROMPT, temperature=0, timeout=22, tries=8,
+                                      budget=float(os.environ.get("PRESCRIPTION_VISION_BUDGET", "80")),
                                       parts=[part], json_mode=True)
     except RuntimeError as e:
         return None, f"The handwriting reader (Gemini) didn't answer: {e}"

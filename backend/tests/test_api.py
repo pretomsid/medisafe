@@ -408,7 +408,18 @@ def test_gemini_retries_without_thinking_setting(fresh_gemini, monkeypatch):
     assert "thinkingConfig" in bodies[0] and "thinkingConfig" not in bodies[1]
 
 
-@pytest.mark.parametrize("code", [401, 403, 429])
+def test_gemini_quota_is_per_model(fresh_gemini, monkeypatch):
+    """Free-tier quota is per model (seen live: 429 on one model, others answer), so 429 tries the next model."""
+    import requests as rq
+    calls = []
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    monkeypatch.setattr(rq, "post", lambda url, **kw: calls.append(url) or (
+        _R(429, {"error": {"message": "quota"}}) if len(calls) == 1 else
+        _R(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})))
+    assert fresh_gemini.generate("sys", "q")[0] == "ok" and len(calls) == 2
+
+
+@pytest.mark.parametrize("code", [401, 403])
 def test_gemini_stops_on_bad_key_or_quota(fresh_gemini, monkeypatch, code):
     import requests as rq
     calls = []

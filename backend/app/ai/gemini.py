@@ -37,7 +37,7 @@ def models(key):
             for m in r.json().get("models", []) if r.status_code == 200 else []:
                 n = m.get("name", "").replace("models/", "")
                 if ("generateContent" not in m.get("supportedGenerationMethods", []) or "flash" not in n
-                        or re.search(r"image|tts|live|audio|embed|thinking|exp|robotics|computer|learnlm|latest", n)):
+                        or re.search(r"image|tts|live|audio|embed|thinking|exp|robotics|computer|learnlm|latest|omni", n)):
                     continue
                 v = re.search(r"(\d+(?:\.\d+)?)", n)
                 # newest first, but "lite" (weaker) and "preview" models only after the regular ones
@@ -102,8 +102,8 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None, 
             last = "empty reply"
             continue
         last = f"HTTP {r.status_code}"
-        if r.status_code in (401, 403, 429):   # bad key or quota: other models won't help
+        if r.status_code in (401, 403):        # bad key: other models won't help
             break
-        if r.status_code == 404 or r.status_code >= 500:
+        if r.status_code in (404, 429) or r.status_code >= 500:   # gone, out of quota (free quota is per model), busy
             _rest(model)
     raise RuntimeError(f"The AI service didn't answer ({last}).")
