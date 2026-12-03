@@ -11,7 +11,7 @@ from flask import Blueprint, current_app, g, jsonify, request, send_file, send_f
 from . import ai, interactions, knowledge, normalize, pricing
 from .auth import error, login_required, phone_problem
 from .ai import live_api
-from .ai import llamaparse, ocria, text_match
+from .ai import llamaparse, ocria, text_match, vision_reader
 from .models import (Activity, Generic, KnownInteraction, Medication, Notification, Product, Record, SearchLog,
                      User, db, log)
 
@@ -227,6 +227,14 @@ def upload_record():
     return jsonify(r.to_dict()), 201
 
 
+@bp.get("/records/readers")
+@login_required
+def prescription_readers():
+    """Which prescription readers this server has, so the upload page can say where a photo goes."""
+    hand = "gemini" if vision_reader.enabled() else "ocria-1" if llamaparse.configured() else None
+    return jsonify(printed=ocria.available(), handwriting=hand)
+
+
 NOTHING_FOUND = ("No medicine lines were recognised in this file. Use a clearer, well-lit photo, or type the "
                  "medicines in.")
 
@@ -237,10 +245,13 @@ def _score(meds):
 
 
 def _read_prescription(data, ext):
-    """Prescription readers, both from LlamaIndex:
+    """Prescription readers, in order:
       1. OCRia-nano-1 on this server (ai/ocria.py): free, fast, good on printed text. A complete reading (every
          medicine line found, every schedule readable) is used as it is and nothing leaves the server.
-      2. If nano found nothing or only part of it (typical of handwriting) and LLAMA_CLOUD_API_KEY is set: OCRia-1
+      2. If nano found nothing or only part of it (typical of handwriting) and PRESCRIPTION_VISION=gemini with
+         GEMINI_API_KEY: Gemini vision reads the photo itself (ai/vision_reader.py). Its medicine names are checked
+         against the catalogue (text_match.ground); corrected or unknown names are marked uncertain.
+      3. Otherwise, or if Gemini fails, and LLAMA_CLOUD_API_KEY is set: OCRia-1
          through LlamaParse (ai/llamaparse.py). The reading that found more is used; OCRia-1's medicines, and a
          partial nano reading, are always marked uncertain.
     The text is matched to the catalogue (text_match) and each medicine to a product. If nothing is found, the review
@@ -255,6 +266,20 @@ def _read_prescription(data, ext):
             return _found(base, nano, ocria.ENGINE)
         if not nano:
             notes.append(err or "The printed-text reader found no medicines.")
+    if vision_reader.enabled():
+        res, info = vision_reader.read(data, ext)
+        if res is not None and not res["is_prescription"] and not nano:
+            return {**base, "status": "error", "medicines": [], "engine": vision_reader.ENGINE,
+                    "message": "This file does not look like a prescription. Upload a photo of the prescription, "
+                               "or type the medicines in."}
+        if res and res["medicines"]:
+            seen = text_match.ground(res["medicines"], _brand_index(), _has_strength)
+            if _score(seen) >= _score(nano):
+                out = _found(base, seen, vision_reader.ENGINE)
+                out.update(doctor=res["doctor"], date=res["date"], diagnosis=res["diagnosis"], model=info)
+                return out
+        elif res is None:
+            notes.append(info)
     if llamaparse.configured():
         txt, err = llamaparse.read_text(data, ext)
         hand = text_match.find_medicines(txt, _brand_index()) if txt else []
@@ -267,6 +292,10 @@ def _read_prescription(data, ext):
                 "message": err or NOTHING_FOUND}
     if nano:                                         # partial reading, no handwriting reader: still useful
         return _found(base, nano, ocria.ENGINE)
+    if vision_reader.enabled():                      # the handwriting reader ran but found nothing usable
+        why = next((n for n in notes if "Gemini" in n), None)
+        return {**base, "status": "error", "medicines": [], "engine": vision_reader.ENGINE,
+                "message": (why + " " if why else "") + NOTHING_FOUND}
     if not ocria.available():
         return {**base, "status": "unavailable", "medicines": [], "engine": ocria.ENGINE,
                 "message": "The prescription reader (OCRia-nano-1) is not installed on this server."}
@@ -277,8 +306,17 @@ def _read_prescription(data, ext):
 
 def _found(base, meds, engine):
     for m in meds:
-        m["match"] = _catalog_match(m.get("name"), m.get("strength"))
+        m["match"] = _catalog_match(m.get("name"), m.get("strength"), m.get("form"))
+        if m.get("suggestion"):                      # "Did you mean ...?": the product it would link to
+            m["suggestion_match"] = _catalog_match(m["suggestion"], m.get("strength"), m.get("form"))
     return {**base, "status": "ok", "message": "", "medicines": meds, "engine": engine}
+
+
+def _has_strength(brand, strength):
+    """True when the catalogue sells this brand in this strength ("20 mg" matches "20 mg" and "20mg")."""
+    want = _norm_strength(strength)
+    return bool(want) and any(_norm_strength(p.strength).startswith(want) for p in
+                              Product.active().filter(db.func.lower(Product.brand) == brand.lower()).limit(30))
 
 
 def _norm_strength(v):
@@ -288,7 +326,18 @@ def _norm_strength(v):
 ORAL_SOLID = ("tablet", "capsule")
 
 
-def _catalog_match(name, strength=None):
+FORM_WORDS = {"tab": "tablet", "cap": "capsule", "syp": "syrup", "syr": "syrup", "susp": "suspension",
+              "inj": "injection", "drop": "drop", "oint": "ointment", "cream": "cream", "gel": "gel", "inh": "inhaler",
+              "supp": "suppository", "sach": "sachet", "pow": "powder", "sol": "solution", "spray": "spray"}
+
+
+def _form_word(form):
+    """'Tab.' / 'Syp' / 'Capsule' -> the word the catalogue's dosage forms contain ('tablet', 'syrup', 'capsule')."""
+    f = re.sub(r"[^a-z]", "", (form or "").lower())
+    return next((v for k, v in FORM_WORDS.items() if f.startswith(k)), None) if f else None
+
+
+def _catalog_match(name, strength=None, form=None):
     """Brand name -> catalogue product. A brand often has several products (e.g. capsule and injection), so prefer
     the written strength, then oral tablets/capsules. If the products left still differ in form or strength, the
     match is marked ambiguous and the review screen asks the patient to check it."""
@@ -302,10 +351,14 @@ def _catalog_match(name, strength=None):
     if not cands:
         return None
     want = _norm_strength(strength)
+    fw = _form_word(form)
 
     def score(p):
         st = _norm_strength(p.strength)
-        return (2 if want and (st == want or st.startswith(want)) else 0) +                (1 if any(f in (p.form or "").lower() for f in ORAL_SOLID) else 0)
+        pf = (p.form or "").lower()
+        return ((2 if want and (st == want or st.startswith(want)) else 0)
+                + (2 if fw and fw in pf else 0)          # the form written on the prescription (Tab., Syp. ...)
+                + (1 if not fw and any(f in pf for f in ORAL_SOLID) else 0))
     best = max(score(p) for p in cands)
     top = [p for p in cands if score(p) == best]
     p = top[0]

@@ -36,6 +36,7 @@ def no_network(monkeypatch):
     from app.ai import live_api
     monkeypatch.setenv("OCRIA_ENABLED", "0")
     monkeypatch.delenv("LLAMA_CLOUD_API_KEY", raising=False)     # handwriting reader off; tests/test_llamaparse.py
+    monkeypatch.delenv("PRESCRIPTION_VISION", raising=False)     # Gemini photo reader off; tests/test_vision_reader.py
     monkeypatch.setattr(live_api, "check_ddinter_live_interaction", lambda a, b: None)
     monkeypatch.setattr(live_api, "check_openfda_interaction", lambda a, b: None)
     monkeypatch.setattr(live_api, "get_live_drug_monograph", lambda g: {"generic": g, "source": "mock"})

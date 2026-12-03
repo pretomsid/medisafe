@@ -277,6 +277,8 @@ export interface DraftItem {
   instructions: string;
   uncertain: boolean;
   matched?: boolean;
+  /** a catalogue brand close to a misread name, applied only if the patient accepts it */
+  suggestion?: { name: string; product_id: number; generic: string; form: string; strength: string } | null;
 }
 
 export interface Draft {

@@ -1647,4 +1647,9 @@ export const BN: Record<string, string> = {
   "“{0}” is a brand name sold with different ingredients. Choose one:": "\"{0}\" ব্র্যান্ড নামে ভিন্ন ভিন্ন উপাদানের ওষুধ আছে। একটি বেছে নিন:",
   "“{0}” is a brand name sold with different ingredients. Open a product below for its own label text.": "\"{0}\" ব্র্যান্ড নামে ভিন্ন ভিন্ন উপাদানের ওষুধ আছে। এর নিজস্ব লেবেলের লেখা দেখতে নিচের একটি প্রোডাক্ট খুলুন।",
   "“{0}” is a brand name. Its generic (active ingredient) is {1}. The information below is for this ingredient.": "\"{0}\" একটি ব্র্যান্ডের নাম। এর জেনেরিক (সক্রিয় উপাদান) হলো {1}। নিচের তথ্য এই উপাদানের।",
+  "Read by the handwriting reader (Gemini): {0} medicines found. Check every line.": "হাতের লেখার রিডার (Gemini) পড়েছে: {0}টি ওষুধ পাওয়া গেছে। প্রতিটি লাইন মিলিয়ে দেখুন।",
+  "Printed prescriptions are read on the server. Handwriting, or anything the server can't read fully, is read by Google Gemini, which looks at the whole photo. Every name is checked against the catalogue and you check every line next.": "ছাপানো প্রেসক্রিপশন সার্ভারে পড়া হয়। হাতের লেখা, বা সার্ভার পুরোটা পড়তে না পারলে, Google Gemini পুরো ছবি দেখে পড়ে। প্রতিটি নাম ক্যাটালগের সাথে মিলিয়ে দেখা হয়, আর পরের ধাপে আপনি প্রতিটি লাইন যাচাই করবেন।",
+  "If the server can't read your prescription, the photo is sent to Google Gemini to be read. On Gemini's free service Google may use it to improve its products. Choose \"Type medicines\" instead if you prefer.": "সার্ভার আপনার প্রেসক্রিপশন পড়তে না পারলে ছবিটি পড়ার জন্য Google Gemini-তে পাঠানো হয়। Gemini-র ফ্রি সার্ভিসে Google এটি তাদের পণ্য উন্নত করতে ব্যবহার করতে পারে। না চাইলে \"ওষুধ টাইপ করুন\" বেছে নিন।",
+  "Did you mean {0}?": "আপনি কি {0} বোঝাতে চেয়েছেন?",
+  "Use {0}": "{0} ব্যবহার করুন",
 };

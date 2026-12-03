@@ -48,6 +48,17 @@ function ItemCard({ row, index, onChange, onRemove }: { row: Row; index: number;
               The reader wasn&apos;t sure, or the name isn&apos;t in our catalogue. MediSafe never replaces it with a different medicine.
             </Alert>
           )}
+          {row.suggestion && row.name !== row.suggestion.name && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/70 px-3 py-2 text-sm text-slate-700">
+              <span>{`Did you mean ${row.suggestion.name}?`}</span>
+              <span className="text-xs text-slate-500">{[row.suggestion.generic, row.suggestion.strength, row.suggestion.form].filter(Boolean).join(" · ")}</span>
+              <button type="button" className="ml-auto rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50"
+                onClick={() => onChange({ name: row.suggestion!.name, product_id: row.suggestion!.product_id, generic: row.suggestion!.generic,
+                  form: row.suggestion!.form, strength: row.strength || row.suggestion!.strength })}>
+                {`Use ${row.suggestion.name}`}
+              </button>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
             <Input label="Medicine name" value={row.name} onChange={(e) => onChange({ name: e.target.value })} maxLength={120} />
             <Input label="Strength" optional value={row.strength} onChange={(e) => onChange({ strength: e.target.value })} placeholder="500 mg" maxLength={60} />
