@@ -200,8 +200,8 @@ def upload_record():
         return error("Title (max 200 characters) and file are required")
     if cat not in CATEGORIES:
         return error("Category must be Report or Prescription")
-    if not valid_date(rdate):
-        return error("Date must be a valid date that is not in the future")
+    if not valid_date(rdate, allow_future=True):   # a date never blocks an upload: an unreadable one is left out
+        rdate = ""
     ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
     if ext not in ALLOWED_EXT:
         return error("Only PDF, JPG or PNG files are allowed")
@@ -402,9 +402,9 @@ def typed_prescription():
     if not isinstance(txt, str) or len(txt) > 5000:
         return error("Type the medicine names, one per line")
     title = text(d.get("title"), 200) or "Typed prescription"
-    rdate = (d.get("date") or "").strip() or date.today().isoformat()
-    if not valid_date(rdate):
-        return error("Date must be a valid date that is not in the future")
+    rdate = (d.get("date") or "").strip()
+    if not valid_date(rdate, allow_future=True) or not rdate:   # a date never blocks a typed prescription
+        rdate = date.today().isoformat()
     meds = text_match.parse_manual(txt, _brand_index())
     if not meds:
         return error("Type at least one medicine name")

@@ -11,7 +11,7 @@ import { ScheduleEditor } from "./schedule-chips";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/use-debounce";
 import type { DraftItem, InteractionReport } from "@/lib/types";
-import { cn, todayISO } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 export type Header = { title: string; doctor: string; patient_name: string; rx_date: string };
 type Row = DraftItem & { key: string; checked: boolean };
@@ -138,7 +138,6 @@ export function ReviewEditor({ initialHeader, initialItems, submitLabel, showAdd
 
   const unchecked = rows.filter((r) => r.uncertain && !r.checked).length;
   const unnamed = rows.some((r) => !r.name.trim());
-  const futureDate = h.rx_date > todayISO();
   const stats = useMemo(() => ({
     matched: rows.filter((r) => r.product_id).length,
     noDuration: rows.filter((r) => r.duration_days == null).length,
@@ -147,7 +146,6 @@ export function ReviewEditor({ initialHeader, initialItems, submitLabel, showAdd
   async function submit() {
     if (unnamed) return setErr("Every row needs a medicine name, or remove the empty row.");
     if (unchecked) return setErr(`Check the ${unchecked} highlighted line${unchecked > 1 ? "s" : ""} against the prescription first.`);
-    if (futureDate) return setErr("The prescription date can't be in the future.");
     setErr("");
     setSaving(true);
     try {
@@ -171,7 +169,7 @@ export function ReviewEditor({ initialHeader, initialItems, submitLabel, showAdd
           <CardHeader title="Prescription details" description="Fill in only what is written." />
           <CardBody className="grid gap-4 sm:grid-cols-2">
             <Input label="Title" value={h.title} onChange={(e) => setH({ ...h, title: e.target.value })} maxLength={200} />
-            <Input label="Prescription date" type="date" max={todayISO()} value={h.rx_date} onChange={(e) => setH({ ...h, rx_date: e.target.value })} error={futureDate ? "Can't be in the future" : undefined} />
+            <Input label="Prescription date" type="date" value={h.rx_date} onChange={(e) => setH({ ...h, rx_date: e.target.value })} />
             <Input label="Doctor" optional value={h.doctor} onChange={(e) => setH({ ...h, doctor: e.target.value })} maxLength={120} />
             <Input label="Patient name on prescription" optional value={h.patient_name} onChange={(e) => setH({ ...h, patient_name: e.target.value })} maxLength={120} />
           </CardBody>
