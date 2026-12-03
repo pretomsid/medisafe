@@ -1352,3 +1352,14 @@ def test_generated_docs_match_the_code(client):
         with open(os.path.join(docs, "API.md"), encoding="utf-8") as f:
             assert f.read() == api_doc.markdown(rows), "run: flask --app run export-api-docs"
     assert all(r["summary"] for r in rows), [r["path"] for r in rows if not r["summary"]]
+
+
+def test_a_date_never_blocks_an_upload(client):
+    """Any date, including one after today (time zones, a mistyped year), or an unreadable one: the file is saved."""
+    from datetime import date, timedelta
+    register(client)
+    for day, kept in ((date.today() + timedelta(days=1)).isoformat(), True), ("2031-01-01", True), ("31/12/2026", False):
+        r = client.post("/api/records", data={"title": "Rx", "cat": "Report", "date": day,
+                                              "file": (io.BytesIO(PDF), "rx.pdf")}, content_type="multipart/form-data")
+        assert r.status_code == 201, (day, r.get_json())
+        assert (r.get_json().get("date") == day) is kept

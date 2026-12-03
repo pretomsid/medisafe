@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import interactions, rx_parse
+from . import dates, interactions, rx_parse
 from . import pricing
 from .auth import error, login_required
 from .models import Generic, Medication, Prescription, PrescriptionItem, Product, Record, db, log
@@ -36,7 +36,8 @@ def _valid_date(s):
     if not s:
         return True
     try:
-        return date.fromisoformat(s) <= date.today()
+        date.fromisoformat(s)           # any real calendar date; a future date is allowed (it never blocks saving)
+        return True
     except ValueError:
         return False
 
@@ -134,8 +135,8 @@ def _apply_header(rx, d):
     rx_date = (d.get("rx_date") or "").strip()
     if title is None or doctor is None or patient is None or notes is None:
         return "One of the fields is too long"
-    if not _valid_date(rx_date):
-        return "Prescription date must be a valid date that is not in the future"
+    if not _valid_date(rx_date):        # a date never blocks saving: an unreadable one is left out
+        rx_date = ""
     rx.title = title or rx.title or f"Prescription {rx_date or date.today().isoformat()}"
     rx.doctor, rx.patient_name, rx.notes, rx.rx_date = doctor, patient, notes, rx_date or None
     return None

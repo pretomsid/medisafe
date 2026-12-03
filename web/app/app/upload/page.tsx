@@ -120,7 +120,7 @@ export default function UploadPage() {
           <CardBody className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input label="Title" optional value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Dr. Karim, follow-up" maxLength={180} />
-              <Input label="Prescription date" type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
+              <Input label="Prescription date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
 
             {mode === "file" ? (
