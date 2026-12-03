@@ -58,6 +58,24 @@ WORD = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
 PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s?|syp|syrup|inj(?:ection)?|drops?)?\.?\s*", re.I)
 
 
+# Header and footer lines of a prescription pad: the doctor's name and degrees, the clinic, registration numbers.
+# Words on them are never medicines, even when one is also a brand ("Joshna" ~ Joshina, "Eye Care" ~ Care).
+HEADER = re.compile(r"\b(?:dr|mbbs|bmdc|bds|fcps|frcs|mrcp|mph|mcps|ccd|bcs|fcgp|regd?|registration|reg\.? no|"
+                    r"foundation|hospital|clinic|chamber|diagnostic|centre|center|medical college|signature|consultant|"
+                    r"professor|lecturer|phone|mobile|cell|tel|email|address|visiting|course|age|sex|patient)\b", re.I)
+# Signs that a line is about a medicine: a form word, an eye/ear drop mark, or dosing details.
+DROP = re.compile(r"(?:^|\s)(?:e/?d|ear/?d|e/?o|eye|drops?|oint|gel|cream)\b", re.I)
+
+
+def _is_header(line):
+    return bool(HEADER.search(line)) and not (MED_PREFIX.match(line) or STRENGTH.search(line))
+
+
+def _has_dosing(line, ocr=True):
+    return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or _freq(line, ocr)[0]
+                or DOSE.search(line) or DURATION.search(line))
+
+
 _recogniser = None
 
 
@@ -98,6 +116,13 @@ def find_medicines(text, brands, limit=30, ocr=True):
     for low in brands:
         by_first.setdefault(low[:1], []).append(low)
     for line in (text or "").splitlines():
+        if ocr and _is_header(line):           # doctor, clinic, registration: never a medicine line
+            continue
+        # a line with no form word and no dosing ("Deep Eye Care Foundation") only gives a medicine when it is
+        # little more than a brand name written exactly; a near-miss there is more likely a name or a place
+        plain = ocr and not _has_dosing(line, ocr)
+        if plain and len(WORD.findall(line)) > 3:
+            continue
         words = [w.lower() for w in WORD.findall(line)]
         hits = []
         i = 0
@@ -111,12 +136,20 @@ def find_medicines(text, brands, limit=30, ocr=True):
                 i += multi
                 continue
             if len(w) >= 4 and w not in STOP and w in brands:
-                hits.append((w, False))
+                after = re.search(rf"(?i)\b{re.escape(w)}\s+([a-z0-9]{{1,2}})\b", line)   # "Patadin DS", "Napa ER"
+                two = f"{w} {after.group(1).lower()}" if after else ""
+                hits.append((two if two in brands else w, False))
             elif len(w) >= 5 and w not in STOP and w[:1] in by_first:       # OCR typo: Seclo -> Sec1o
                 cand = [b for b in by_first[w[:1]] if abs(len(b) - len(w)) <= 2 and " " not in b]
-                m = difflib.get_close_matches(w, cand, n=1, cutoff=0.88)
-                if m:
-                    hits.append((m[0], True))
+                # on a line that is clearly a medicine line (Tab., E/D, a dose...), handwriting earns a little more
+                # slack for longer names ("Pafadin" -> Patadin); a correction is always marked uncertain
+                m = difflib.get_close_matches(w, cand, n=1, cutoff=0.8 if len(w) >= 6 else 0.88)
+                if m and not plain:
+                    after = re.search(rf"(?i){re.escape(w)}\s+([a-z0-9]{{1,6}})", line)   # short words like "DS"
+                    two = f"{m[0]} {after.group(1).lower()}" if after else ""  # "Patadin" + "DS" -> "Patadin DS"
+                    hits.append((two if two in brands else m[0], True))
+                    if two in brands and i + 1 < len(words) and words[i + 1] == after.group(1).lower():
+                        i += 1
             i += 1
         for low, fuzzy in hits:
             if low in seen:

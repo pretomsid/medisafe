@@ -168,3 +168,18 @@ def test_reader_status_for_the_upload_page(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setenv("PRESCRIPTION_VISION", "gemini")
     assert client.get("/api/records/readers").get_json()["handwriting"] == "gemini"
+
+
+def test_ocr_text_skips_the_doctor_and_clinic_lines():
+    """Seen live with OCRia-1 on a handwritten eye prescription: the doctor's name ("Joshna" ~ Joshina) and the clinic
+    ("Deep Eye Care Foundation" ~ Care) were taken as medicines, and "Pafadin DS" (Patadin DS) was missed."""
+    brands = {b.lower(): b for b in ("Patadin", "Patadin DS", "Lacrigel", "Fixal", "Joshina", "Care")}
+    text = ("Rx\nAllergic Conjunctivitis\nBE\nPafadin DS E/D\nদুই চোখে ২বার ১ফোঁটা ১মাস\nLacrigel E/D\n"
+            "Tab Firal (20mg)\n0+0+1 - ১০দিন\nDr. Sharmin Jahan Joshna\nMBBS, DO (In Course)\n"
+            "BMDC Reg. No-A-89995\nDeep Eye Care Foundation")
+    got = {m["name"]: m for m in text_match.find_medicines(text, brands)}
+    assert "Joshina" not in got and "Care" not in got
+    assert got["Patadin DS"]["uncertain"] is True and got["Lacrigel"]["uncertain"] is False
+    assert set(got) == {"Patadin DS", "Lacrigel", "Firal"}
+    # typed by the patient: every line is kept as written, nothing is skipped
+    assert [m["name"] for m in text_match.parse_manual("Care\nPatadin DS", brands)] == ["Care", "Patadin DS"]
