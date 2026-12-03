@@ -183,3 +183,15 @@ def test_ocr_text_skips_the_doctor_and_clinic_lines():
     assert set(got) == {"Patadin DS", "Lacrigel", "Firal"}
     # typed by the patient: every line is kept as written, nothing is skipped
     assert [m["name"] for m in text_match.parse_manual("Care\nPatadin DS", brands)] == ["Care", "Patadin DS"]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Pafadin DS E/D  দুই চোখে ২বার  Lacrigel E/D  ৪বার  Dr. Sharmin Jahan Joshna MBBS", ["Patadin DS", "Lacrigel"]),
+    ("Lacrigel E/D দুই চোখে ৪বার Deep Eye Care Foundation", ["Lacrigel"]),
+    ("Tab Fixal 120 mg 0+0+1 Dr. Joshna", ["Fixal"]),
+    ("Deep Eye Care Foundation", []),
+])
+def test_lines_run_together_by_the_reader(text, want):
+    """A reader sometimes joins several lines of the paper into one; medicines are kept, names and places are not."""
+    brands = {b.lower(): b for b in ("Patadin", "Patadin DS", "Lacrigel", "Fixal", "Joshina", "Care")}
+    assert [m["name"] for m in text_match.find_medicines(text, brands)] == want

@@ -64,11 +64,11 @@ HEADER = re.compile(r"\b(?:dr|mbbs|bmdc|bds|fcps|frcs|mrcp|mph|mcps|ccd|bcs|fcgp
                     r"foundation|hospital|clinic|chamber|diagnostic|centre|center|medical college|signature|consultant|"
                     r"professor|lecturer|phone|mobile|cell|tel|email|address|visiting|course|age|sex|patient)\b", re.I)
 # Signs that a line is about a medicine: a form word, an eye/ear drop mark, or dosing details.
-DROP = re.compile(r"(?:^|\s)(?:e/?d|ear/?d|e/?o|eye|drops?|oint|gel|cream)\b", re.I)
+DROP = re.compile(r"(?:^|\s)(?:e/?d|ear/?d|e/?o|eye\s*drops?|drops?|oint|gel|cream)\b", re.I)
 
 
 def _is_header(line):
-    return bool(HEADER.search(line)) and not (MED_PREFIX.match(line) or STRENGTH.search(line))
+    return bool(HEADER.search(line))
 
 
 def _has_dosing(line, ocr=True):
@@ -116,15 +116,21 @@ def find_medicines(text, brands, limit=30, ocr=True):
     for low in brands:
         by_first.setdefault(low[:1], []).append(low)
     for line in (text or "").splitlines():
-        if ocr and _is_header(line):           # doctor, clinic, registration: never a medicine line
-            continue
+        cut = False
+        if ocr and _is_header(line):
+            cut = True
+            # doctor, clinic, registration: never medicines. A reader sometimes runs several lines of the paper into
+            # one, so only the part from the header word on is dropped ("Lacrigel E/D ... Dr. Joshna" keeps Lacrigel)
+            line = line[:HEADER.search(line).start()]
+            if len(line.strip()) < 3 or not _has_dosing(line, ocr):   # "Deep Eye Care" (Foundation) is no medicine
+                continue
         # a line with no form word and no dosing ("Deep Eye Care Foundation") only gives a medicine when it is
         # little more than a brand name written exactly; a near-miss there is more likely a name or a place
         plain = ocr and not _has_dosing(line, ocr)
         if plain and len(WORD.findall(line)) > 3:
             continue
         words = [w.lower() for w in WORD.findall(line)]
-        hits = []
+        hits, src = [], []          # src: the word as read, to find where each medicine sits in the line
         i = 0
         while i < len(words):
             w = words[i]
@@ -133,12 +139,14 @@ def find_medicines(text, brands, limit=30, ocr=True):
             multi = next((n for n in (3, 2) if i + n <= len(words) and " ".join(words[i:i + n]) in brands), 0)
             if multi:
                 hits.append((" ".join(words[i:i + multi]), False))
+                src.append(w)
                 i += multi
                 continue
             if len(w) >= 4 and w not in STOP and w in brands:
                 after = re.search(rf"(?i)\b{re.escape(w)}\s+([a-z0-9]{{1,2}})\b", line)   # "Patadin DS", "Napa ER"
                 two = f"{w} {after.group(1).lower()}" if after else ""
                 hits.append((two if two in brands else w, False))
+                src.append(w)
             elif len(w) >= 5 and w not in STOP and w[:1] in by_first:       # OCR typo: Seclo -> Sec1o
                 cand = [b for b in by_first[w[:1]] if abs(len(b) - len(w)) <= 2 and " " not in b]
                 # on a line that is clearly a medicine line (Tab., E/D, a dose...), handwriting earns a little more
@@ -148,9 +156,16 @@ def find_medicines(text, brands, limit=30, ocr=True):
                     after = re.search(rf"(?i){re.escape(w)}\s+([a-z0-9]{{1,6}})", line)   # short words like "DS"
                     two = f"{m[0]} {after.group(1).lower()}" if after else ""  # "Patadin" + "DS" -> "Patadin DS"
                     hits.append((two if two in brands else m[0], True))
+                    src.append(w)
                     if two in brands and i + 1 < len(words) and words[i + 1] == after.group(1).lower():
                         i += 1
             i += 1
+        if cut and len(hits) > 1:
+            # several lines of the paper run together: each medicine needs its own dosing text, up to the next one
+            # ("Lacrigel E/D 4 times ... Deep Eye Care" keeps Lacrigel, not the "Care" of the clinic's name)
+            low_line = line.lower()
+            at = [low_line.find(w) for w in src] + [len(line)]
+            hits = [h for k, h in enumerate(hits) if _has_dosing(line[at[k]:max(at[k + 1], at[k])], ocr)]
         for low, fuzzy in hits:
             if low in seen:
                 continue
