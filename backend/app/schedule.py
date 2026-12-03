@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, g, jsonify, request
 
+from . import dates
 from .auth import error, login_required
 from .models import DoseLog, Medication, Notification, db, log
 
@@ -150,7 +151,7 @@ def record_dose():
     if not m:
         return error("Medicine not found", 404)
     day = _day(d.get("date"), date.today())
-    if not day or day > date.today():
+    if not day or day > dates.latest_today():   # patient's local today (see app/dates.py)
         return error("You can only record doses for today or earlier")
     if day < date.today() - timedelta(days=30):
         return error("Doses older than 30 days can't be changed")

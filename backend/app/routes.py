@@ -8,7 +8,7 @@ from datetime import date
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, send_from_directory
 
-from . import ai, interactions, knowledge, normalize, pricing
+from . import ai, dates, interactions, knowledge, normalize, pricing
 from .auth import error, login_required, phone_problem
 from .ai import live_api
 from .ai import llamaparse, ocria, text_match, vision_reader
@@ -39,7 +39,7 @@ def valid_date(s, allow_future=False):
         d = date.fromisoformat(s)
     except ValueError:
         return False
-    return allow_future or d <= date.today()
+    return allow_future or d <= dates.latest_today()   # the patient's local today, whatever their time zone
 
 
 def number(v, lo, hi):

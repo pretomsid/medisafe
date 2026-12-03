@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import interactions, rx_parse
+from . import dates, interactions, rx_parse
 from . import pricing
 from .auth import error, login_required
 from .models import Generic, Medication, Prescription, PrescriptionItem, Product, Record, db, log
@@ -36,7 +36,7 @@ def _valid_date(s):
     if not s:
         return True
     try:
-        return date.fromisoformat(s) <= date.today()
+        return date.fromisoformat(s) <= dates.latest_today()   # patient's local today (see app/dates.py)
     except ValueError:
         return False
 

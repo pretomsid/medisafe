@@ -1352,3 +1352,15 @@ def test_generated_docs_match_the_code(client):
         with open(os.path.join(docs, "API.md"), encoding="utf-8") as f:
             assert f.read() == api_doc.markdown(rows), "run: flask --app run export-api-docs"
     assert all(r["summary"] for r in rows), [r["path"] for r in rows if not r["summary"]]
+
+
+def test_local_today_is_not_the_future(client, monkeypatch):
+    """The server runs in UTC; in Bangladesh (UTC+6) the patient's today is the server's tomorrow from midnight to
+    6 am. That date must be accepted; a date after today everywhere on Earth is still refused."""
+    from datetime import datetime, timedelta, timezone
+    register(client)
+    utc = datetime.now(timezone.utc).date()
+    for day, ok in ((utc + timedelta(days=1), True), (utc + timedelta(days=3), False)):
+        r = client.post("/api/records", data={"title": "Rx", "cat": "Report", "date": day.isoformat(),
+                                              "file": (io.BytesIO(PDF), "rx.pdf")}, content_type="multipart/form-data")
+        assert (r.status_code == 201) is ok, (day, r.get_json())
