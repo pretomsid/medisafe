@@ -195,3 +195,14 @@ def test_lines_run_together_by_the_reader(text, want):
     """A reader sometimes joins several lines of the paper into one; medicines are kept, names and places are not."""
     brands = {b.lower(): b for b in ("Patadin", "Patadin DS", "Lacrigel", "Fixal", "Joshina", "Care")}
     assert [m["name"] for m in text_match.find_medicines(text, brands)] == want
+
+
+def test_real_ocria1_reading_of_a_handwritten_eye_prescription():
+    """OCRia-1's actual text for a handwritten eye prescription (names of people anonymised). "Patadin DS" came out
+    as "Panadim 20 mg" (too far to recognise safely); "Lactrigel 5%" is Lacrigel; the doctor and clinic are skipped."""
+    brands = {b.lower(): b for b in ("Patadin DS", "Lacrigel", "Fixal", "Joshina", "Care", "Panadol")}
+    text = ("Rx\n\nAllergie Conjunctivitis\n\nPanadim 20 mg\nসহুঁধে ২৫% ২টি/মাস - ৩২৫০\n\nLactrigel 5%\n"
+            "সহুঁধে ৪৫% ২টি/মাস - ৩২৫০\n\nTab Firal (20mg)\n০+০+৩ - ৩০টি/মাস\n\n[signature]\n\nDr. A B Joshna\n"
+            "MBBS, DO (In Course)\nBMDC Reg. No- A-00000\nDeep Eye Care Foundation\n\n[signature]\n\nDoctor's Signature")
+    got = [m["name"] for m in text_match.find_medicines(text, brands)]
+    assert got == ["Lacrigel", "Firal"]

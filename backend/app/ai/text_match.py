@@ -71,9 +71,12 @@ def _is_header(line):
     return bool(HEADER.search(line))
 
 
+PERCENT = re.compile(r"(?<![0-9.])[0-9]+(?:[.][0-9]+)?[ ]?%")     # eye drops and creams: "0.2%", "5 %"
+
+
 def _has_dosing(line, ocr=True):
-    return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or _freq(line, ocr)[0]
-                or DOSE.search(line) or DURATION.search(line))
+    return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or PERCENT.search(line)
+                or _freq(line, ocr)[0] or DOSE.search(line) or DURATION.search(line))
 
 
 _recogniser = None
@@ -115,7 +118,8 @@ def find_medicines(text, brands, limit=30, ocr=True):
     by_first = {}
     for low in brands:
         by_first.setdefault(low[:1], []).append(low)
-    for line in (text or "").splitlines():
+    lines = [x for x in (text or "").splitlines() if x.strip()]
+    for n, line in enumerate(lines):
         cut = False
         if ocr and _is_header(line):
             cut = True
@@ -126,7 +130,9 @@ def find_medicines(text, brands, limit=30, ocr=True):
                 continue
         # a line with no form word and no dosing ("Deep Eye Care Foundation") only gives a medicine when it is
         # little more than a brand name written exactly; a near-miss there is more likely a name or a place
-        plain = ocr and not _has_dosing(line, ocr)
+        # handwritten instructions often sit on the line under the name ("Lacrigel" / "0+0+1 - 10 days")
+        under = lines[n + 1] if n + 1 < len(lines) else ""
+        plain = ocr and not _has_dosing(line, ocr) and not (_freq(under, ocr)[0] or DURATION.search(under))
         if plain and len(WORD.findall(line)) > 3:
             continue
         words = [w.lower() for w in WORD.findall(line)]
