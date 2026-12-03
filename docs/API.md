@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-99 endpoints.
+100 endpoints.
 
 
 ## Accounts and sign-in
@@ -51,6 +51,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `GET` | `/api/records/{rid}/file` | Logged in | Download the uploaded file (owner only; ?inline=1 to view). |
 | `POST` | `/api/records/{rid}/import-meds` | Logged in | Add the medicines the user confirmed from a prescription to their medication list (with safety screening). |
 | `POST` | `/api/records/{rid}/read-text` | Logged in | The patient types the medicines of an uploaded prescription that could not be read (one per line). Every typed name is kept and matched to the catalogue; nothing is corrected or guessed. |
+| `GET` | `/api/records/readers` | Logged in | Which prescription readers this server has, so the upload page can say where a photo goes. |
 | `POST` | `/api/records/typed` | Logged in | Manual entry: the user types the medicines (one per line); no file needed. Creates a prescription record that goes through the same review + safety check as an uploaded one. |
 | `DELETE` | `/api/user` | Logged in | Permanently delete the account and every record that belongs to it. Needs the current password. |
 | `GET` | `/api/user` | Logged in | The logged-in user's profile. |

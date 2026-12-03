@@ -1,4 +1,5 @@
-"""Google Gemini over plain REST (no SDK), used by the medicine assistant.
+"""Google Gemini over plain REST (no SDK), used by the medicine assistant and, only when PRESCRIPTION_VISION=gemini
+is also set, by the prescription photo reader (ai/vision_reader.py).
 
 GEMINI_API_KEY : free tier available (aistudio.google.com/apikey, no card needed).
 GEMINI_MODEL   : optional fixed model name; otherwise the newest regular "flash" model is found automatically,
@@ -36,7 +37,7 @@ def models(key):
             for m in r.json().get("models", []) if r.status_code == 200 else []:
                 n = m.get("name", "").replace("models/", "")
                 if ("generateContent" not in m.get("supportedGenerationMethods", []) or "flash" not in n
-                        or re.search(r"image|tts|live|audio|embed|thinking|exp|robotics|computer|learnlm|latest", n)):
+                        or re.search(r"image|tts|live|audio|embed|thinking|exp|robotics|computer|learnlm|latest|omni", n)):
                     continue
                 v = re.search(r"(\d+(?:\.\d+)?)", n)
                 # newest first, but "lite" (weaker) and "preview" models only after the regular ones
@@ -60,16 +61,18 @@ def _rest(model):
         _ok.pop("model")
 
 
-def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None):
+def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None, parts=None, json_mode=False):
     """-> (text, "gemini:<model>"). Tries the newest models in turn (a busy or slow model is skipped), all within
-    `budget` seconds (GEMINI_BUDGET, default 45) so one question never hangs. Raises RuntimeError if none answers."""
+    `budget` seconds (GEMINI_BUDGET, default 45) so one question never hangs. Raises RuntimeError if none answers.
+    parts: extra content parts sent before the prompt (e.g. an image as inline_data). json_mode: ask for JSON only."""
     budget = float(budget or os.environ.get("GEMINI_BUDGET", "45"))
     deadline = _now() + budget
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("GEMINI_API_KEY is not set.")
-    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature, "thinkingConfig": {"thinkingBudget": 0}}}
+    plain = {"temperature": temperature, **({"responseMimeType": "application/json"} if json_mode else {})}
+    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"parts": [*(parts or []), {"text": prompt}]}],
+            "generationConfig": {**plain, "thinkingConfig": {"thinkingBudget": 0}}}
     headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
     last = ""
     for model in models(key)[:tries]:
@@ -82,7 +85,7 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None):
             if r.status_code == 400 and deadline - _now() > 5:   # some models reject thinkingConfig: ask again without it
                 r = requests.post(f"{API}/{model}:generateContent", headers=headers,
                                   timeout=min(timeout, deadline - _now()),
-                                  json={**body, "generationConfig": {"temperature": temperature}})
+                                  json={**body, "generationConfig": plain})
         except Exception as e:         # timeout / network: try the next model
             last = type(e).__name__
             _rest(model)
@@ -99,8 +102,8 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None):
             last = "empty reply"
             continue
         last = f"HTTP {r.status_code}"
-        if r.status_code in (401, 403, 429):   # bad key or quota: other models won't help
+        if r.status_code in (401, 403):        # bad key: other models won't help
             break
-        if r.status_code == 404 or r.status_code >= 500:
+        if r.status_code in (404, 429) or r.status_code >= 500:   # gone, out of quota (free quota is per model), busy
             _rest(model)
     raise RuntimeError(f"The AI service didn't answer ({last}).")

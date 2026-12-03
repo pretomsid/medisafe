@@ -1001,6 +1001,35 @@
         ]
       }
     },
+    "/api/records/readers": {
+      "get": {
+        "summary": "Which prescription readers this server has, so the upload page can say where a photo goes.",
+        "description": "Which prescription readers this server has, so the upload page can say where a photo goes.",
+        "operationId": "data.prescription_readers_get",
+        "tags": [
+          "Profile, medicines, records, catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/records/typed": {
       "post": {
         "summary": "Manual entry: the user types the medicines (one per line); no file needed. Creates a prescription record that goes throu",

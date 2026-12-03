@@ -86,4 +86,14 @@ def draft_item(m, position=0):
         # (e.g. capsule and injection) that the written strength doesn't tell apart
         "uncertain": bool(m.get("uncertain")) or not match or bool(match.get("ambiguous")),
         "matched": bool(match),
+        # a catalogue brand close to a misread name; only applied if the patient accepts it
+        "suggestion": _suggestion(m),
     }
+
+
+def _suggestion(m):
+    sm = m.get("suggestion_match") or {}
+    if not m.get("suggestion") or not sm.get("id"):
+        return None
+    return {"name": m["suggestion"], "product_id": sm["id"], "generic": sm.get("generic") or "",
+            "form": sm.get("form") or "", "strength": sm.get("strength") or ""}

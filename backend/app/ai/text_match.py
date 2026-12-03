@@ -184,3 +184,61 @@ def parse_manual(text, brands, limit=30):
         if len(meds) >= limit:
             break
     return meds[:limit]
+
+
+_LOOKALIKE = str.maketrans({"0": "o", "1": "l", "5": "s", "8": "b"})   # digits OCR and handwriting confuse with letters
+
+
+def _fuzzy_brand(name, brands, by_first, has_strength=None, strength=None):
+    """Closest catalogue brand for a misread name (same first letter, similar length), preferring one sold in the
+    written strength. None if nothing is close enough. Short names need a closer match."""
+    low = name.lower()
+    pool = [b for b in by_first.get(low[:1], []) if abs(len(b) - len(low)) <= 2]
+    cutoff = 0.84 if len(low) <= 4 else 0.8      # one letter off in a 5-letter name is 0.8
+    close = difflib.get_close_matches(low, pool, n=3, cutoff=cutoff)
+    if not close:
+        return None
+    if has_strength and strength:
+        for c in close:
+            if has_strength(brands[c], strength):
+                return c
+    return close[0]
+
+
+def ground(meds, brands, has_strength=None):
+    """Medicines read by a vision model -> the same medicines with names checked against the catalogue.
+    - "Tab. Napa 500" -> name "Napa", strength "500 mg" when the strength wasn't given separately.
+    - A name in the catalogue is written as the catalogue writes it.
+    - A misread name close to one brand ("Maxpru" -> "Maxpro") is NOT replaced: the name stays as read, the brand is
+      offered as `suggestion` ("Did you mean Maxpro?") and the line is marked uncertain. A wrong automatic
+      correction could turn one medicine into another, so only the patient accepts a suggestion.
+    - A name that isn't in the catalogue at all is kept as read and marked uncertain.
+    has_strength(brand, strength) -> bool lets the written strength pick between close brands."""
+    by_first = {}
+    for low in brands:
+        by_first.setdefault(low[:1], []).append(low)
+    out = []
+    for m in meds:
+        m = dict(m)
+        name = PREFIX.sub("", (m.get("name") or "").strip(), count=1).strip(" .-")
+        st = STRENGTH.search(name)
+        if st:
+            m["strength"] = m.get("strength") or f"{st.group(1)} {st.group(2).lower()}"
+            name = name[:STRENGTH_RE.search(_GLUED.sub(" ", name)).start()].strip(" .-") or name
+        name = re.sub(r"\s+\d[\d.]*\s*$", "", name).strip() or name        # "Napa 500" (unit missing)
+        low = name.lower()
+        fixed = low.translate(_LOOKALIKE) if re.search(r"[a-z][0-9]|[0-9][a-z]", low) else low   # "sec1o" -> "seclo"
+        words = low.split()
+        prefix = next((" ".join(words[:n]) for n in range(len(words) - 1, 0, -1) if " ".join(words[:n]) in brands), None)
+        if low in brands:
+            m["name"] = brands[low]
+        elif fixed != low and fixed in brands:
+            m["name"], m["suggestion"], m["uncertain"] = name, brands[fixed], True
+        elif len(low) >= 4 and (fz := _fuzzy_brand(fixed, brands, by_first, has_strength, m.get("strength"))):
+            m["name"], m["suggestion"], m["uncertain"] = name, brands[fz], True
+        elif prefix and len(prefix) >= 4:          # "Napa Plus" is not a brand, "Napa" is
+            m["name"], m["suggestion"], m["uncertain"] = name, brands[prefix], True
+        else:
+            m["name"], m["uncertain"] = name, True
+        out.append(m)
+    return out

@@ -15,6 +15,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { MedicineListInput } from "@/components/prescription/medicine-list-input";
 import { api, uploadWithProgress } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
 import { cn, todayISO } from "@/lib/utils";
 
 const MAX = 10 * 1024 * 1024;
@@ -33,6 +34,7 @@ function validate(f: File) {
 export default function UploadPage() {
   const router = useRouter();
   const toast = useToast();
+  const { data: readers } = useApi<{ printed: boolean; handwriting: "gemini" | "ocria-1" | null }>("/records/readers");
   const input = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"file" | "type">("file");
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -72,7 +74,9 @@ export default function UploadPage() {
     }
     const ex = rec.extracted;
     if (ex?.status === "ok" && ex.medicines?.length) {
-      patch(j.key, { stage: "done", recordId: rec.id, found: ex.medicines.length, message: ex.engine === "ocria-1"
+      patch(j.key, { stage: "done", recordId: rec.id, found: ex.medicines.length, message: ex.engine === "gemini-vision"
+        ? `Read by the handwriting reader (Gemini): ${ex.medicines.length} medicines found. Check every line.`
+        : ex.engine === "ocria-1"
         ? `Read by the handwriting reader (OCRia-1): ${ex.medicines.length} medicines found. Check every line.`
         : `Read on the server (OCRia-nano-1): ${ex.medicines.length} medicines found` });
       return rec.id;
@@ -204,8 +208,15 @@ export default function UploadPage() {
             </CardBody>
           </Card>
           <Alert tone="info" title="How reading works">
-            The server reads the file with OCRia-nano-1, and handwriting with OCRia-1 if it is turned on. The medicines are matched to the catalogue and you check every line next.
+            {readers?.handwriting === "gemini"
+              ? "Printed prescriptions are read on the server. Handwriting, or anything the server can't read fully, is read by Google Gemini, which looks at the whole photo. Every name is checked against the catalogue and you check every line next."
+              : "The server reads the file with OCRia-nano-1, and handwriting with OCRia-1 if it is turned on. The medicines are matched to the catalogue and you check every line next."}
           </Alert>
+          {readers?.handwriting === "gemini" && (
+            <p className="flex gap-2 px-1 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0" />
+              <span>If the server can&apos;t read your prescription, the photo is sent to Google Gemini to be read. On Gemini&apos;s free service Google may use it to improve its products. Choose &quot;Type medicines&quot; instead if you prefer.</span>
+            </p>
+          )}
           <p className="flex gap-2 px-1 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0" /> Files are private to your account and never shared at a public link.</p>
           <Disclaimer className="px-1" />
         </div>
