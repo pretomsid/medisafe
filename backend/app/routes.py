@@ -287,9 +287,9 @@ def _read_prescription(data, ext):
         if best:
             for m in best:
                 m["uncertain"] = True                # handwriting or a partial reading: check every line
-            return _found(base, best, engine)
+            return {**_found(base, best, engine), "ocr_text": (txt or "")[:4000]}   # what was read, to check against
         return {**base, "status": "error", "medicines": [], "engine": llamaparse.ENGINE,
-                "message": err or NOTHING_FOUND}
+                "message": err or NOTHING_FOUND, "ocr_text": (txt or "")[:4000]}
     if nano:                                         # partial reading, no handwriting reader: still useful
         return _found(base, nano, ocria.ENGINE)
     if vision_reader.enabled():                      # the handwriting reader ran but found nothing usable
