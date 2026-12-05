@@ -124,11 +124,32 @@ def _fresh(r, now):
     return r and r.created and now - r.created < timedelta(days=config()["cache_days"])
 
 
+_IDS = {}
+
+
+def _brand_ids():
+    """{brand|strength|form[|maker]: MedEx brand id} from the CC-BY HF dataset (brand_ids.json.gz). Only keys that
+    point to exactly one brand id are in the file. Catalogues imported without the id (older pipeline) use it."""
+    if not _IDS:
+        import gzip
+        import json
+        from pathlib import Path
+        f = Path(__file__).with_name("brand_ids.json.gz")
+        if f.exists():
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                _IDS.update(json.load(fh)["ids"])
+    return _IDS
+
+
 def brand_path(product):
-    """MedEx brand page of a catalogue product, only where the catalogue row carries MedEx's brand id."""
+    """MedEx brand page of a catalogue product: the stored brand id, else the id table. verify() still rejects
+    the page if it turns out not to be this product."""
     if product.source == "hf-abm" and str(product.source_id or "").isdigit():
         return f"/brands/{product.source_id}"
-    return None
+    k = f"{name_key(product.brand)}|{strength_key(product.strength)}|{form_key(product.form)}"
+    ids = _brand_ids()
+    bid = ids.get(k + "|" + maker_key(product.maker)) or ids.get(k)
+    return f"/brands/{bid}" if bid else None
 
 
 def medex_quote(product, now=None, fetch=True):

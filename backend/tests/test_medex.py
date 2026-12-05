@@ -240,3 +240,10 @@ def test_real_layout_details_two_form_labels_and_strip_count_packs():
     b = parse_brand_page(html)
     assert b.brand == "Testamol" and b.dosage_form == "Tablet" and b.unit_price == 1.2
     assert (b.packs[0].size, b.packs[0].unit, b.packs[0].price) == (510, "unit", 612.0)
+
+
+def test_products_imported_without_brand_id_use_the_id_table():
+    p = Product(brand="Napa", strength="500 mg", form="Tablet", maker="Beximco Pharmaceuticals Ltd.",
+                source="medicine.csv (MedEx)", source_id=None)
+    assert service.brand_path(p) == "/brands/10452"
+    assert service.brand_path(Product(brand="Nosuchbrand", strength="1 mg", form="Tablet", source="x")) is None
