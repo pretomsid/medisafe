@@ -1,6 +1,8 @@
 """HTTP client for MedEx. Refuses to send anything unless the operator has recorded MedEx's written consent
 (see sources/medex/__init__.py). Timeout, retries with backoff on network errors / 5xx / 429, and a minimum
-interval between requests so the site is never hammered."""
+interval between requests so the site is never hammered. A CAPTCHA / security-check page is never solved or
+worked around: it raises "blocked" and no further request is sent for BLOCK_COOLDOWN seconds."""
+import re
 import logging
 import threading
 import time
@@ -17,6 +19,14 @@ USER_AGENT = "MediSafe-academic/1.0 (authorized price lookup)"
 _last = {"t": 0.0}
 _throttle = threading.Lock()
 _session = None
+BLOCK_COOLDOWN = 30 * 60
+_blocked = {"until": 0.0}
+_CHALLENGE = re.compile(r"<title>[^<]*security check|captcha", re.I)
+
+
+def is_challenge(text):
+    """MedEx's anti-bot page ("Security Check | MedEx" with a CAPTCHA) instead of the requested page."""
+    return bool(_CHALLENGE.search((text or "")[:20000]))
 
 
 def _http(url):
@@ -34,6 +44,8 @@ def get(path, sleep=None, clock=None):
     if not configured():
         raise MedexError("MedEx lookups are disabled: no written authorization recorded "
                          "(MEDEX_AUTHORIZED=1 and MEDEX_CONSENT_REF)", "not_authorized")
+    if clock() < _blocked["until"]:
+        raise MedexError("MedEx asked for a CAPTCHA earlier; lookups paused", "blocked")
     cfg = config()
     url = cfg["base"] + path
     for attempt in range(MAX_RETRIES + 1):
@@ -58,5 +70,9 @@ def get(path, sleep=None, clock=None):
             continue
         if status >= 400:
             raise MedexError(f"MedEx HTTP {status}", "http_error")
+        if is_challenge(text):
+            _blocked["until"] = clock() + BLOCK_COOLDOWN
+            log.warning("MedEx returned a CAPTCHA/security check; pausing lookups for %ss", BLOCK_COOLDOWN)
+            raise MedexError("MedEx asked for a CAPTCHA; not bypassed", "blocked")
         return url, text
     raise MedexError("MedEx unreachable after retries", "unreachable")

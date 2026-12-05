@@ -2,7 +2,7 @@
 
 
 class MedexError(Exception):
-    CODES = ("not_authorized", "unreachable", "http_error", "parse_error", "not_found", "mismatch")
+    CODES = ("not_authorized", "unreachable", "http_error", "parse_error", "not_found", "mismatch", "blocked")
 
     def __init__(self, message, code):
         super().__init__(message)

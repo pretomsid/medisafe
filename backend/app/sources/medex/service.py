@@ -18,7 +18,7 @@ from ... import pricing
 from ...models import PRICE_SNAPSHOT_SOURCE, PriceRecord, Product, db, price_status
 from . import SOURCE_NAME, client, config, configured
 from .exceptions import MedexError
-from .normalizer import form_key, maker_key, name_key, strength_key
+from .normalizer import brand_key, form_key, generic_key, maker_head, maker_key, name_key, strength_key
 from .parser import parse_brand_page, parse_prices
 from .schemas import PriceQuote
 
@@ -36,17 +36,17 @@ def _lock(pid):
 # ---------- matching ----------
 def verify(page, product):
     """A MedEx page belongs to a catalogue product only if brand AND strength AND dosage form agree, plus generic and
-    manufacturer when both sides state them. Returns the list of fields that disagree ([] = match)."""
+    manufacturer when both sides state them (bracketed notes, spacing and company renames tolerated). Returns the list of fields that disagree ([] = match)."""
     bad = []
-    if name_key(page.brand) != name_key(product.brand):
+    if brand_key(page.brand) != brand_key(product.brand):
         bad.append("brand")
-    if not page.strength or strength_key(page.strength) != strength_key(product.strength):
-        bad.append("strength")
+    if strength_key(page.strength) != strength_key(product.strength) or (product.strength and not page.strength):
+        bad.append("strength")                 # both blank (herbal syrups) is a match; one blank is not
     if page.dosage_form and product.form and form_key(page.dosage_form) != form_key(product.form):
         bad.append("dosage_form")
-    if page.generic and product.generic and name_key(page.generic) != name_key(product.generic):
+    if page.generic and product.generic and generic_key(page.generic) != generic_key(product.generic):
         bad.append("generic")
-    if page.manufacturer and product.maker and maker_key(page.manufacturer) != maker_key(product.maker):
+    if page.manufacturer and product.maker and maker_head(page.manufacturer) != maker_head(product.maker):
         bad.append("manufacturer")
     return bad
 

@@ -255,3 +255,33 @@ def test_bottle_labels_with_flavour_notes():
     assert up is None and [(p.size, p.unit, p.price) for p in packs] == [(60, "ml", 35.0), (100, "ml", 50.0)]
     up, packs = parse_prices("Unit Price: ৳ 1.20 (51 x 10: ৳ 612.00) Strip Price: ৳ 12.00")
     assert up == 1.2 and packs[0].size == 510
+
+
+def test_verify_tolerates_renames_and_notes_but_not_another_brand():
+    from types import SimpleNamespace as NS
+    from app.sources.medex.schemas import MedexBrand
+    prod = NS(brand="Acteria", strength="", form="Syrup", generic="Herbal cough syrup [Adhatoda Vasica]",
+              maker="Hamdard Bangladesh")
+    page = MedexBrand(brand="Acteria (For kids)", generic="Herbal cough syrup [Vasakarista]", strength="",
+                      dosage_form="Syrup", manufacturer="Hamdard Laboratories (WAQF) BD", unit_price=None, packs=[])
+    assert service.verify(page, prod) == []
+    page.brand = "Alkof"
+    assert service.verify(page, prod) == ["brand"]
+    page.brand, page.manufacturer = "Acteria", "Square Pharmaceuticals PLC."
+    assert service.verify(page, prod) == ["manufacturer"]
+    prod.generic, page.generic, page.manufacturer = "Betacarotene + Vitamin C", "Beta carotene + Vitamin C", "Hamdard"
+    assert service.verify(page, prod) == []
+
+
+def test_captcha_page_is_not_bypassed_and_pauses_lookups(app, monkeypatch):
+    authorize(monkeypatch)
+    monkeypatch.setitem(mclient._blocked, "until", 0.0)
+    calls = []
+    serve(monkeypatch, ["security_check.html"], calls)
+    q, status = service.quote(product())
+    assert status == "blocked" and q.source == "Test list"            # catalogue price, nothing invented
+    assert PriceRecord.query.filter_by(price_kind="medex").count() == 0
+    with pytest.raises(MedexError) as e:                                 # paused: no second request is sent
+        mclient.get("/brands/1", sleep=lambda s: None)
+    assert e.value.code == "blocked" and len(calls) == 1
+    monkeypatch.setitem(mclient._blocked, "until", 0.0)
