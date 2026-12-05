@@ -21,7 +21,10 @@ const MAX = 10 * 1024 * 1024;
 
 const toRequest = (i: DraftItem): PriceRequestItem => ({
   name: i.name, strength: i.strength, product_id: i.product_id, pattern: i.pattern, duration_days: i.duration_days,
+  form: i.form, dose: i.dose,
 });
+
+const DISCLAIMER = "Estimated medicine cost based on available listed prices. Actual pharmacy prices may vary.";
 
 /** Price a whole prescription: read it (upload / typed / saved), then cost every line for the full course. */
 export function PrescriptionPrice() {
@@ -138,7 +141,7 @@ export function PrescriptionPrice() {
               {saved.data && !saved.data.prescriptions.length && <p className="w-full text-sm text-slate-500">No confirmed prescriptions yet. Upload one instead.</p>}
             </div>
           )}
-          <Disclaimer>Prices are listed catalogue prices, not live pharmacy prices. Quantities come only from the prescription or what you enter.</Disclaimer>
+          <Disclaimer>{DISCLAIMER} Quantities come only from the prescription or what you enter.</Disclaimer>
         </CardBody>
       </Card>
     );
@@ -174,6 +177,19 @@ export function PrescriptionPrice() {
                         </p>
                       )}
                       {l.reason && <p className="mt-1 text-xs text-amber-700">{l.reason}</p>}
+                      {l.candidates?.length ? (
+                        <Select aria-label={`Choose which ${l.name}`} className="mt-1.5 h-9 max-w-xs text-xs" value=""
+                          onChange={(e) => e.target.value && setItems((items ?? []).map((it, j) => j === i ? { ...it, product_id: Number(e.target.value) } : it))}>
+                          <option value="">Choose the product on the prescription…</option>
+                          {l.candidates.map((p) => <option key={p.id} value={p.id}>{p.brand} {p.strength} · {p.form} · {p.maker}</option>)}
+                        </Select>
+                      ) : null}
+                      {l.quote && l.unit_price != null && (
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Listed price · {l.quote.source}{l.quote.last_updated ? ` · ${fmtDate(l.quote.last_updated)}` : " · date not stated"}
+                          {l.data_status === "stale" && <span className="text-amber-600"> · may be out of date</span>}
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-3.5">
                       <input type="number" min={1} max={10000} inputMode="numeric" aria-label={`Quantity of ${l.name}`}
@@ -184,6 +200,7 @@ export function PrescriptionPrice() {
                       <p className="mt-1 text-[11px] text-slate-400">
                         {l.quantity_source === "prescription" && l.per_day && l.duration_days ? `${l.per_day}/day × ${l.duration_days} days`
                           : l.quantity_source === "entered" ? "entered by you" : ""}
+                        {l.quantity_unit && l.quantity_unit !== "tablet/capsule" ? ` · ${l.quantity_unit}` : ""}
                       </p>
                     </td>
                     <td className="px-3 py-3.5 text-right">{l.unit_price != null ? <>{taka(l.unit_price)}<span className="block text-[11px] text-slate-400">{UNIT_LABEL[l.unit || ""] ?? ""}</span></> : "—"}</td>
@@ -209,14 +226,16 @@ export function PrescriptionPrice() {
             ) : null}
           </Card>
           {est && est.priced < est.count && (
-            <Alert tone="warning" title="Some medicines aren't included in the total">Enter the quantity, or check the note under each medicine.</Alert>
+            <Alert tone="warning" title="Price unavailable for some medicines">
+              {est.unpriced?.length ? <b>{est.unpriced.join(", ")}. </b> : null}Not included in the total: enter the quantity, or check the note under each medicine.
+            </Alert>
           )}
           {recordId && (
             <Link href={`/app/review/?record=${recordId}`} className="flex items-center justify-between rounded-3xl border border-slate-200 bg-white p-4 text-sm font-semibold text-brand-700 hover:border-brand-300">
               Review & save to My prescriptions <ArrowRight className="size-4" />
             </Link>
           )}
-          <Disclaimer>{est?.note ?? "Listed prices, not live pharmacy prices."} Switching brands is only safe when your doctor or pharmacist agrees.</Disclaimer>
+          <Disclaimer>{est?.note ?? DISCLAIMER} Switching brands is only safe when your doctor or pharmacist agrees.</Disclaimer>
         </div>
       </div>
     </div>

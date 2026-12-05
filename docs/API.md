@@ -99,7 +99,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `POST` | `/api/prices/estimate` | Logged in | Price a whole prescription: quantity from the schedule x duration, listed unit prices and the cheapest equivalent per line. Nothing is saved. |
+| `POST` | `/api/prices/estimate` | Logged in | Price a whole prescription: quantity from the schedule x duration (tablets/capsules) or bottles needed from an explicit ml dose (syrups), listed unit prices, the cheapest equivalent per line. Each line carries `quote` (listed_price, currency BDT, price_unit, source, source_url, fetched_at, last_updated, data_status), `data_status` (available / stale / unavailable / ambiguous) and `candidates` when several products fit a name. Response has `unpriced` and the `disclaimer`. Nothing is saved. See docs/MEDEX_INTEGRATION.md. |
 | `GET` | `/api/prices/history/{pid}` | Logged in | Every listed price of one product, newest first, each with its source and date. |
 
 ## AI assistant

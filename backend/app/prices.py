@@ -54,25 +54,48 @@ def _number(v, lo, hi):
     return n
 
 
+_ML_DOSE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*ml\b", re.I)
+DISCLAIMER = "Estimated medicine cost based on available listed prices. Actual pharmacy prices may vary."
+
+
+def _ml_dose(dose):
+    """'5 ml' -> 5.0. Only an explicit ml amount counts; spoons, drops or 'as directed' are never converted."""
+    m = _ML_DOSE.match(str(dose or ""))
+    return float(m.group(1)) if m and 0 < float(m.group(1)) <= 100 else None
+
+
 def price_line(d):
     from .routes import _catalog_match          # same matching as prescription reading
+    from .sources.medex import service as medex
     name = str(d.get("name") or "").strip()[:120]
     out = {"name": name, "strength": str(d.get("strength") or "")[:60], "product": None, "unit_price": None, "unit": None,
-           "per_day": None, "duration_days": None, "quantity": None, "quantity_source": None, "estimate": None,
-           "reason": None, "cheapest": None}
+           "per_day": None, "duration_days": None, "quantity": None, "quantity_unit": None, "quantity_source": None,
+           "estimate": None, "reason": None, "cheapest": None, "candidates": None, "quote": None,
+           "data_status": "unavailable", "price_source_status": None}
     if not name:
         out["reason"] = "No medicine name"
         return out
     pid = d.get("product_id")
     p = db.session.get(Product, int(pid)) if str(pid or "").isdigit() else None
-    if not p:
-        m = _catalog_match(name, d.get("strength"))
-        p = db.session.get(Product, m["id"]) if m and m.get("id") else None
     pat = d.get("pattern") if isinstance(d.get("pattern"), dict) else None
     per_day = sum(float(pat.get(s) or 0) for s in SLOTS) if pat else None
     dur = _number(d.get("duration_days"), 1, 366)
     qty_typed = _number(d.get("quantity"), 1, 10000)
     out.update(per_day=per_day or None, duration_days=int(dur) if dur else None)
+    if not p:
+        # brand + strength + form (+ generic, manufacturer when given); several equally likely products are
+        # returned for the patient to choose, never picked silently
+        top, scored = medex.candidates(name, d.get("strength"), d.get("form"), d.get("generic"), d.get("maker"))
+        if top and medex.is_ambiguous(top):
+            out["candidates"] = [{**x.to_dict(), "unit_price": pricing.normalized_price(x.package)[0],
+                                  "price_unit": pricing.normalized_price(x.package)[1]} for x in scored]
+            out["data_status"] = "ambiguous"
+            out["reason"] = f"Several products are called {name} (different strength or form): choose the one on the prescription"
+            return out
+        p = top[0] if top else None
+    if not p:
+        m = _catalog_match(name, d.get("strength"))
+        p = db.session.get(Product, m["id"]) if m and m.get("id") else None
     if qty_typed:
         out.update(quantity=qty_typed, quantity_source="entered")
     elif per_day and dur:
@@ -80,15 +103,30 @@ def price_line(d):
     if not p:
         out["reason"] = "Not found in the medicine catalogue"
         return out
-    up, unit = pricing.normalized_price(p.package)
-    out.update(product=p.to_dict(), unit_price=up, unit=unit)
-    if up is None or unit != "unit":
-        out["reason"] = "Not priced per tablet/capsule (e.g. syrup or cream): enter the price from the pack"
+    q, src_status = medex.quote(p)
+    up, unit = q.listed_price, q.price_unit
+    out.update(product=p.to_dict(), unit_price=up, unit=unit, quote=q.to_dict(), data_status=q.data_status,
+               price_source_status=src_status)
+    if up is not None and unit == "ml":
+        ml = _ml_dose(d.get("dose"))
+        best = medex.liquid_cost(q.package, ml * per_day * dur) if ml and per_day and dur else None
+        if best:
+            n, label, cost = best
+            out.update(quantity=n, quantity_unit=label, quantity_source="prescription", estimate=cost)
+            return out
+        out.update(quantity=None, quantity_source=None,
+                   reason="Not priced per tablet/capsule (syrup/suspension): the dose in ml, the daily schedule and "
+                          "the duration are all needed to work out the number of bottles")
         return out
+    if up is None or unit != "unit":
+        out["reason"] = ("No listed price for this product" if up is None else
+                         "Not priced per tablet/capsule (e.g. cream or inhaler): enter the price from the pack")
+        return out
+    out["quantity_unit"] = "tablet/capsule"
     best = _cheapest(p)
     if not out["quantity"]:
-        out["reason"] = ("Duration not specified in prescription" if per_day else "Daily schedule not specified") + \
-                        ": enter the total number of tablets/capsules"
+        out["reason"] = ("Duration not specified in prescription" if per_day else "Daily schedule not specified")
+        out["reason"] += ": enter the total number of tablets/capsules"
     else:
         out["estimate"] = round(out["quantity"] * up, 2)
     if best and best[0].id != p.id and best[1] < up:
@@ -121,8 +159,9 @@ def estimate():
     return jsonify(items=lines, total=total if priced else None, priced=len(priced), count=len(lines),
                    cheapest_total=cheapest_total if priced else None,
                    saving=round(total - cheapest_total, 2) if priced else None, demo=demo,
-                   note="Listed catalogue prices, not live pharmacy prices. Quantities come only from the prescription "
-                        "or what you entered. Confirm any brand change with your doctor or pharmacist.")
+                   unpriced=[x["name"] for x in lines if x["estimate"] is None], disclaimer=DISCLAIMER,
+                   note=DISCLAIMER + " Listed prices, not live pharmacy prices. Quantities come only from the "
+                        "prescription or what you entered. Confirm any brand change with your doctor or pharmacist.")
 
 
 @bp.get("/history/<int:pid>")
