@@ -70,6 +70,9 @@ def create_app(config=Config):
     app.cli.add_command(bddrugbank_import.import_bddrugbank_command)
     app.cli.add_command(dgda_source.import_dgda_valueset_command)
     app.cli.add_command(dgda_source.match_dgda_command)
+    from .sources import dgda_prices
+    app.cli.add_command(dgda_prices.crawl_dgda_prices_command)
+    app.cli.add_command(dgda_prices.import_dgda_prices_command)
     from . import coverage
     app.cli.add_command(coverage.coverage_report_command)
 
