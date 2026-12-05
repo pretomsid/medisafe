@@ -30,8 +30,19 @@ class _Strength:
 
 
 STRENGTH = _Strength()
-FREQ = re.compile(r"\b\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?\b|\b(?:bd|bid|tds|tid|qid|od|sos|stat|hs)\b|"
-                  r"\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
+# The a+b+c schedule ends at the next Latin letter or digit, not at a word boundary: Bangla "টি" glued after it
+# ("1+0+1টি") is a Unicode word character, so \b would never match there.
+FREQ = re.compile(r"(?<![0-9A-Za-z])\d\s*[+\-]\s*\d\s*[+\-]\s*\d(?:\s*[+\-]\s*\d)?(?![0-9A-Za-z])|"
+                  r"\b(?:bd|bid|tds|tid|qid|od|sos|stat|hs)\b|\b(?:once|twice|thrice)\s+(?:a\s+)?daily\b", re.I)
+BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+BN_DURATION = re.compile(r"(?<!\d)(\d{1,3})[ \t]{0,3}(দিন|সপ্তাহ|মাস)")   # bounded: a long digit run stays fast
+BN_UNIT = {"দিন": "days", "সপ্তাহ": "weeks", "মাস": "months"}
+# OCR keeps a page's columns apart with wide gaps ("History      2. Tab. Myosit 750 mg"): each column is read alone
+COLUMN_GAP = re.compile(r"[ \t]{3,}")
+ADVICE = re.compile(r"(?i)\b(?:adv|advice|advices|follow[\s\-]*up)\b|উপদেশ|পরামর্শ")
+# words a dosing-only line may hold ("1 tab 1 - 20 days"): such a line belongs to the medicine above it
+DOSING_WORDS = {"tab", "tabs", "cap", "caps", "day", "month", "months", "daily", "time", "times", "hour", "hours",
+                "drop", "drops", "tsp", "spoon"}
 # OCR often reads the digit 0 as the letter O ("O+0+1"). Only inside the strict a+b+c notation, with at least one
 # real digit, is O read back as 0; such a line is marked uncertain so the patient checks it against the paper.
 # Spaces are bounded ({0,3}) so a long run of characters can never make the search slow.
@@ -55,6 +66,15 @@ def _freq(line, ocr=True):
 DOSE = re.compile(r"\b(\d+(?:\.\d+)?|half|one|two)\s*(tab(?:let)?s?|cap(?:sule)?s?|ml|tsp|drops?)\b", re.I)
 DURATION = re.compile(r"\b(?:for\s+)?(\d+)\s*(days?|weeks?|months?)\b", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
+
+
+def _duration(line):
+    """Duration as written ("7 days"), or a Bangla one in English ("২ মাস" -> "2 months"); None if none."""
+    m = DURATION.search(line)
+    if m:
+        return m.group(0)
+    m = BN_DURATION.search(line.translate(BN_DIGITS))
+    return f"{m.group(1)} {BN_UNIT[m.group(2)]}" if m else None
 PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s?|syp|syrup|inj(?:ection)?|drops?)?\.?\s*", re.I)
 
 
@@ -73,7 +93,7 @@ def _is_header(line):
 
 def _has_dosing(line, ocr=True):
     return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or _freq(line, ocr)[0]
-                or DOSE.search(line) or DURATION.search(line))
+                or DOSE.search(line) or _duration(line))
 
 
 _recogniser = None
@@ -91,7 +111,7 @@ MED_PREFIX = re.compile(r"^\s*(?:\d+\s*[\.\)]\s*)?(?:tab(?:let)?s?|cap(?:sule)?s
 
 def _line_candidate(line, ocr=True):
     """A line that looks like a prescription line becomes an (uncertain) medicine, without any catalogue."""
-    strength, dur, dose = STRENGTH.search(line), DURATION.search(line), DOSE.search(line)
+    strength, dur, dose = STRENGTH.search(line), _duration(line), DOSE.search(line)
     freq, _ = _freq(line, ocr)
     # a "Tab./Cap./Syp." prefix alone isn't enough ("Tablets are kept dry"): it needs dosing details too
     if not ((MED_PREFIX.match(line) and (strength or freq or dur or dose)) or (strength and (freq or dur))):
@@ -103,7 +123,35 @@ def _line_candidate(line, ocr=True):
         return None
     return {"name": name, "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
             "dose": dose.group(0) if dose else None, "frequency": freq,
-            "duration": dur.group(0) if dur else None, "raw": line.strip()[:200], "uncertain": True}
+            "duration": dur, "raw": line.strip()[:200], "uncertain": True}
+
+
+def _is_dosing_only(seg, brands):
+    """A piece of text that only gives dosing ("1+0+1টি ---- খাওয়ার পরে", "1 tab 1 - 20 days", "২ মাস") and no
+    medicine of its own, so it belongs to the medicine written above it."""
+    if MED_PREFIX.match(seg) or not (_freq(seg)[0] or _duration(seg) or DOSE.search(seg) or STRENGTH.search(seg)):
+        return False
+    words = [w.lower() for w in WORD.findall(seg)]
+    return not any(w in brands or (w not in STOP and w not in DOSING_WORDS) for w in words)
+
+
+def _segments(text, brands, ocr=True):
+    """OCR text -> logical lines. Bangla digits become ASCII. For OCR text, columns separated by wide gaps are read
+    apart (the left column's "M/H: Regular" never joins the medicine beside it), and a dosing-only piece is joined to
+    the medicine above it: printed prescriptions put the schedule on the line under the name."""
+    out, last = [], None
+    for line in (text or "").splitlines():
+        line = line.translate(BN_DIGITS)
+        for seg in ([p for p in COLUMN_GAP.split(line) if p.strip()] if ocr else [line]):
+            if ocr and last is not None and _is_dosing_only(seg, brands):
+                out[last] += " " + seg.strip()
+                continue
+            out.append(seg)
+            if ADVICE.search(seg):
+                last = None                         # advice and follow-up: nothing after it is a medicine's dosing
+            elif MED_PREFIX.match(seg) or (ocr and _has_dosing(seg) and not _is_header(seg)):
+                last = len(out) - 1
+    return out
 
 
 def find_medicines(text, brands, limit=30, ocr=True):
@@ -115,7 +163,7 @@ def find_medicines(text, brands, limit=30, ocr=True):
     by_first = {}
     for low in brands:
         by_first.setdefault(low[:1], []).append(low)
-    for line in (text or "").splitlines():
+    for line in _segments(text, brands, ocr):
         cut = False
         if ocr and _is_header(line):
             cut = True
@@ -173,14 +221,14 @@ def find_medicines(text, brands, limit=30, ocr=True):
             strength = STRENGTH.search(line)
             freq, corrected = _freq(line, ocr)
             dose = DOSE.search(line)
-            dur = DURATION.search(line)
             found.append({"name": brands[low],
                           "strength": f"{strength.group(1)} {strength.group(2).lower()}" if strength else None,
                           "dose": dose.group(0) if dose else None,
                           "frequency": freq,
-                          "duration": dur.group(0) if dur else None,
+                          "duration": _duration(line),
                           "raw": line.strip()[:200],
-                          "uncertain": bool(fuzzy or corrected)})
+                          # "0+0+5": 5 or more at one time is almost always a misread digit (Bangla ১ read as 5)
+                          "uncertain": bool(fuzzy or corrected or (freq and re.search(r"[5-9]", freq)))})
             if len(found) >= limit:
                 return found
         if not hits and (cand := _line_candidate(line, ocr)) and cand["name"].lower() not in seen:
@@ -197,7 +245,7 @@ RX_LINE = re.compile(r"^\s*(?:\d+\s*[\.\):]\s*\S|(?:tab|cap|syp|syr|susp|inj|dro
 def medicine_line_count(text):
     """How many lines look like medicine lines ("1) ...", "Tab. ...") whatever the reader made of the words.
     Used to tell whether a reading found every medicine on the prescription."""
-    return sum(1 for line in (text or "").splitlines() if RX_LINE.match(line) and re.search(r"[A-Za-z]{3}", line))
+    return sum(1 for line in _segments(text, {}) if RX_LINE.match(line) and re.search(r"[A-Za-z]{3}", line))
 
 
 def reading_is_complete(text, meds):
