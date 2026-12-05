@@ -145,6 +145,40 @@ def test_typed_text_is_never_corrected():
     assert m["name"] == "Alpha" and m["frequency"] is None and m["uncertain"] is False
 
 
+# A two-column printed prescription as OCRia-nano reads it: findings on the left, medicines on the right, each
+# schedule (in Bangla digits) on the line under its medicine.
+TWO_COLUMN = "\n".join([
+    "Chief Complaint              Rx,",
+    "•Hair fall                   1. Tab. Alpha 500 mg",
+    "                                    ১+০+১টি----                   ---- খাওয়ার পরে।",
+    "M/H: Regular                 2. Tab. Delta 20 mg",
+    "Acne                                ০+০+১টি -------         ২ মাস",
+    "Advices                      1. সময়মত ঔষধ সেবন করুন",
+    "Follow-up after 7 days",
+])
+
+
+def test_two_column_page_keeps_columns_apart_and_joins_schedules():
+    brands = {**BRANDS, "recular": "Recular"}             # a brand one letter from a left-column word
+    meds = {m["name"]: m for m in text_match.find_medicines(TWO_COLUMN, brands)}
+    assert set(meds) == {"Alpha", "Delta"}                 # "M/H: Regular" is not read as "Recular"
+    assert meds["Alpha"]["frequency"] == "1+0+1" and meds["Alpha"]["strength"] == "500 mg"
+    assert meds["Delta"]["frequency"] == "0+0+1" and meds["Delta"]["duration"] == "2 months"
+    assert meds["Delta"]["duration"] != "7 days"           # follow-up advice is not a medicine's duration
+    assert text_match.medicine_line_count(TWO_COLUMN) == 2
+
+
+def test_dosing_line_under_a_handwritten_medicine_is_joined():
+    meds = text_match.find_medicines("Tab. Alpha (500mg)\n1 tab 1+0+1 - 20 days\nTab. Delta (20mg)\n0+0+1 - 10 days", BRANDS)
+    assert [(m["name"], m["frequency"], m["duration"]) for m in meds] == [
+        ("Alpha", "1+0+1", "20 days"), ("Delta", "0+0+1", "10 days")]
+
+
+def test_implausible_schedule_is_marked_uncertain():
+    m = text_match.find_medicines("Tab. Alpha 5 mg\n0 + 0+ 5", BRANDS)[0]
+    assert m["frequency"] == "0 + 0+ 5" and m["uncertain"] is True
+
+
 # ---------- part 2: the real OCRia-nano-1 model ----------
 
 def _model_installed():
