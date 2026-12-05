@@ -174,6 +174,18 @@ def test_dosing_line_under_a_handwritten_medicine_is_joined():
         ("Alpha", "1+0+1", "20 days"), ("Delta", "0+0+1", "10 days")]
 
 
+@pytest.mark.parametrize("written", ["½+0+½", "1/2 +0+1/2", "১/২ + ০ + ১/২টি", "0.5+0+0.5", "1 / 2+0+1 / 2"])
+def test_half_tablet_schedule_is_read_as_half(written):
+    m = text_match.find_medicines(f"3. Tab. Alpha XR 500 mg\n{written} ---- খাওয়ার পরে", BRANDS)[0]
+    assert m["frequency"].replace(" ", "") == "0.5+0+0.5" and m["uncertain"] is False
+    from app.rx_parse import parse_pattern
+    assert parse_pattern(m["frequency"]) == {"morning": 0.5, "noon": 0.0, "evening": 0.0, "night": 0.5}
+
+
+def test_typed_half_tablet_schedule():
+    assert text_match.parse_manual("Alpha 500 mg ½+0+½", BRANDS)[0]["frequency"] == "0.5+0+0.5"
+
+
 def test_implausible_schedule_is_marked_uncertain():
     m = text_match.find_medicines("Tab. Alpha 5 mg\n0 + 0+ 5", BRANDS)[0]
     assert m["frequency"] == "0 + 0+ 5" and m["uncertain"] is True
