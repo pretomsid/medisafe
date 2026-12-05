@@ -243,6 +243,11 @@ def crawl(out_path=DEFAULT_FILE, echo=print, limit_companies=None):
     name_key, form_key = _keys()
     wanted = {(name_key(b), form_key(f)) for b, f in Product.active().with_entities(Product.brand, Product.form)}
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    if os.path.exists(out_path) and os.path.getsize(out_path):
+        with open(out_path, "rb+") as fh:          # power cut mid-line: start the next record on a new line
+            fh.seek(-1, os.SEEK_END)
+            if fh.read(1) != b"\n":
+                fh.write(b"\n")
     seen, finished, codes = _done(out_path)
     names = [] if codes else parse_companies(fetch(base() + "?Company_Information"))
     echo(f"{len(names)} companies listed" if names else f"{len(codes)} company codes from earlier run")
