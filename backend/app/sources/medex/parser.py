@@ -43,6 +43,9 @@ def _link_text(soup, part):
 
 def parse_pack_label(label):
     """"20's pack" -> (20, "unit"); "100 ml bottle" -> (100, "ml"); "Box" -> (None, "pack")."""
+    mx = re.match(r"^\s*(\d+)\s*[xX×]\s*(\d+)\s*$", label)      # "51 x 10" = 51 strips of 10
+    if mx:
+        return float(int(mx.group(1)) * int(mx.group(2))), "unit"
     m = PACK_SIZE.match(label)
     if not m:
         return None, "pack"
@@ -75,10 +78,10 @@ def parse_brand_page(html, url=""):
     h1 = soup.find("h1")
     if not h1:
         raise MedexParseError("No brand heading (h1) found: page structure changed or not a brand page")
-    small = h1.find("small")
-    dosage_form = _clean(small.get_text(" ")) if small else ""
-    if small:
-        small.extract()
+    smalls = h1.find_all("small")            # MedEx repeats the form for desktop and mobile layouts
+    dosage_form = _clean(smalls[0].get_text(" ")) if smalls else ""
+    for sm in smalls:
+        sm.extract()
     brand = _clean(h1.get_text(" "))
     generic = _labelled(soup, "Generic Name") or _link_text(soup, r"/generics/")
     strength = _labelled(soup, "Strength")

@@ -231,3 +231,12 @@ def test_estimate_lines_statuses_and_disclaimer(app):
     assert set(r["unpriced"]) == {"Testamol", "Wrongname"}
     assert r["disclaimer"] == ("Estimated medicine cost based on available listed prices. "
                                "Actual pharmacy prices may vary.")
+
+
+def test_real_layout_details_two_form_labels_and_strip_count_packs():
+    html = ('<h1 class="brand"> Testamol <small title="Dosage Form">Tablet</small><small title="Dosage Form">Tablet</small></h1>'
+            '<div title="Generic Name"><a href="/generics/1/x">Paracetamol</a></div><div title="Strength">500 mg</div>'
+            '<div class="package-container">Unit Price: ৳ 1.20 (51 x 10: ৳ 612.00) Strip Price: ৳ 12.00</div>')
+    b = parse_brand_page(html)
+    assert b.brand == "Testamol" and b.dosage_form == "Tablet" and b.unit_price == 1.2
+    assert (b.packs[0].size, b.packs[0].unit, b.packs[0].price) == (510, "unit", 612.0)
