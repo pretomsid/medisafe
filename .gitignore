@@ -46,6 +46,7 @@ scripts/node_modules/
 
 # Downloaded source datasets (licences: see docs/PRIORITY_1_DATA_AUDIT.md); fetch with scripts/data/download_sources.py
 data/raw/
+.env*
 
 # local implementation progress tracker state
 .progress/
