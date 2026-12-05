@@ -58,7 +58,8 @@ def parse_pack_label(label):
 
 def parse_prices(text):
     """Package text -> (unit_price or None, [PackPrice]). Only amounts written next to a label are read."""
-    text = text or ""
+    # drop bracketed notes without a price ("60 ml bottle (Banana flavour): ৳ 35"); keep "(51 x 10: ৳ 612.00)"
+    text = re.sub(r"\([^()৳]*\)", " ", text or "")
     m = UNIT_PRICE.search(text)
     unit_price = _money(m.group(1)) if m else None
     packs = []

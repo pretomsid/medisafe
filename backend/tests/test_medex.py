@@ -247,3 +247,11 @@ def test_products_imported_without_brand_id_use_the_id_table():
                 source="medicine.csv (MedEx)", source_id=None)
     assert service.brand_path(p) == "/brands/10452"
     assert service.brand_path(Product(brand="Nosuchbrand", strength="1 mg", form="Tablet", source="x")) is None
+
+
+def test_bottle_labels_with_flavour_notes():
+    from app.sources.medex.parser import parse_prices
+    up, packs = parse_prices("60 ml bottle (Mixed fruit flavour): ৳ 35.00 , 100 ml bottle (Banana flavour): ৳ 50.00")
+    assert up is None and [(p.size, p.unit, p.price) for p in packs] == [(60, "ml", 35.0), (100, "ml", 50.0)]
+    up, packs = parse_prices("Unit Price: ৳ 1.20 (51 x 10: ৳ 612.00) Strip Price: ৳ 12.00")
+    assert up == 1.2 and packs[0].size == 510
