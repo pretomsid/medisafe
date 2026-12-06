@@ -59,8 +59,13 @@ SUMMARIES = {
     "GET /api/schedule": "Today's (or ?date=) dose schedule with what was recorded.",
     "POST /api/doses": "Record a dose as taken, missed or snoozed (or clear it).",
     "GET /api/doses/history": "Dose history and adherence over recent days.",
-    "POST /api/prices/estimate": "Price a whole prescription: quantity from the schedule x duration, listed unit prices and the "
-                                 "cheapest equivalent per line. Nothing is saved.",
+    "POST /api/prices/estimate": ("Price a whole prescription: quantity from the schedule x duration (tablets/capsules) or "
+                                  "bottles needed from an explicit ml dose (syrups), listed unit prices, the cheapest "
+                                  "equivalent per line. Each line carries `quote` (listed_price, currency BDT, price_unit, "
+                                  "source, source_url, fetched_at, last_updated, data_status), `data_status` (available / "
+                                  "stale / unavailable / ambiguous) and `candidates` when several products fit a name. "
+                                  "Response has `unpriced` and the `disclaimer`. Nothing is saved. See "
+                                  "docs/MEDEX_INTEGRATION.md."),
     "GET /api/assistant/status": "Whether an AI key is configured for the assistant.",
     "POST /api/assistant": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
     "GET /api/activity": "Recent activity in the user's account.",

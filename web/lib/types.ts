@@ -446,6 +446,21 @@ export interface PriceLine {
   estimate: number | null;
   reason: string | null;
   cheapest: { product: CatalogItem; unit_price: number; estimate: number | null; saving: number | null } | null;
+  /** "tablet/capsule" or a bottle label such as "100 ml bottle" */
+  quantity_unit: string | null;
+  /** several catalogue products fit the written name; the patient picks one (never chosen automatically) */
+  candidates: (CatalogItem & { unit_price: number | null; price_unit: string | null })[] | null;
+  quote: PriceQuote | null;
+  data_status: "available" | "stale" | "unavailable" | "ambiguous";
+  /** MedEx adapter state: not_authorized (default), fresh, cached, stale, mismatch, unreachable ... */
+  price_source_status: string | null;
+}
+
+export interface PriceQuote {
+  medicine_name: string; brand_name: string; generic_name: string; strength: string; dosage_form: string;
+  manufacturer: string; listed_price: number | null; price_unit: string | null; pack_price: number | null;
+  package: string; source: string; source_url: string; fetched_at: string; last_updated: string;
+  data_status: string; currency: "BDT"; price_type: "listed";
 }
 
 export interface PriceEstimate {
@@ -457,6 +472,8 @@ export interface PriceEstimate {
   saving: number | null;
   demo: boolean;
   note: string;
+  disclaimer: string;
+  unpriced: string[];
 }
 
 export interface PriceRequestItem {
@@ -466,4 +483,6 @@ export interface PriceRequestItem {
   pattern?: Pattern | null;
   duration_days?: number | null;
   quantity?: number | null;
+  form?: string;
+  dose?: string;
 }
