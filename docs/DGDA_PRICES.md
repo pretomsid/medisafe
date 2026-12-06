@@ -35,6 +35,11 @@ reused; the crawl does not need to be repeated per database.
   DGDA sometimes writes a strip or box price in the unit-price column (e.g. ৳ 51.00 for a ৳ 0.51 tablet).
 - The previous price stays in the price history (`price_record`).
 
+## Full run (2026-12-06)
+340 company codes, 7.5 h, 0 errors. 10,518 price pages: 8,804 matched, **8,507 products updated** (of 21,724),
+297 held back as suspicious, 1,399 with no catalogue match. Known gap: catalogue forms like
+`Capsule (Delayed Release)` do not match DGDA's plain `Capsule`, so e.g. Seclo/Maxpro capsules keep the old price.
+
 ## Trial (ACI, first company)
 415 price pages: 358 matched (86%), 342 updated, 16 held back as suspicious, 54 no catalogue product with that
 strength. Median DGDA / previous price ratio 1.0.
