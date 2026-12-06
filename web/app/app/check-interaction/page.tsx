@@ -1,48 +1,52 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertOctagon, ArrowLeftRight, Globe, HeartPulse, Search, ShieldAlert, ShieldQuestion, X } from "lucide-react";
+import { AlertOctagon, ArrowLeftRight, Globe, HeartPulse, Plus, Printer, Search, ShieldAlert, ShieldQuestion, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { PairCard } from "@/components/medicine/interaction-cards";
+import { ExtraFindings } from "@/components/medicine/extra-findings";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { useDebounced } from "@/lib/use-debounce";
-import type { CatalogItem, InteractionReport } from "@/lib/types";
+import type { CatalogItem, InteractionPair, InteractionReport } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Pick = { name: string; generic: string };
+type Med = { name: string; generic: string };
+const MAX = 20;
 
-/** One medicine box: type a brand or generic name; catalogue suggestions fill in the ingredient. */
-function MedicineBox({ label, value, onChange }: { label: string; value: Pick; onChange: (v: Pick) => void }) {
+/** Result groups, most serious first. Every category the checker can return belongs to exactly one group. */
+const GROUPS: { title: string; tone: string; cats: InteractionPair["category"][] }[] = [
+  { title: "Serious", tone: "text-rose-700", cats: ["high", "duplicate"] },
+  { title: "Significant: monitor closely", tone: "text-amber-700", cats: ["moderate", "ungraded", "class_duplicate"] },
+  { title: "Minor", tone: "text-sky-700", cats: ["low"] },
+  { title: "Mentioned in a label or monograph", tone: "text-violet-700", cats: ["documented"] },
+];
+
+/** Search box: catalogue suggestions (brand + generic); Enter adds what was typed. */
+function AddMedicine({ onAdd, disabled }: { onAdd: (m: Med) => void; disabled: boolean }) {
+  const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const dq = useDebounced(value.name.trim(), 250);
-  const { data } = useApi<CatalogItem[]>(open && dq.length >= 2 ? `/catalog?${new URLSearchParams({ q: dq, limit: "6" })}` : null);
+  const dq = useDebounced(q.trim(), 250);
+  const { data } = useApi<CatalogItem[]>(open && dq.length >= 2 ? `/catalog?${new URLSearchParams({ q: dq, limit: "8" })}` : null);
+  const add = (m: Med) => { if (m.name.trim()) { onAdd(m); setQ(""); setOpen(false); } };
   return (
     <div className="relative">
-      <label className="mb-1.5 block text-sm font-semibold text-ink">{label}</label>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-slate-400" />
-        <input value={value.name} aria-label={label} placeholder="Brand or generic name, e.g. Napa"
-          onChange={(e) => { onChange({ name: e.target.value, generic: "" }); setOpen(true); }}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
-        {value.name && (
-          <button type="button" onClick={() => onChange({ name: "", generic: "" })} aria-label={`Clear ${label}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button>
-        )}
-      </div>
-      {value.generic && <p className="mt-1 text-xs text-slate-500">{`Contains: ${value.generic}`}</p>}
+      <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
+      <input value={q} disabled={disabled} aria-label="Add a medicine" placeholder={disabled ? `Up to ${MAX} medicines` : "Type a brand or generic name, e.g. Napa, warfarin"}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add({ name: q.trim(), generic: "" }); } }}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        className="h-13 w-full rounded-2xl border border-slate-200 bg-white pl-12 pr-4 text-base focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-slate-50" />
       {open && dq.length >= 2 && !!data?.length && (
-        <ul className="absolute z-10 mt-1 w-full rounded-2xl border border-slate-200 bg-white p-1 shadow-lift">
+        <ul className="absolute z-10 mt-1 max-h-80 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-lift">
           {data.map((p) => (
-            <li key={p.id}><button type="button" onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { onChange({ name: p.brand, generic: p.generic }); setOpen(false); }}
+            <li key={p.id}><button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add({ name: p.brand, generic: p.generic })}
               className="w-full rounded-xl px-3 py-2 text-left hover:bg-brand-50">
               <p className="text-sm font-semibold">{p.brand} <span className="font-normal text-slate-500">{p.strength} {p.form}</span></p>
               <p className="text-xs text-slate-500">{p.generic}</p>
@@ -54,109 +58,137 @@ function MedicineBox({ label, value, onChange }: { label: string; value: Pick; o
   );
 }
 
-function TwoMedicineCheck() {
+function MultiCheck() {
   const params = useSearchParams();
   const t = useT();
   const toast = useToast();
-  const [a, setA] = useState<Pick>({ name: params.get("a") || "", generic: "" });
-  const [b, setB] = useState<Pick>({ name: params.get("b") || "", generic: "" });
+  const [meds, setMeds] = useState<Med[]>(() => {
+    const start = [params.get("a"), params.get("b"), ...(params.get("add") || "").split(",")];
+    return [...new Set(start.map((s) => (s || "").trim()).filter(Boolean))].slice(0, MAX).map((name) => ({ name, generic: "" }));
+  });
   const [live, setLive] = useState(true);
   const [report, setReport] = useState<InteractionReport | null>(null);
   const [running, setRunning] = useState(false);
-  const ready = a.name.trim().length >= 2 && b.name.trim().length >= 2;
 
-  async function run(e?: React.FormEvent) {
-    e?.preventDefault();
-    if (!ready) return;
+  const add = (m: Med) => {
+    if (meds.length >= MAX || meds.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) return;
+    setMeds([...meds, m]);
+    setReport(null);
+  };
+  const remove = (name: string) => { setMeds(meds.filter((m) => m.name !== name)); setReport(null); };
+
+  async function run() {
+    if (meds.length < 2) return;
     setRunning(true);
     try {
-      setReport(await api.report([a, b].map((m) => ({ name: m.name.trim(), ingredient: m.generic, source: "manual" as const })), live,
+      setReport(await api.report(meds.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
         { prescription_ids: [], include_current: false, log: true }));
     } catch (err) { toast.error(err); } finally { setRunning(false); }
   }
 
-  const found = report?.pairs.filter((p) => p.category !== "unknown") ?? [];
-  const none = report?.pairs.filter((p) => p.category === "unknown") ?? [];
+  const groups = useMemo(() => report && GROUPS.map((g) => ({ ...g, pairs: report.pairs.filter((p) => g.cats.includes(p.category)) }))
+    .filter((g) => g.pairs.length), [report]);
+  const found = groups?.reduce((n, g) => n + (g.cats.includes("documented") ? 0 : g.pairs.length), 0) ?? 0;
+  const noRecord = report?.pairs.filter((p) => p.category === "unknown") ?? [];
 
   return (
     <>
       <PageHeader icon={ArrowLeftRight} eyebrow="Medicines" title="Check interaction"
-        description="Enter two medicines (brand or generic name) to see whether they interact with each other." />
-      <div className="grid gap-5 lg:grid-cols-[400px_1fr]">
-        <div className="space-y-5">
-          <Card>
-            <CardBody>
-              <form onSubmit={run} className="space-y-4">
-                <MedicineBox label="First medicine" value={a} onChange={(v) => { setA(v); setReport(null); }} />
-                <MedicineBox label="Second medicine" value={b} onChange={(v) => { setB(v); setReport(null); }} />
-                <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
-                  <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="mt-0.5 size-3.5 accent-brand-600" />
-                  <span><Globe className="mr-1 inline size-3.5" />Include the live DDInter and U.S. FDA checks (recommended; takes a few seconds)</span>
-                </label>
-                <Button type="submit" className="w-full" size="lg" loading={running} disabled={!ready}><ShieldAlert className="size-4" /> Check interaction</Button>
-              </form>
-            </CardBody>
-          </Card>
-          <p className="text-sm text-slate-500">
-            <span>To check more than two medicines, or your prescriptions together, use the</span>{" "}
-            <ButtonLink href="/app/interactions/" variant="ghost" size="sm" className="px-1">Interaction checker</ButtonLink>
-          </p>
-          <Disclaimer />
+        description="Add two or more medicines (brand or generic name). Every pair is checked, and each interaction found is explained with its source." />
+      <Card className="p-4 sm:p-5">
+        <AddMedicine onAdd={add} disabled={meds.length >= MAX} />
+        {meds.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {meds.map((m) => (
+              <span key={m.name} className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1.5 pl-3.5 pr-1.5 text-sm font-semibold text-brand-800">
+                {m.name}
+                <button type="button" onClick={() => remove(m.name)} aria-label={`Remove ${m.name}`} className="rounded-full p-0.5 hover:bg-brand-100"><X className="size-4" /></button>
+              </span>
+            ))}
+            <button type="button" onClick={() => { setMeds([]); setReport(null); }} className="px-2 text-sm font-semibold text-brand-600 hover:underline">Clear all</button>
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <Button size="lg" onClick={run} loading={running} disabled={meds.length < 2}><ShieldAlert className="size-4" /> Check interactions</Button>
+          <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+            <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="mt-0.5 size-3.5 accent-brand-600" />
+            <span><Globe className="mr-1 inline size-3.5" />Include the live DDInter and U.S. FDA checks (recommended; takes a few seconds)</span>
+          </label>
+          <span className="text-xs text-slate-500">{`${meds.length} of ${MAX} medicines`}</span>
         </div>
+      </Card>
 
-        <div className="space-y-4">
-          {running ? <Card className="p-5"><SkeletonRows rows={3} /></Card> : !report ? (
-            <Card><EmptyState icon={ShieldQuestion} title="Enter two medicines">
-              Results are graded high, moderate, low or no data. A combination with no data is never shown as safe.
-            </EmptyState></Card>
-          ) : (
-            <>
-              <Card className={cn("p-5", report.level === "high" ? "bg-rose-50" : report.level === "moderate" ? "bg-amber-50" : "bg-white")}>
-                <div className="flex items-center gap-4">
-                  <div className={cn("grid size-12 place-items-center rounded-2xl",
-                    report.level === "high" ? "bg-rose-600 text-white" : report.level === "moderate" ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-600")}>
-                    {report.level === "high" ? <AlertOctagon className="size-6" /> : <ShieldAlert className="size-6" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-lg font-bold text-ink">
-                      {report.level === "high" ? "Serious interaction recorded" : report.level === "moderate" ? "Interaction to review" : report.level === "low" ? "Minor interaction recorded" : "No known interaction found"}
-                    </p>
-                    <p className="text-sm text-slate-600">{`${a.name.trim()} + ${b.name.trim()}`}</p>
-                  </div>
+      <div className="mt-5 space-y-4">
+        {running ? <Card className="p-5"><SkeletonRows rows={4} /></Card> : !report ? (
+          <Card><EmptyState icon={ShieldQuestion} title={meds.length < 2 ? "Add at least two medicines" : "Ready to check"}>
+            Results are graded high, moderate, low or no data. A combination with no data is never shown as safe.
+          </EmptyState></Card>
+        ) : (
+          <>
+            <Card className={cn("p-5", report.level === "high" ? "bg-rose-50" : report.level === "moderate" ? "bg-amber-50" : "bg-white")}>
+              <div className="flex items-center gap-4">
+                <div className={cn("grid size-12 place-items-center rounded-2xl",
+                  report.level === "high" ? "bg-rose-600 text-white" : report.level === "moderate" ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-600")}>
+                  {report.level === "high" ? <AlertOctagon className="size-6" /> : <ShieldAlert className="size-6" />}
                 </div>
-                {report.level === "none" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
+                <div className="min-w-0 flex-1">
+                  <p className="text-lg font-bold text-ink">{found === 1 ? "1 interaction found" : found ? `${found} interactions found` : "No known interactions found"}</p>
+                  <p className="text-sm text-slate-600">{`${report.medicines.length} medicines · ${report.pairs.length} pairs checked`}</p>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => window.print()} aria-label="Print"><Printer className="size-4" /></Button>
+              </div>
+              {!found && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
+              {report.truncated && <Alert tone="warning" className="mt-3">Only the first 20 medicines were checked. Run smaller groups to check the rest.</Alert>}
+              {live && !report.live_checked && <p className="mt-3 text-xs text-slate-500">With this many medicines only the data stored in MediSafe was checked; the live DDInter and U.S. FDA lookups run for shorter lists.</p>}
+            </Card>
+
+            {report.safety.length > 0 && (
+              <Card>
+                <CardHeader icon={<HeartPulse className="size-4.5" />} title="Your allergies and conditions" description="Matched against your profile" />
+                <CardBody className="space-y-2">
+                  {report.safety.map((w, i) => <Alert key={i} tone={w.kind === "allergy" ? "danger" : "warning"} title={`${w.kind === "allergy" ? "Allergy" : "Condition"}: ${w.brand ?? ""}`}>{w.text}</Alert>)}
+                </CardBody>
               </Card>
+            )}
 
-              {report.safety.length > 0 && (
-                <Card>
-                  <CardHeader icon={<HeartPulse className="size-4.5" />} title="Your allergies and conditions" description="Matched against your profile" />
-                  <CardBody className="space-y-2">
-                    {report.safety.map((w, i) => <Alert key={i} tone={w.kind === "allergy" ? "danger" : "warning"} title={`${w.kind === "allergy" ? "Allergy" : "Condition"}: ${w.brand ?? ""}`}>{w.text}</Alert>)}
-                  </CardBody>
-                </Card>
-              )}
+            {groups!.map((g) => (
+              <section key={g.title} className="space-y-3">
+                <h2 className={cn("flex items-center gap-2 text-base font-bold", g.tone)}>
+                  <ShieldAlert className="size-4.5" /><span>{g.title}</span><span className="font-medium text-slate-500">{`(${g.pairs.length})`}</span>
+                </h2>
+                {g.pairs.map((p, i) => <PairCard key={`${p.a}+${p.b}+${i}`} p={p} expanded />)}
+              </section>
+            ))}
 
-              {found.map((p, i) => <PairCard key={i} p={p} />)}
+            <ExtraFindings report={report} />
 
-              {none.length > 0 && found.length === 0 && (
-                <Card className="p-5">
-                  <p className="font-semibold text-ink">No interaction record</p>
-                  <p className="mt-1 text-sm text-slate-500">{t("noInteraction")}</p>
-                </Card>
-              )}
-              {report.unmatched.length > 0 && (
-                <Alert tone="neutral" title="Interaction information unavailable for these medicines">
-                  {report.unmatched.join(", ")}: the active ingredient isn&apos;t known, so they couldn&apos;t be checked. Pick the medicine from the suggestions or type its generic name.
-                </Alert>
-              )}
-            </>
-          )}
-        </div>
+            {noRecord.length > 0 && (
+              <Card className="p-5">
+                <p className="font-semibold text-ink">{`No interaction record (${noRecord.length} pairs)`}</p>
+                <p className="mt-1 text-sm text-slate-500">{t("noInteraction")}</p>
+                <p className="mt-3 text-sm text-slate-600">{noRecord.map((p) => `${p.a} + ${p.b}`).join(" · ")}</p>
+              </Card>
+            )}
+            {report.unmatched.length > 0 && (
+              <Alert tone="neutral" title="Interaction information unavailable for these medicines">
+                {report.unmatched.join(", ")}: the active ingredient isn&apos;t known, so they couldn&apos;t be checked. Pick the medicine from the suggestions or type its generic name.
+              </Alert>
+            )}
+            <Button variant="ghost" onClick={() => { setMeds([]); setReport(null); }}><Plus className="size-4" /> New check</Button>
+          </>
+        )}
+      </div>
+      <div className="mt-5 space-y-3">
+        <p className="text-sm text-slate-500">
+          <span>To check your prescriptions together, use the</span>{" "}
+          <ButtonLink href="/app/interactions/" variant="ghost" size="sm" className="px-1">Interaction checker</ButtonLink>
+        </p>
+        <Disclaimer />
       </div>
     </>
   );
 }
 
 export default function CheckInteractionPage() {
-  return <Suspense fallback={<SkeletonRows rows={4} />}><TwoMedicineCheck /></Suspense>;
+  return <Suspense fallback={<SkeletonRows rows={4} />}><MultiCheck /></Suspense>;
 }

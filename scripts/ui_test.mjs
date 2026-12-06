@@ -471,12 +471,20 @@ await t("medicine search shows uses, side effects and warnings (live OpenFDA lab
   await page.waitForFunction(() => location.pathname.startsWith("/app/search") && location.search.includes("Omeprazole"), { timeout: 10000 });
 });
 await snap("medicine-info");
-await t("check interaction: two medicines", async () => {
+await t("check interaction: several medicines as chips", async () => {
   await go("/app/check-interaction/");
-  await (await page.$('input[aria-label="First medicine"]')).type("DEMO Paramol");
-  await (await page.$('input[aria-label="Second medicine"]')).type("DEMO Feverin");
-  await click("Check interaction", { tag: "form button" });
-  await waitText("Duplicate ingredient", 60000);
+  const box = await page.$('input[aria-label="Add a medicine"]');
+  for (const m of ["DEMO Paramol", "DEMO Feverin", "DEMO Omez"]) { await box.type(m); await box.press("Enter"); await sleep(200); }
+  let tx = await text();
+  expect(tx.includes("3 of 20 medicines"), "chips not added");
+  await click("Check interactions", { tag: "button" });
+  await waitText("pairs checked", 90000);
+  tx = await text();
+  expect(tx.includes("3 medicines · 3 pairs checked") && tx.includes("Serious") && tx.includes("Duplicate ingredient"), "grouped result missing");
+  expect(/what is recorded/i.test(tx), "pair not expanded");
+  await click("Clear all", { tag: "button" });
+  await sleep(300);
+  expect((await text()).includes("Add at least two medicines"), "clear all did not empty the list");
 });
 await t("reminders page: set times, toggle on and off", async () => {
   await api("POST", "/api/meds", { name: "Remindol", freq: "1+0+0" });

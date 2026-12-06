@@ -1363,3 +1363,13 @@ def test_a_date_never_blocks_an_upload(client):
                                               "file": (io.BytesIO(PDF), "rx.pdf")}, content_type="multipart/form-data")
         assert r.status_code == 201, (day, r.get_json())
         assert (r.get_json().get("date") == day) is kept
+
+
+def test_check_many_medicines_together(client):
+    """The Check interaction page sends any number of medicines; up to 20 are checked (190 pairs), the rest flagged."""
+    register(client)
+    extra = [{"name": f"Med{i}", "ingredient": f"Ingredient{i}", "source": "manual"} for i in range(21)]
+    r = client.post("/api/interactions/report", json={"extra": extra[:12], "include_current": False}).get_json()
+    assert len(r["medicines"]) == 12 and len(r["pairs"]) == 66 and r["truncated"] is False
+    r = client.post("/api/interactions/report", json={"extra": extra, "include_current": False}).get_json()
+    assert len(r["medicines"]) == 20 and len(r["pairs"]) == 190 and r["truncated"] is True

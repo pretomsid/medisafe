@@ -52,8 +52,8 @@ export function ManualAdd({ onAdd }: { onAdd: (name: string, generic: string) =>
   );
 }
 
-export function PairCard({ p }: { p: InteractionPair }) {
-  const [open, setOpen] = useState(p.category === "high" || p.category === "duplicate");
+export function PairCard({ p, expanded }: { p: InteractionPair; expanded?: boolean }) {
+  const [open, setOpen] = useState(expanded ?? (p.category === "high" || p.category === "duplicate"));
   const sev = SEVERITY[p.category];
   const basis = BASIS[p.basis || "none"]!;
   const border = { high: "border-l-rose-500", duplicate: "border-l-rose-500", class_duplicate: "border-l-amber-400", moderate: "border-l-amber-400", ungraded: "border-l-amber-400", low: "border-l-sky-400", documented: "border-l-violet-400", unknown: "border-l-slate-300" }[p.category];
@@ -85,7 +85,7 @@ export function PairCard({ p }: { p: InteractionPair }) {
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Recommended precaution</p>
-                <p className="mt-1.5 text-slate-700">{p.management || PRECAUTION[p.category]}</p>
+                <p className="mt-1.5 text-slate-700">{(p.management && /[a-z]{3}/i.test(p.management) ? p.management : "") || PRECAUTION[p.category]}</p>
               </div>
             </div>
           </div>
