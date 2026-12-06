@@ -29,6 +29,7 @@ CONFIDENCE_THRESHOLD = 0.6
 ORDER = ["low", "moderate", "high"]
 LIVE_PAIR_LIMIT = 15  # live online lookups only when asked for, and only up to this many pairs
 MAX_ITEMS = 10  # ১০টা ওষুধ = ৪৫টা জোড়া; এর বেশি হলে request ধীর হয়
+MAX_REPORT = 20  # medicines checked together in one report (190 pairs; local checks stay fast, live ones switch off)
 
 
 def normalize_level(lvl):
@@ -470,8 +471,8 @@ def build_report(d):
     repeats = [v for v in origins.values() if len(v["origins"]) > 1]
     checked = [(it, n, src, o) for it, n, src, o in entries if it]
     unmatched = [n for it, n, _, _ in entries if not it]
-    truncated = len(checked) > MAX_ITEMS
-    checked = checked[:MAX_ITEMS]
+    truncated = len(checked) > MAX_REPORT
+    checked = checked[:MAX_REPORT]
     idx = [(i, j) for i in range(len(checked)) for j in range(i + 1, len(checked))]
     # The default is fast (local verified database + monographs + model, well under a second). Live DDInter/OpenFDA
     # lookups take seconds per pair, so they only run when the client asks (live: true) and the list is short.

@@ -134,7 +134,7 @@ function Checker() {
                   </div>
                 </div>
                 {report.level === "none" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
-                {report.truncated && <Alert tone="warning" className="mt-3">Only the first 10 medicines were checked. Run smaller groups to check the rest.</Alert>}
+                {report.truncated && <Alert tone="warning" className="mt-3">Only the first 20 medicines were checked. Run smaller groups to check the rest.</Alert>}
               </Card>
 
               {!!report.repeats?.length && (

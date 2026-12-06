@@ -107,9 +107,12 @@ def _is_header(line):
     return bool(HEADER.search(line))
 
 
+PERCENT = re.compile(r"(?<![0-9.])[0-9]+(?:[.][0-9]+)?[ ]?%")     # eye drops and creams: "0.2%", "5 %"
+
+
 def _has_dosing(line, ocr=True):
-    return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or _freq(line, ocr)[0]
-                or DOSE.search(line) or _duration(line))
+    return bool(MED_PREFIX.match(line) or DROP.search(line) or STRENGTH.search(line) or PERCENT.search(line)
+                or _freq(line, ocr)[0] or DOSE.search(line) or _duration(line))
 
 
 _recogniser = None
@@ -190,6 +193,7 @@ def find_medicines(text, brands, limit=30, ocr=True):
                 continue
         # a line with no form word and no dosing ("Deep Eye Care Foundation") only gives a medicine when it is
         # little more than a brand name written exactly; a near-miss there is more likely a name or a place
+        # (a dosing line under the name is already joined to it by _segments)
         plain = ocr and not _has_dosing(line, ocr)
         if plain and len(WORD.findall(line)) > 3:
             continue
