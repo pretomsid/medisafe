@@ -10,6 +10,8 @@ import type {
 
 import { mutate } from "swr";
 
+export type PendingSignup = { ok: true; pending: true; email: string; email_masked: string; expires_in: number; resend_in: number };
+
 /** After any change, refetch every cached GET so no page shows stale data (e.g. right after a correction). */
 // Skipped: read-only POSTs, and auth/account calls (the page navigates away; refetching would race with it)
 const NO_REFRESH = ["/interactions/report", "/interactions/check", "/auth/"];
@@ -20,9 +22,12 @@ function refreshCaches(method: string, path: string) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** the error body (e.g. resend_in, unverified) */
+  data: Record<string, unknown>;
+  constructor(message: string, status: number, data: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -45,7 +50,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   const isJson = (res.headers.get("content-type") || "").includes("application/json");
   const data = isJson ? await res.json().catch(() => ({})) : null;
   if (!isJson) throw new ApiError(res.ok ? "Unexpected server response" : `Server error (${res.status})`, res.status);
-  if (!res.ok) throw new ApiError((data as { error?: string })?.error || "Request failed", res.status);
+  if (!res.ok) throw new ApiError((data as { error?: string })?.error || "Request failed", res.status, (data || {}) as Record<string, unknown>);
   refreshCaches(method, path);
   return data as T;
 }
@@ -55,8 +60,13 @@ export const fetcher = <T,>(path: string) => request<T>("GET", path);
 
 export const api = {
   // auth
-  login: (email: string, password: string) => request<{ ok: true }>("POST", "/auth/login", { email, password }),
-  register: (d: { name: string; email: string; password: string }) => request<{ ok: true }>("POST", "/auth/register", d),
+  /** login: email address or username */
+  login: (login: string, password: string) => request<{ ok: true }>("POST", "/auth/login", { login, password }),
+  /** starts a registration: the account exists only after verifyEmail with the emailed code */
+  register: (d: { name: string; username: string; email: string; password: string; confirm: string }) =>
+    request<PendingSignup>("POST", "/auth/register", d),
+  verifyEmail: (email: string, code: string) => request<{ ok: true }>("POST", "/auth/verify-email", { email, code }),
+  resendOtp: (email: string) => request<{ ok: true; expires_in?: number; resend_in: number }>("POST", "/auth/resend-otp", { email }),
   logout: () => request<{ ok: true }>("POST", "/auth/logout"),
   changePassword: (current: string, next: string) =>
     request<{ ok: true }>("POST", "/auth/change-password", { current, new: next }),

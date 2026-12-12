@@ -5,6 +5,7 @@
 // Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
 // The limit and food values typed here are test values (labelled as such), not medical data.
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,7 +48,7 @@ const stamp = Date.now();
 // ---- admin adds a maximum daily dose through the page, a food record through the API ----
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
 const ADMIN = `safetyadmin${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "Safety Admin", email: ADMIN, password: "Safetytest123" });
+await signup(p, { name: "Safety Admin", email: ADMIN, password: "Safetytest123" });
 execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
   { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
 
@@ -84,7 +85,7 @@ await api("POST", "/auth/logout");
 
 // ---- patient: prescription whose paracetamol total exceeds the test limit ----
 const EMAIL = `safety${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "Safety Tester", email: EMAIL, password: "Safetytest123" });
+await signup(p, { name: "Safety Tester", email: EMAIL, password: "Safetytest123" });
 await p.evaluate(async () => {
   const rec = await (await fetch("/api/records/typed", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: "DEMO Paramol 500 mg 1+1+1 5 days\nDEMO Omez 20 mg 1+0+0 14 days", title: "Safety Rx" }) })).json();

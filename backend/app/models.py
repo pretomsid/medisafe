@@ -31,10 +31,15 @@ class DoseLog(db.Model):
 
 
 class User(db.Model):
+    # usernames are unique whatever their case; created on existing databases too (by _add_missing_columns)
+    __table_args__ = (db.Index("ux_user_username_lower", db.func.lower(db.text("username")), unique=True),)
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
+    username = db.Column(db.String(30), unique=True)          # lower-case; NULL for accounts made before usernames
     password_hash = db.Column(db.String(255), nullable=False)
+    email_verified = db.Column(db.Boolean, default=False)      # accounts from before verification: set True (legacy)
+    email_verified_at = db.Column(db.DateTime)
     phone = db.Column(db.String(20))
     dob = db.Column(db.String(10))
     gender = db.Column(db.String(10))
@@ -60,7 +65,8 @@ class User(db.Model):
         return check_password_hash(self.password_hash, pw)
 
     def to_dict(self):
-        return {"name": self.name, "email": self.email, "phone": self.phone or "",
+        return {"name": self.name, "email": self.email, "username": self.username or "",
+                "emailVerified": bool(self.email_verified), "phone": self.phone or "",
                 "dob": self.dob or "", "gender": self.gender or "", "blood": self.blood or "",
                 "height": self.height, "weight": self.weight,
                 "allergies": self.allergies or [], "conditions": self.conditions or [],
@@ -297,6 +303,24 @@ class PasswordResetToken(db.Model):
     token_hash = db.Column(db.String(64), unique=True, nullable=False)
     expires = db.Column(db.DateTime, nullable=False)
     used = db.Column(db.Boolean, default=False)
+
+
+class PendingRegistration(db.Model):
+    """A registration waiting for its email code. The account (User) is only created once the code is entered.
+    Only a salted SHA-256 hash of the code is stored, never the code itself."""
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    username = db.Column(db.String(30), unique=True, nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    phone = db.Column(db.String(20))
+    password_hash = db.Column(db.String(255), nullable=False)
+    otp_salt = db.Column(db.String(32), nullable=False)
+    otp_hash = db.Column(db.String(64), nullable=False)
+    otp_expires = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, default=0)        # wrong codes for the current code
+    sends = db.Column(db.Integer, default=1)           # codes sent for this registration
+    last_sent_at = db.Column(db.DateTime, nullable=False)
+    created = db.Column(db.DateTime, default=datetime.now)
 
 
 class SearchLog(db.Model):

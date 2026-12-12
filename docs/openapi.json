@@ -133,11 +133,53 @@
         }
       }
     },
+    "/api/auth/resend-otp": {
+      "post": {
+        "summary": "Always answers the same way for unknown emails, so it can't be used to find out who is registering.",
+        "description": "Always answers the same way for unknown emails, so it can't be used to find out who is registering.",
+        "operationId": "auth.resend_otp_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
     "/api/auth/reset": {
       "post": {
         "summary": "Set a new password with a one-time reset token from the email link.",
         "description": "Set a new password with a one-time reset token from the email link.",
         "operationId": "auth.reset_post",
+        "tags": [
+          "Accounts and sign-in"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/api/auth/verify-email": {
+      "post": {
+        "summary": "Finish registration with the emailed code: creates the verified account and logs in.",
+        "description": "Finish registration with the emailed code: creates the verified account and logs in.",
+        "operationId": "auth.verify_email_post",
         "tags": [
           "Accounts and sign-in"
         ],

@@ -3,6 +3,7 @@
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs
 // Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +53,7 @@ await p.evaluateOnNewDocument(() => {
 // ---- patient: prescription report and safety report as real PDFs ----
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
 const EMAIL = `features${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "Feature Tester", email: EMAIL, password: "Featuretest123" });
+await signup(p, { name: "Feature Tester", email: EMAIL, password: "Featuretest123" });
 await p.evaluate(async () => {
   const rec = await (await fetch("/api/records/typed", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: "DEMO Paramol 500 mg 1+0+1 5 days\nDEMO Omez 20 mg 1+0+0 14 days", title: "Features Rx" }) })).json();
@@ -94,7 +95,7 @@ await api("POST", "/auth/logout");
 
 // ---- admin: edit the FAQ, change a price, check the public page and the history ----
 const ADMIN = `featadmin${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "Feature Admin", email: ADMIN, password: "Featuretest123" });
+await signup(p, { name: "Feature Admin", email: ADMIN, password: "Featuretest123" });
 execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
   { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
 await p.goto(BASE + "/admin/", { waitUntil: "networkidle0" });

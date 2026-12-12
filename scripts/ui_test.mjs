@@ -117,24 +117,42 @@ await t("register validation messages", async () => {
   await click("Create account", { tag: "button[type=submit]" });
   await waitText("Enter your full name");
   await fill("Full name", "UI Tester");
+  await fill("Username", "a");
   await fill("Email", "bad-email");
   await fill("Password", "short");
   await fill("Confirm password", "different");
   await click("Create account", { tag: "button[type=submit]" });
   const tx = await text();
-  expect(tx.includes("valid email") && tx.includes("8+ characters") && tx.includes("do not match"), "validation not shown");
+  expect(tx.includes("valid email") && tx.includes("8+ characters") && tx.includes("do not match") && tx.includes("3 to 30 characters"), "validation not shown");
 });
-await t("register works and lands on profile welcome", async () => {
+const USERNAME = `ui${Date.now() % 1e8}`;
+const emailCodes = () => [...fs.readFileSync(LOG, "utf8").matchAll(new RegExp(`verification code for ${EMAIL.replace(/[.+]/g, "\\$&")} \\(email not configured\\): (\\d{6})`, "g"))].map((m) => m[1]);
+await t("register sends an email code; the account exists only after the code", async () => {
+  await fill("Username", USERNAME);
   await fill("Email", EMAIL);
   await fill("Password", PW);
   await fill("Confirm password", PW);
   await click("Create account", { tag: "button[type=submit]" });
+  await waitText("Check your email", 15000);
+  expect((await text()).includes("Resend code in"), "no resend cooldown shown");
+  expect((await api("GET", "/api/user")).status === 401, "logged in before verifying");
+  await sleep(500);
+  const codes = emailCodes();
+  expect(codes.length, "no verification code in server log");
+  const wrong = codes.at(-1) === "000000" ? "111111" : "000000";
+  await (await page.$('input[aria-label="Digit 1"]')).type(wrong);
+  await click("Verify and create account", { tag: "button[type=submit]" });
+  await waitText("Wrong code", 10000);
+  await (await page.$('input[aria-label="Digit 1"]')).type(codes.at(-1));
+  await click("Verify and create account", { tag: "button[type=submit]" });
   await page.waitForFunction(() => location.pathname.startsWith("/app/profile"), { timeout: 15000 });
   await waitText("Welcome to MediSafe");
 });
-await t("duplicate email rejected", async () => {
-  const r = await api("POST", "/api/auth/register", { name: "X", email: EMAIL, password: PW });
-  expect(r.status === 409, "expected 409, got " + r.status);
+await t("duplicate email and username rejected", async () => {
+  let r = await api("POST", "/api/auth/register", { name: "X", username: "someone_new", email: EMAIL, password: PW });
+  expect(r.status === 409, "expected 409 for email, got " + r.status);
+  r = await api("POST", "/api/auth/register", { name: "X", username: USERNAME, email: "fresh" + EMAIL, password: PW });
+  expect(r.status === 409, "expected 409 for username, got " + r.status);
 });
 
 // ---------------- Profile ----------------
@@ -581,7 +599,7 @@ await t("logout via user menu, then login with new password", async () => {
   await fill("Email", EMAIL);
   await fill("Password", PW);
   await click("Log in", { tag: "button[type=submit]" });
-  await waitText("Incorrect email or password");
+  await waitText("Incorrect email, username or password");
   await fill("Password", PW2);
   await click("Log in", { tag: "button[type=submit]" });
   await page.waitForFunction(() => location.pathname.startsWith("/app"), { timeout: 15000 });
@@ -605,7 +623,7 @@ await t("forgot + reset password via emailed (logged) link", async () => {
   await click("Update password");
   await page.waitForFunction(() => location.pathname.startsWith("/login"), { timeout: 10000 });
   await waitText("Password updated");
-  await fill("Email", EMAIL);
+  await fill("Email", USERNAME);                   // log in with the username this time
   await fill("Password", PW);
   await click("Log in", { tag: "button[type=submit]" });
   await page.waitForFunction(() => location.pathname.startsWith("/app"), { timeout: 15000 });
