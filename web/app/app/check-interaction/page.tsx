@@ -6,27 +6,20 @@ import { AlertOctagon, ArrowLeftRight, Globe, HeartPulse, Plus, Printer, Search,
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Alert, Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
+import { Alert, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
-import { PairCard } from "@/components/medicine/interaction-cards";
+import { MedicalDisclaimer, RISK, RiskBadge, RiskCard } from "@/components/medicine/risk-card";
 import { ExtraFindings } from "@/components/medicine/extra-findings";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { useDebounced } from "@/lib/use-debounce";
-import type { CatalogItem, InteractionPair, InteractionReport } from "@/lib/types";
+import type { CatalogItem, InteractionReport, RiskLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Med = { name: string; generic: string };
 const MAX = 20;
 
-/** Result groups, most serious first. Every category the checker can return belongs to exactly one group. */
-const GROUPS: { title: string; tone: string; cats: InteractionPair["category"][] }[] = [
-  { title: "Serious", tone: "text-rose-700", cats: ["high", "duplicate"] },
-  { title: "Significant: monitor closely", tone: "text-amber-700", cats: ["moderate", "ungraded", "class_duplicate"] },
-  { title: "Minor", tone: "text-sky-700", cats: ["low"] },
-  { title: "Mentioned in a label or monograph", tone: "text-violet-700", cats: ["documented"] },
-];
 
 /** Search box: catalogue suggestions (brand + generic); Enter adds what was typed. */
 function AddMedicine({ onAdd, disabled }: { onAdd: (m: Med) => void; disabled: boolean }) {
@@ -86,10 +79,12 @@ function MultiCheck() {
     } catch (err) { toast.error(err); } finally { setRunning(false); }
   }
 
-  const groups = useMemo(() => report && GROUPS.map((g) => ({ ...g, pairs: report.pairs.filter((p) => g.cats.includes(p.category)) }))
-    .filter((g) => g.pairs.length), [report]);
-  const found = groups?.reduce((n, g) => n + (g.cats.includes("documented") ? 0 : g.pairs.length), 0) ?? 0;
-  const noRecord = report?.pairs.filter((p) => p.category === "unknown") ?? [];
+  const assessed = useMemo(() => (report?.pairs ?? []).filter((p) => p.assessment)
+    .sort((x, y) => y.assessment!.level - x.assessment!.level), [report]);
+  const count = (r: RiskLevel) => assessed.filter((p) => p.assessment!.risk === r).length;
+  const top: RiskLevel = (["high", "medium", "low", "unknown"] as RiskLevel[]).find((r) => count(r) > 0) ?? "unknown";
+  const serious = assessed.filter((p) => ["high", "medium"].includes(p.assessment!.risk));
+  const quiet = assessed.filter((p) => !["high", "medium"].includes(p.assessment!.risk));
 
   return (
     <>
@@ -125,19 +120,28 @@ function MultiCheck() {
           </EmptyState></Card>
         ) : (
           <>
-            <Card className={cn("p-5", report.level === "high" ? "bg-rose-50" : report.level === "moderate" ? "bg-amber-50" : "bg-white")}>
-              <div className="flex items-center gap-4">
-                <div className={cn("grid size-12 place-items-center rounded-2xl",
-                  report.level === "high" ? "bg-rose-600 text-white" : report.level === "moderate" ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-600")}>
-                  {report.level === "high" ? <AlertOctagon className="size-6" /> : <ShieldAlert className="size-6" />}
+            <Card className={cn("p-5", top === "high" ? "bg-rose-50" : top === "medium" ? "bg-amber-50" : top === "low" ? "bg-emerald-50/60" : "bg-white")}>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className={cn("grid size-12 place-items-center rounded-2xl", RISK[top].badge)}>
+                  {top === "high" ? <AlertOctagon className="size-6" /> : <ShieldAlert className="size-6" />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-lg font-bold text-ink">{found === 1 ? "1 interaction found" : found ? `${found} interactions found` : "No known interactions found"}</p>
+                  <p className="text-lg font-bold text-ink">
+                    {top === "high" ? "High risk found" : top === "medium" ? "Medium risk found" : top === "low" ? "No significant interaction found" : "Not enough data to check"}
+                  </p>
                   <p className="text-sm text-slate-600">{`${report.medicines.length} medicines · ${report.pairs.length} pairs checked`}</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(["high", "medium", "low", "unknown"] as RiskLevel[]).map((r) => count(r) > 0 && (
+                    <span key={r} className={cn("rounded-full px-2.5 py-1 text-xs font-bold", RISK[r].badge)}>{`${count(r)} ${RISK[r].label.toLowerCase()}`}</span>
+                  ))}
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => window.print()} aria-label="Print"><Printer className="size-4" /></Button>
               </div>
-              {!found && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
+              {(top === "high" || top === "medium") && (
+                <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-sm font-medium text-ink">Talk to your doctor or pharmacist about the combinations marked below before taking them together. Don&apos;t stop or change any medicine on your own.</p>
+              )}
+              {top === "low" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
               {report.truncated && <Alert tone="warning" className="mt-3">Only the first 20 medicines were checked. Run smaller groups to check the rest.</Alert>}
               {live && !report.live_checked && <p className="mt-3 text-xs text-slate-500">With this many medicines only the data stored in MediSafe was checked; the live DDInter and U.S. FDA lookups run for shorter lists.</p>}
             </Card>
@@ -151,22 +155,22 @@ function MultiCheck() {
               </Card>
             )}
 
-            {groups!.map((g) => (
-              <section key={g.title} className="space-y-3">
-                <h2 className={cn("flex items-center gap-2 text-base font-bold", g.tone)}>
-                  <ShieldAlert className="size-4.5" /><span>{g.title}</span><span className="font-medium text-slate-500">{`(${g.pairs.length})`}</span>
-                </h2>
-                {g.pairs.map((p, i) => <PairCard key={`${p.a}+${p.b}+${i}`} p={p} expanded />)}
-              </section>
-            ))}
+            {serious.map((p, i) => <RiskCard key={`${p.a}+${p.b}+${i}`} p={p} />)}
 
             <ExtraFindings report={report} />
 
-            {noRecord.length > 0 && (
+            {quiet.length > 0 && (
               <Card className="p-5">
-                <p className="font-semibold text-ink">{`No interaction record (${noRecord.length} pairs)`}</p>
-                <p className="mt-1 text-sm text-slate-500">{t("noInteraction")}</p>
-                <p className="mt-3 text-sm text-slate-600">{noRecord.map((p) => `${p.a} + ${p.b}`).join(" · ")}</p>
+                <p className="font-semibold text-ink">{serious.length ? "Other pairs" : "All pairs"}</p>
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {quiet.map((p, i) => (
+                    <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                      <span className="min-w-0 flex-1 font-medium text-ink">{`${p.a} + ${p.b}`}</span>
+                      <RiskBadge risk={p.assessment!.risk} />
+                      <span className="w-full text-xs text-slate-500">{p.assessment!.reason}</span>
+                    </li>
+                  ))}
+                </ul>
               </Card>
             )}
             {report.unmatched.length > 0 && (
@@ -183,7 +187,7 @@ function MultiCheck() {
           <span>To check your prescriptions together, use the</span>{" "}
           <ButtonLink href="/app/interactions/" variant="ghost" size="sm" className="px-1">Interaction checker</ButtonLink>
         </p>
-        <Disclaimer />
+        <MedicalDisclaimer />
       </div>
     </>
   );
