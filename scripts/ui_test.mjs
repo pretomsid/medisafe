@@ -498,8 +498,12 @@ await t("check interaction: several medicines as chips", async () => {
   await click("Check interactions", { tag: "button" });
   await waitText("pairs checked", 90000);
   tx = await text();
-  expect(tx.includes("3 medicines · 3 pairs checked") && tx.includes("Serious") && tx.includes("Duplicate ingredient"), "grouped result missing");
-  expect(/what is recorded/i.test(tx), "pair not expanded");
+  expect(tx.includes("3 medicines · 3 pairs checked") && tx.includes("High risk found") && tx.includes("High risk"), "overall result missing");
+  expect(tx.includes("Both contain Paracetamol") && tx.includes("Too much of the same medicine (overdose)"), "reason / risks missing");
+  expect(!/what is recorded/i.test(tx), "details should start collapsed");
+  expect(tx.includes("Medical Disclaimer") && !/\d+(\.\d+)?\s?%/.test(tx.slice(tx.indexOf("High risk found"))), "disclaimer missing or a percentage shown");
+  await click("Details: sources and what is recorded", { tag: "button" });
+  await waitText("Grade based on", 5000);
   await click("Clear all", { tag: "button" });
   await sleep(300);
   expect((await text()).includes("Add at least two medicines"), "clear all did not empty the list");
