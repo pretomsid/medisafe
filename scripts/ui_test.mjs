@@ -500,8 +500,9 @@ await t("check interaction: several medicines as chips", async () => {
   tx = await text();
   expect(tx.includes("3 medicines · 3 pairs checked") && tx.includes("High risk found") && tx.includes("High risk"), "overall result missing");
   expect(tx.includes("Both contain Paracetamol") && tx.includes("Too much of the same medicine (overdose)"), "reason / risks missing");
-  expect(!/what is recorded/i.test(tx), "details should start collapsed");
-  expect(tx.includes("Medical Disclaimer") && !/\d+(\.\d+)?\s?%/.test(tx.slice(tx.indexOf("High risk found"))), "disclaimer missing or a percentage shown");
+  expect(!tx.includes("Grade based on"), "details should start collapsed");
+  expect(tx.includes("Medical Disclaimer"), "disclaimer missing");
+  expect(!/\d+(\.\d+)?\s?%/.test(tx.slice(tx.indexOf("High risk found"), tx.indexOf("Medical Disclaimer"))), "a percentage is shown in the results");
   await click("Details: sources and what is recorded", { tag: "button" });
   await waitText("Grade based on", 5000);
   await click("Clear all", { tag: "button" });
@@ -719,10 +720,15 @@ await t("admin interactions: add, verify in checker, delete", async () => {
   await fill("Explanation and precaution", "UI test record");
   await click("Save", { tag: "dialog button", exact: true });
   await waitText("Interaction record saved");
+  // the search runs over every stored record (about 160,000 with DDInter loaded): wait for its answer, then page
+  const searched = page.waitForResponse((r) => r.url().includes("/api/admin/interactions?q=fexofenadine"), { timeout: 30000 });
   await (await page.$('input[aria-label^="Search ingredient"]')).type("fexofenadine omeprazole");
-  await sleep(1200);
+  await searched;
+  await sleep(500);
   for (let i = 0; i < 10 && !(await text()).includes("UI test record"); i++) {
-    await page.click('button[aria-label="Next page"]');
+    const next = await page.$('button[aria-label="Next page"]');
+    if (!next) { await sleep(1500); continue; }
+    await next.click();
     await sleep(900);
   }
   await waitText("UI test record");
