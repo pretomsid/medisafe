@@ -3,6 +3,7 @@
 // Needs the HF catalogue and DDInter data imported (flask import-hf-catalog / import-ddinter). Run on a COPY:
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node knowledge_ui_test.mjs
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +36,7 @@ const stamp = Date.now();
 
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
 const EMAIL = `kb${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "KB Tester", email: EMAIL, password: "Kbtester12345" });
+await signup(p, { name: "KB Tester", email: EMAIL, password: "Kbtester12345" });
 const find = async (brand, form) => (await api("GET", `/catalog?q=${encodeURIComponent(brand)}&limit=50`)).body
   .find((x) => x.brand === brand && (!form || x.form === form) && !x.is_demo);
 
@@ -90,7 +91,7 @@ try {
 
 // ---- admin data review ----
 const ADMIN = `kbadmin${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "KB Admin", email: ADMIN, password: "Kbtester12345" });
+await signup(p, { name: "KB Admin", email: ADMIN, password: "Kbtester12345" });
 execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
   { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
 await step("admin data review", async () => {

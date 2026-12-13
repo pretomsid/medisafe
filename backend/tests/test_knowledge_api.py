@@ -2,6 +2,8 @@
 Catalogue and DDInter rows are copied from the real source files."""
 import pytest
 
+from test_api import signup
+
 from app import catalog_import as ci
 from app import create_app
 from app import ddinter_import as dd
@@ -37,13 +39,13 @@ def load(client):
 
 
 def admin(client):
-    client.post("/api/auth/register", json={"name": "A", "email": "admin@test.com", "password": "secret123"})
+    signup(client, "admin@test.com", "A")
     client.application.test_cli_runner().invoke(args=["create-admin", "admin@test.com"])
 
 
 def test_medicine_detail_has_ingredients_provenance_and_price_status(client):
     load(client)
-    client.post("/api/auth/register", json={"name": "P", "email": "p@test.com", "password": "secret123"})
+    signup(client, "p@test.com", "P")
     napa = next(p for p in client.get("/api/catalog?q=napa extra").get_json() if p["brand"] == "Napa Extra")
     assert napa["price_status"] == "date_unknown" and napa["dgda_status"] == "unverified"
     d = client.get(f"/api/catalog/{napa['id']}?live=0").get_json()

@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-100 endpoints.
+102 endpoints.
 
 
 ## Accounts and sign-in
@@ -21,7 +21,9 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `POST` | `/api/auth/login` | Public | Sign in with email and password; sets the session cookie. Repeated failures are locked for 15 minutes. |
 | `POST` | `/api/auth/logout` | Public | Sign out (clears the session). |
 | `POST` | `/api/auth/register` | Public | Create a patient account (name, email, password) and sign in. |
+| `POST` | `/api/auth/resend-otp` | Public | Always answers the same way for unknown emails, so it can't be used to find out who is registering. |
 | `POST` | `/api/auth/reset` | Public | Set a new password with a one-time reset token from the email link. |
+| `POST` | `/api/auth/verify-email` | Public | Finish registration with the emailed code: creates the verified account and logs in. |
 
 ## Profile, medicines, records, catalogue
 

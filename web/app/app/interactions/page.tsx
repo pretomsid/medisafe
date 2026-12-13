@@ -17,6 +17,7 @@ import type { InteractionReport, PrescriptionList } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
 import { ExtraFindings } from "@/components/medicine/extra-findings";
 import { ManualAdd, PairCard } from "@/components/medicine/interaction-cards";
+import { MedicalDisclaimer } from "@/components/medicine/risk-card";
 
 function Checker() {
   const params = useSearchParams();
@@ -104,6 +105,7 @@ function Checker() {
             </CardBody>
           </Card>
           <Disclaimer />
+          <MedicalDisclaimer />
         </div>
 
         <div className="space-y-4">

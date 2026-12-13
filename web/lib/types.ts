@@ -187,6 +187,25 @@ export interface InteractionPair {
   mapping_uncertain?: string[];
   /** external sources that didn't answer during this check */
   sources_unavailable?: string[];
+  /** plain-language result for patients (backend/app/risk.py): never a probability */
+  assessment?: RiskAssessment;
+}
+
+export type RiskLevel = "high" | "medium" | "low" | "unknown";
+
+export interface RiskAssessment {
+  risk: RiskLevel;
+  /** 0 unknown, 1 low, 2 medium, 3 high: a severity step, not a percentage */
+  level: number;
+  reason: string;
+  reason_kind: "duplicate" | "interaction" | "same_class" | "label" | "none_recorded" | "no_data";
+  /** fixed vocabulary, only when the pair's source text mentions it */
+  risks: string[];
+  next_step: string;
+  same_class: string | null;
+  class_evidence: string | null;
+  class_note: string | null;
+  basis: string;
 }
 
 export interface DoseCheck {

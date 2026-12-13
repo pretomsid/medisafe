@@ -6,6 +6,8 @@ import io
 
 import pytest
 
+from test_api import signup
+
 from app import bddrugbank_import as bd
 from app import catalog_import as ci
 from app import create_app
@@ -123,7 +125,7 @@ def test_hf_rows_are_superseded_not_deleted(app, client=None):
     active = {(p.source, p.brand) for p in Product.active()}
     assert ("hf-abm", "A-Clox") in active and ("hf-abm", "Napa Extra") not in active
     c = app.test_client()
-    c.post("/api/auth/register", json={"name": "P", "email": "p@test.com", "password": "secret123"})
+    signup(c, "p@test.com", "P")
     found = c.get("/api/catalog?q=napa extra").get_json()
     assert [p["data_source"] for p in found] == ["bddrugbank"]                   # one Napa Extra, from the primary source
     d = c.get(f"/api/catalog/{bd_extra.id}?live=0").get_json()

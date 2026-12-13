@@ -1,6 +1,7 @@
 // Browser test for the whole-prescription price calculator. Run against a TEST server on a copy of the database
 // with the demo catalogue loaded (see ui_test.mjs for setup): BASE=http://127.0.0.1:5002 node price_ui_test.mjs
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
@@ -21,8 +22,7 @@ const check = (n, c, x = "") => { c ? ok++ : fail++; console.log(c ? "PASS" : "F
 
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
 const email = `price${Date.now()}@medisafe.test`;
-await p.evaluate((e) => fetch("/api/auth/register", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ name: "Price Tester", email: e, password: "Pricetest123" }) }), email);
+await signup(p, { name: "Price Tester", email, password: "Pricetest123" });
 
 // top-bar layout is back
 await p.goto(BASE + "/app/", { waitUntil: "networkidle0" });

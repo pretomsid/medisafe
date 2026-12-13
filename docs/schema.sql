@@ -76,6 +76,26 @@ CREATE TABLE known_interaction (
 CREATE INDEX ix_known_interaction_external_id ON known_interaction (external_id);
 CREATE INDEX ix_known_pair ON known_interaction (generic_a, generic_b);
 
+-- pending_registration: A registration waiting for its email code. The account (User) is only created once the code is entered.
+CREATE TABLE pending_registration (
+    id SERIAL NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    username VARCHAR(30) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    phone VARCHAR(20),
+    password_hash VARCHAR(255) NOT NULL,
+    otp_salt VARCHAR(32) NOT NULL,
+    otp_hash VARCHAR(64) NOT NULL,
+    otp_expires TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+    attempts INTEGER,
+    sends INTEGER,
+    last_sent_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+    created TIMESTAMP WITHOUT TIME ZONE,
+    PRIMARY KEY (id),
+    UNIQUE (email),
+    UNIQUE (username)
+);
+
 -- product: Medicine catalogue (shared by all users). Filled by the CSV import pipeline (seed.py) or by admins.
 CREATE TABLE product (
     id SERIAL NOT NULL,
@@ -141,7 +161,10 @@ CREATE TABLE "user" (
     id SERIAL NOT NULL,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(120) NOT NULL,
+    username VARCHAR(30),
     password_hash VARCHAR(255) NOT NULL,
+    email_verified BOOLEAN,
+    email_verified_at TIMESTAMP WITHOUT TIME ZONE,
     phone VARCHAR(20),
     dob VARCHAR(10),
     gender VARCHAR(10),
@@ -160,8 +183,10 @@ CREATE TABLE "user" (
     created TIMESTAMP WITHOUT TIME ZONE,
     disabled BOOLEAN,
     PRIMARY KEY (id),
-    UNIQUE (email)
+    UNIQUE (email),
+    UNIQUE (username)
 );
+CREATE UNIQUE INDEX ux_user_username_lower ON "user" (lower(username));
 
 -- activity
 CREATE TABLE activity (

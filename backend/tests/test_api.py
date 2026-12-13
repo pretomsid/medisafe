@@ -1,5 +1,6 @@
 """Automated API tests: run with `python -m pytest -q` in backend/."""
 import io
+import re
 
 import pytest
 
@@ -80,8 +81,19 @@ def pid(c, brand):
     return next(p["id"] for p in c.get(f"/api/catalog?q={brand}").get_json() if p["brand"] == brand)
 
 
+def signup(c, email="a@test.com", name="Test", password="secret123"):
+    """Create a verified account and log in: register, finish the registration the way an operator would
+    (confirm-registration; the email code itself is covered in test_email_verification.py), then log in."""
+    username = re.sub(r"[^a-z0-9_.]", "", email.split("@")[0].lower())[:24] + "_" + str(abs(hash(email)) % 9999)
+    r = c.post("/api/auth/register", json={"name": name, "username": username, "email": email, "password": password})
+    if r.status_code != 202:
+        return r
+    c.application.test_cli_runner().invoke(args=["confirm-registration", email])
+    return c.post("/api/auth/login", json={"login": email, "password": password})
+
+
 def register(c, email="a@test.com"):
-    return c.post("/api/auth/register", json={"name": "Test", "email": email, "password": "secret123"})
+    return signup(c, email)
 
 
 def check(c, a, b):
@@ -93,7 +105,7 @@ def test_must_login_first(client):
 
 
 def test_register_login_and_wrong_password(client):
-    assert register(client).status_code == 201
+    assert register(client).status_code == 200            # registered, verified, logged in
     client.post("/api/auth/logout")
     assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "wrong"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "a@test.com", "password": "secret123"}).status_code == 200

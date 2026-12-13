@@ -4,6 +4,7 @@
 // Start that server with OCRIA_ENABLED=0 and no LLAMA_CLOUD_API_KEY, so the upload is not read automatically.
 // Env: BASE, CHROME_PATH.
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
 const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
@@ -28,8 +29,7 @@ const clear = async () => { await p.click("textarea", { clickCount: 3 }); await 
 // ---- a prescription photo that nothing could read ----
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
 const email = `typing${Date.now()}@medisafe.test`;
-await p.evaluate(async (em) => fetch("/api/auth/register", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ name: "Typing Tester", email: em, password: "Typingtest123" }) }), email);
+await signup(p, { name: "Typing Tester", email, password: "Typingtest123" });
 const rec = await p.evaluate(async () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(0x30)]);
   const fd = new FormData();

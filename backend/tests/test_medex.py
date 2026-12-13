@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from test_api import signup
+
 from app import create_app
 from app.config import TestConfig
 from app.models import PriceRecord, Product, db
@@ -203,7 +205,7 @@ def test_candidates_need_more_than_the_brand_name(app):
 # ---------- prescription cost estimate ----------
 def login(app):
     c = app.test_client()
-    c.post("/api/auth/register", json={"name": "T", "email": "m@test.com", "password": "secret123"})
+    signup(c, "m@test.com", "T")
     return c
 
 

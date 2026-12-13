@@ -3,7 +3,9 @@
 Usage:  python scripts/e2e_smoke.py [http://127.0.0.1:5000]
 Creates two throwaway accounts, exercises the main flows, then deletes both accounts."""
 import atexit
+import os
 import random
+import subprocess
 import sys
 import time
 
@@ -16,6 +18,23 @@ for _ in range(30):
         break
     except Exception:
         time.sleep(1)
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def signup(session, name, email, password):
+    """Register, finish the registration (flask confirm-registration on the database in TEST_DB_URL or
+    DATABASE_URL; the emailed code itself is tested in ui_test.mjs), then log in. Returns the register response."""
+    r = session.post(BASE + "/api/auth/register", json={"name": name, "username": email.split("@")[0][:24].lower(),
+                                                          "email": email, "password": password, "confirm": password})
+    if r.status_code == 202:
+        env = {**os.environ, **({"DATABASE_URL": os.environ["TEST_DB_URL"]} if os.environ.get("TEST_DB_URL") else {})}
+        py = os.environ.get("PYTHON") or os.path.join(REPO, "backend", ".venv", "Scripts", "python.exe")
+        subprocess.run([py, "-m", "flask", "--app", "run", "confirm-registration", email], cwd=os.path.join(REPO, "backend"),
+                       env=env, check=True, capture_output=True)
+        session.post(BASE + "/api/auth/login", json={"login": email, "password": password})
+    return r
+
 
 ok = fail = 0
 
@@ -46,8 +65,9 @@ for path in ["/", "/features/", "/login/", "/register/", "/app/", "/app/upload/"
     r = requests.get(BASE + path)
     check(f"page {path}", r.status_code == 200 and "<html" in r.text[:500].lower(), r.status_code)
 
-r = s.post(BASE + "/api/auth/register", json={"name": "E2E Patient", "email": email, "password": "Testpass123"})
-check("register", r.status_code == 201, r.text)
+r = signup(s, "E2E Patient", email, "Testpass123")
+check("register (pending until the email code)", r.status_code == 202 and r.json().get("pending"), r.text)
+check("verified and logged in", s.get(BASE + "/api/user").status_code == 200)
 r = s.put(BASE + "/api/user", json={"allergies": ["Penicillin"], "conditions": ["Hypertension"], "dob": "1990-01-01"})
 check("profile save", r.status_code == 200 and r.json()["allergies"] == ["Penicillin"], r.text)
 
@@ -94,7 +114,7 @@ dash = s.get(BASE + "/api/dashboard").json()
 check("dashboard", dash["prescriptions"] == 2 and dash["today"]["summary"]["taken"] == 1, dash["today"]["summary"])
 
 other = requests.Session()
-other.post(BASE + "/api/auth/register", json={"name": "Other", "email": "o" + email, "password": "Testpass123"})
+signup(other, "Other", "o" + email, "Testpass123")
 check("other user can't read prescription", other.get(BASE + f"/api/prescriptions/{rx1}").status_code == 404)
 check("other user can't read file", other.get(BASE + f"/api/records/{rec['id']}/file").status_code == 404)
 check("patient can't use admin API", s.get(BASE + "/api/admin/stats").status_code == 403)

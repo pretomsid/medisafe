@@ -14,6 +14,7 @@ import { useT } from "@/lib/i18n";
 import type { InteractionReport, PrescriptionList } from "@/lib/types";
 import { fmtDate } from "@/lib/utils";
 import { DoseSummary } from "@/components/medicine/extra-findings";
+import { MedicalDisclaimer } from "@/components/medicine/risk-card";
 
 function H({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-3 mt-8 border-b border-slate-200 pb-1.5 text-base font-bold text-ink break-after-avoid">{children}</h2>;
@@ -137,6 +138,7 @@ export default function SafetyReportPage() {
             <li>This is not medical advice. Don&apos;t start, stop or change any medicine without asking your doctor or pharmacist.</li>
             <li>&ldquo;No interaction found&rdquo; means none is recorded in the data checked, not that the combination is safe.</li>
           </ul>
+          <MedicalDisclaimer />
         </article>
       )}
     </>

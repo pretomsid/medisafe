@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import ddinter_import, extra_checks, normalize, safety
+from . import ddinter_import, extra_checks, normalize, risk, safety
 from .ai import live_api
 from .auth import error, login_required
 from .models import ClinicalInfo, Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
@@ -301,6 +301,7 @@ def check_pair(a, b, live=True):
         result["basis"] = "documented"
     # Build primary literature references and guidelines for clinical evidence
     result["references"] = live_api.build_interaction_references(result["verified"], ddinter_live=ddinter_live)
+    result["assessment"] = risk.assess(result, a, b, ia, ib)     # high / medium / low / unknown, in plain words
     return result
 
 
@@ -345,6 +346,7 @@ def as_item(med):
     না মিললে রোগীর লেখা active ingredient।"""
     name = (med.name or "").strip()
     p = Product.active().filter(db.func.lower(Product.brand) == name.lower()).first()
+    brand_product = p                                   # its label and therapeutic class are used in the checks
     generic = p.generic if p else (med.ingredient or "")
     if not generic.strip() and len(name) >= 4:
         # the patient typed a generic name (e.g. "Amoxicillin") rather than a brand
@@ -358,7 +360,10 @@ def as_item(med):
         else:   # or a generic that a catalogue product lists (no monograph imported for it)
             p = Product.active().filter(db.func.lower(Product.generic) == key).first()
             generic = p.generic if p else ""
-    return SimpleNamespace(brand=med.name, generic=generic) if generic.strip() else None
+    if not generic.strip():
+        return None
+    return SimpleNamespace(brand=med.name, generic=generic, id=brand_product.id if brand_product else None,
+                           therapeutic_class=brand_product.therapeutic_class if brand_product else None)
 
 
 def screen_medication(user, med, others):

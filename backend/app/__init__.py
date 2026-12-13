@@ -1,5 +1,6 @@
 """App factory: সব অংশ (database, API blueprint) এখানে জোড়া লাগে।
 নতুন feature = নতুন blueprint ফাইল + এখানে এক লাইন register।"""
+import warnings
 import os
 
 from flask import Flask, abort, jsonify, send_from_directory
@@ -24,7 +25,9 @@ def _add_missing_columns():
                         conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
             for idx in table.indexes:           # indexes added to existing tables later (create_all skips them)
                 try:
-                    idx.create(db.engine, checkfirst=True)
+                    with warnings.catch_warnings():   # SQLite can't reflect expression indexes (lower(username))
+                        warnings.simplefilter("ignore")
+                        idx.create(db.engine, checkfirst=True)
                 except Exception:
                     pass
     except Exception:
@@ -51,6 +54,7 @@ def create_app(config=Config):
     from . import ratelimit
     app.before_request(ratelimit.check)
     app.cli.add_command(admin.create_admin_command)
+    app.cli.add_command(auth.confirm_registration_command)
     app.cli.add_command(seed.import_catalog_command)
     app.cli.add_command(seed.clear_legacy_data_command)
     app.cli.add_command(seed.demo_data_command)
@@ -95,6 +99,12 @@ def create_app(config=Config):
         except Exception:
             pass
         _add_missing_columns()
+        try:   # accounts made before email verification existed keep working (legacy, agreed with the owner)
+            from .models import User
+            User.query.filter(User.email_verified.is_(None)).update({"email_verified": True})
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
         # No trained model is plugged in (the old ones were removed). New models register through ai.MODELS /
         # interactions.set_predictor; see docs/AI_INTEGRATION.md.
         interactions.set_predictor(None)

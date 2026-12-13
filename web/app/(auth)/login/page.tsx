@@ -6,8 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Alert } from "@/components/ui/feedback";
-import { api } from "@/lib/api";
-import { EMAIL_RE } from "@/lib/utils";
+import { api, ApiError } from "@/lib/api";
 
 function safeNext(n: string | null) {
   return n && n.startsWith("/") && !n.startsWith("//") ? n : "/app/";
@@ -25,7 +24,7 @@ function LoginForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const errs = {
-      email: EMAIL_RE.test(email.trim()) ? undefined : "Enter a valid email address",
+      email: email.trim().length >= 3 ? undefined : "Enter your email or username",
       password: password ? undefined : "Enter your password",
     };
     setErrors(errs);
@@ -36,6 +35,11 @@ function LoginForm() {
       await api.login(email.trim(), password);
       router.replace(safeNext(params.get("next")));
     } catch (err) {
+      if (err instanceof ApiError && err.data.unverified) {       // registration still waiting for its email code
+        const q = new URLSearchParams({ verify: String(err.data.email), masked: String(err.data.email_masked || "") });
+        router.replace(`/register/?${q}`);
+        return;
+      }
       setFormError(err instanceof Error ? err.message : "Login failed");
       setLoading(false);
     }
@@ -45,7 +49,7 @@ function LoginForm() {
     <form onSubmit={submit} noValidate className="space-y-5">
       {params.get("reset") && <Alert tone="success">Password updated. Log in with your new password.</Alert>}
       {formError && <Alert tone="danger">{formError}</Alert>}
-      <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} placeholder="you@example.com" />
+      <Input label="Email or username" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} placeholder="you@example.com or your username" />
       <div>
         <Input label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
         <div className="mt-2 text-right">

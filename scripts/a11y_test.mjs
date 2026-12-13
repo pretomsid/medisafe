@@ -3,6 +3,7 @@
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs
 // Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
 import puppeteer from "puppeteer-core";
+import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,7 @@ for (const [u, l] of [["/", "Home"], ["/features/", "Features"], ["/how-it-works
 // ---- patient pages ----
 const stamp = Date.now();
 const EMAIL = `a11y${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "A11y Tester", email: EMAIL, password: "A11ytest123" });
+await signup(p, { name: "A11y Tester", email: EMAIL, password: "A11ytest123" });
 await p.evaluate(async () => {
   const rec = await (await fetch("/api/records/typed", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: "DEMO Paramol 500 mg 1+0+1 5 days", title: "A11y Rx" }) })).json();
@@ -83,7 +84,7 @@ await api("POST", "/auth/logout");
 
 // ---- admin pages ----
 const ADMIN = `a11yadmin${stamp}@medisafe.test`;
-await api("POST", "/auth/register", { name: "A11y Admin", email: ADMIN, password: "A11ytest123" });
+await signup(p, { name: "A11y Admin", email: ADMIN, password: "A11ytest123" });
 execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
   { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
 for (const [u, l] of [["/admin/", "Admin overview"], ["/admin/medicines/", "Admin medicines"], ["/admin/safety/", "Admin doses & food"],
