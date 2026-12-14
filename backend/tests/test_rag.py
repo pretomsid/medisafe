@@ -129,3 +129,15 @@ def test_bangla_answers_are_asked_for_in_bangla_script(client, monkeypatch):
     client.post("/api/assistant", json={"question": "code ashe nai, ki korbo?", "lang": "bn"})
     assert "Bangla script" in sent["prompt"] and "Banglish" in sent["prompt"]
     assert "never the health library" in sent["system"]
+
+
+def test_profile_is_only_sent_when_the_question_is_about_it(client, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    register(client)
+    client.put("/api/user", json={"allergies": ["Penicillin"], "conditions": ["Hypertension"]})
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
+    kinds = lambda q: {r["kind"] for r in client.post("/api/assistant", json={"question": q}).get_json()["records"]}
+    assert "Your profile" not in kinds("Alpha khele ki ghum ashe?")
+    assert "Your profile" not in kinds("What is each of my medicines used for?")
+    assert "Your profile" in kinds("Can I take Alpha with my penicillin allergy?")
+    assert "Your profile" in kinds("এলার্জি থাকলে Alpha খাওয়া যাবে?")

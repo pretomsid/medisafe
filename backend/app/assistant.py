@@ -65,6 +65,11 @@ def _named_medicines(question):
     return found, words
 
 
+PROFILE_WORDS = re.compile(r"allerg|condition|disease|illness|pregnan|breastfeed|diabet|hypertension|blood pressure|"
+                           r"kidney|liver|asthma|heart|এলার্জি|অ্যালার্জি|অ্যালার্জি|রোগ|গর্ভ|ডায়াবেটিস|প্রেসার|রক্তচাপ|"
+                           r"কিডনি|লিভার|হাঁপানি|হার্ট|\b(allergy|allergi|rog|sugar|pressure|pregnant)\b", re.I)
+
+
 def _records(user, question, named=(), labels=True, personal=True):
     """Facts from the patient's own data and published labels that the answer may use. labels=False: no label lookups
     for the patient's medicines. personal=False: the question isn't about the patient, so their medicines,
@@ -101,7 +106,9 @@ def _records(user, question, named=(), labels=True, personal=True):
             text = " ".join(f"{s['title']}: {s['text'][:400]}" for s in label["sections"]
                             if s["key"] in ("indications", "side_effects", "warnings", "warnings_otc", "interactions"))
             facts.append({"kind": "Drug label", "title": name, "text": text[:1500], "source": label["source"]})
-    if personal and (user.allergies or user.conditions):
+    # allergies and conditions only when the question is about them: MediSafe's safety checks already match them
+    # against the patient's medicines, and given unasked the model tends to imply links that don't exist
+    if personal and (user.allergies or user.conditions) and PROFILE_WORDS.search(question):
         facts.append({"kind": "Your profile", "title": "Allergies and conditions",
                       "text": f"Allergies: {', '.join(user.allergies or []) or 'none recorded'}; conditions: "
                               f"{', '.join((user.conditions or []) + (user.chronic_conditions or [])) or 'none recorded'}",
