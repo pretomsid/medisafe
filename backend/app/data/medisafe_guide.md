@@ -117,7 +117,7 @@ key on the server; without it you still see the passages found. It may be wrong 
 Keywords: assistant, chatbot, AI, প্রশ্ন, question, bangla answer, gemini
 
 ## Privacy and where data comes from
-Your health records are private to you; admins cannot see patients' health records. Medicine information comes from
+Your health records are private to your account. Medicine information comes from
 imported medicine monographs, published drug labels (OpenFDA), the DGDA price list and verified interaction sources,
 each shown with its source. When the assistant writes an answer with Google Gemini's free service, your question and
 the passages found are sent to Google, so avoid putting very personal details in a question.
