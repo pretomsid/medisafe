@@ -107,7 +107,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `POST` | `/api/assistant` | Logged in | Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation. |
+| `POST` | `/api/assistant` | Logged in | Ask the assistant about MediSafe, a medicine or a health topic; returns the passages found (records, MediSafe guide, drug labels, MedlinePlus) plus a labelled AI explanation written from them. |
 | `GET` | `/api/assistant/status` | Logged in | Whether an AI key is configured for the assistant. |
 
 ## Medicine knowledge base

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Database, RotateCcw, Send, ShieldAlert, Sparkles } from "lucide-react";
+import { Bot, Database, ExternalLink, RotateCcw, Send, ShieldAlert, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,10 @@ import { cn } from "@/lib/utils";
 const SUGGESTIONS = [
   "What is each of my medicines used for?",
   "What does 1+0+1 mean on my prescription?",
+  "How do I upload a prescription?",
   "What are the common side effects of omeprazole?",
-  "Why did MediSafe warn me about an interaction?",
+  "What is high blood pressure?",
+  "How do reminders work?",
 ];
 
 type Turn = { q: string; a: AssistantAnswer | null; lang: "en" | "bn" };
@@ -28,7 +30,7 @@ function Waiting() {
   return (
     <div className="max-w-[85%] space-y-2" role="status" aria-live="polite">
       <Skeleton className="h-16" />
-      <p className="text-xs text-slate-500">Reading your records and asking Gemini… {s}s. The free service can take up to 30 seconds.</p>
+      <p className="text-xs text-slate-500">Searching your records, the MediSafe guide and the health library, then asking Gemini… {s}s. The free service can take up to 30 seconds.</p>
     </div>
   );
 }
@@ -58,8 +60,8 @@ export default function AssistantPage() {
 
   return (
     <>
-      <PageHeader icon={Bot} eyebrow="Assistant" title="Ask about your medicines"
-        description="Plain-language explanations based on your own records and published drug labels. It never diagnoses or changes your treatment."
+      <PageHeader icon={Bot} eyebrow="Assistant" title="Ask about MediSafe, your medicines or your health"
+        description="Answers in plain language from your own records, the MediSafe guide, published drug labels and the MedlinePlus health library. It never diagnoses or changes your treatment."
         actions={
           <div className="inline-flex rounded-full bg-white p-1 shadow-soft" role="radiogroup" aria-label="Answer language">
             {([["en", "English"], ["bn", "বাংলা"]] as const).map(([k, l]) => (
@@ -71,7 +73,7 @@ export default function AssistantPage() {
 
       {status && !status.configured && (
         <Alert tone="info" className="mb-5" title="AI explanations are switched off on this server">
-          {status.message} You&apos;ll still see the facts from your records and drug labels for each question.
+          {status.message} You&apos;ll still see the passages MediSafe finds for each question.
         </Alert>
       )}
 
@@ -112,13 +114,19 @@ export default function AssistantPage() {
                     )}
                     {t.a.records.length > 0 && (
                       <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3" open={!t.a.explanation}>
-                        <summary className="cursor-pointer text-sm font-semibold text-ink"><Database className="mr-1.5 inline size-4 text-brand-600" />From your records and drug labels ({t.a.records.length})</summary>
+                        <summary className="cursor-pointer text-sm font-semibold text-ink"><Database className="mr-1.5 inline size-4 text-brand-600" />Sources used ({t.a.records.length})</summary>
                         <ul className="mt-3 space-y-2">
                           {t.a.records.map((f, k) => (
                             <li key={k} className="text-sm">
                               <span className="font-semibold text-ink">{f.title}</span> <Badge>{f.kind}</Badge>
                               <p className="mt-0.5 text-slate-600">{f.text}</p>
-                              <p className="text-[11px] text-slate-400">Source: {f.source}</p>
+                              <p className="text-[11px] text-slate-400">
+                                Source: {f.url ? (
+                                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-brand-700 underline underline-offset-2 hover:text-brand-800">
+                                    {f.source} <ExternalLink className="size-3" aria-hidden />
+                                  </a>
+                                ) : f.source}
+                              </p>
                             </li>
                           ))}
                         </ul>
@@ -130,7 +138,7 @@ export default function AssistantPage() {
             ))}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2 border-t border-slate-100 p-4">
-            <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={600} placeholder="Ask about a medicine, an instruction or a warning…" aria-label="Your question"
+            <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={600} placeholder="Ask about MediSafe, a medicine or a health topic…" aria-label="Your question"
               className="h-12 flex-1 rounded-full border border-slate-200 px-5 text-[15px] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
             <Button type="submit" size="lg" loading={busy} disabled={q.trim().length < 3} aria-label="Send"><Send className="size-4" /></Button>
           </form>

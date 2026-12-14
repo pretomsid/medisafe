@@ -91,3 +91,21 @@ uses free Google Gemini (`GEMINI_API_KEY`, `app/ai/gemini.py`) and never Claude.
 ```bash
 python -m flask --app run check-live-apis
 ```
+
+## 5. Assistant retrieval (RAG)
+
+The assistant answers questions about the website, the patient's medicines and general health. Before Gemini writes
+anything, `app/assistant.py` gathers passages, and Gemini may answer only from them:
+
+| Source | What it answers | How it is searched |
+|---|---|---|
+| Patient's records | "my medicines", latest prescription, allergies | database, per user |
+| Monographs / OpenFDA label | medicines the question names (brand names map to their generic) | database, then live OpenFDA |
+| MediSafe guide (`app/data/medisafe_guide.md`) | how to use the website | BM25 over its `## ` sections, offline; Bangla and Banglish keywords |
+| MedlinePlus health topics (U.S. NLM) | general health questions | free web service, no key, cached 6 h; skipped when the question is clearly about the website |
+
+MedlinePlus is English only: a Bangla question is turned into English search words with a small dictionary of common
+health words (`rag.BN_TERMS`), or by Gemini when the dictionary finds none. The passages are returned with the answer
+(`records`, with a link for library passages) so patients see what the answer is based on; without a Gemini key they
+are still returned. `HEALTH_LIBRARY=off` switches the live library off. When a website feature changes, update its
+section in the guide.

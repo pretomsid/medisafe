@@ -1933,8 +1933,8 @@
     },
     "/api/assistant": {
       "post": {
-        "summary": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
-        "description": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
+        "summary": "Ask the assistant about MediSafe, a medicine or a health topic; returns the passages found (records, MediSafe guide, dru",
+        "description": "Ask the assistant about MediSafe, a medicine or a health topic; returns the passages found (records, MediSafe guide, drug labels, MedlinePlus) plus a labelled AI explanation written from them.",
         "operationId": "assistant.ask_post",
         "tags": [
           "AI assistant"

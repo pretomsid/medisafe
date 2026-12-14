@@ -65,7 +65,7 @@ SUMMARIES = {
                                   "Response has `unpriced` and the `disclaimer`. Nothing is saved. See "
                                   "docs/MEDEX_INTEGRATION.md."),
     "GET /api/assistant/status": "Whether an AI key is configured for the assistant.",
-    "POST /api/assistant": "Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation.",
+    "POST /api/assistant": "Ask the assistant about MediSafe, a medicine or a health topic; returns the passages found (records, MediSafe guide, drug labels, MedlinePlus) plus a labelled AI explanation written from them.",
     "GET /api/activity": "Recent activity in the user's account.",
     "GET /api/catalog": "Search the medicine catalogue (?q=, ?form=, ?limit=).",
     "GET /api/catalog/forms": "Dosage forms in the catalogue, most common first.",

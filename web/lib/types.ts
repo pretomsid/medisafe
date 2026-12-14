@@ -439,7 +439,7 @@ export interface ModelInfoResponse {
   note: string;
 }
 
-export interface AssistantFact { kind: string; title: string; text: string; source: string }
+export interface AssistantFact { kind: string; title: string; text: string; source: string; url?: string }
 
 export interface AssistantAnswer {
   configured: boolean;
