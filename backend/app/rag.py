@@ -22,7 +22,7 @@ from flask import current_app
 
 GUIDE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "medisafe_guide.md")
 MEDLINEPLUS = "https://wsearch.nlm.nih.gov/ws/query"
-SYSTEM_SCORE = 8.0      # a guide passage this relevant means the question is about the website itself
+SYSTEM_SCORE = 5.0      # a guide passage this relevant means the question is about the website itself
 MIN_SCORE = 3.0         # weaker guide matches are noise
 
 STOP = set("""a an and are as at be but by can could do does did for from had has have how i if in into is it its me my
@@ -126,6 +126,14 @@ def search_guide(question, k=2):
     best = scored[0][0] if scored else 0
     return [(round(s, 2), {"kind": "MediSafe guide", "title": d["title"], "text": d["text"],
                            "source": "MediSafe user guide"}) for s, d in scored[:k] if s >= max(MIN_SCORE, best / 2)]
+
+
+def guide_section(title):
+    """One guide section as a passage, by its title (e.g. "Emergencies")."""
+    for d in _load_guide()["docs"]:
+        if d["title"] == title:
+            return {"kind": "MediSafe guide", "title": d["title"], "text": d["text"], "source": "MediSafe user guide"}
+    return None
 
 
 # ---------- Health library (MedlinePlus) ----------

@@ -109,3 +109,8 @@ health words (`rag.BN_TERMS`), or by Gemini when the dictionary finds none. The 
 (`records`, with a link for library passages) so patients see what the answer is based on; without a Gemini key they
 are still returned. `HEALTH_LIBRARY=off` switches the live library off. When a website feature changes, update its
 section in the guide.
+
+An overdose question ("I took 20 Napa", "beshi kheye felechi") is recognised by `assistant.is_overdose`: the guide's
+Emergencies section comes first and Gemini is told to start with "get help now / call 999" and to give only the
+label's maximum dose. Website questions get no "ask your doctor" line, and questions about nothing in the passages get
+none of the patient's records.

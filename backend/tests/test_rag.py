@@ -142,3 +142,36 @@ def test_profile_is_only_sent_when_the_question_is_about_it(client, monkeypatch)
     assert "Your profile" not in kinds("What is each of my medicines used for?")
     assert "Your profile" in kinds("Can I take Alpha with my penicillin allergy?")
     assert "Your profile" in kinds("এলার্জি থাকলে Alpha খাওয়া যাবে?")
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("I took 20 Napa tablets", True), ("amar 10 ta napa kheyechi", True), ("২০ টা নাপা খেয়েছি", True),
+    ("beshi kheye felechi", True), ("I took an overdose", True), ("swallowed a whole strip", True),
+    ("I have taken Napa for 10 days", False), ("১০ দিন ধরে খেয়েছি", False), ("I took 500mg Napa", False),
+    ("I have 30 tablets left", False), ("What does 1+0+1 mean?", False),
+])
+def test_overdose_questions_are_recognised(question, expected):
+    assert assistant.is_overdose(question) is expected
+
+
+def test_overdose_gets_the_emergency_section_first(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    sent = {}
+    monkeypatch.setattr(assistant, "_ask_llm", lambda s, p: sent.update(prompt=p) or ("Call 999", "t"))
+    register(client)
+    r = client.post("/api/assistant", json={"question": "I took 20 Napa tablets"}).get_json()
+    guide = [x for x in r["records"] if x["kind"] == "MediSafe guide"]
+    assert [x["title"] for x in guide] == ["Emergencies"]
+    assert "call 999" in sent["prompt"] and "no side effects" in sent["prompt"]
+
+
+def test_website_question_gets_no_doctor_line_and_offtopic_no_records(client, library, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    sent = {}
+    monkeypatch.setattr(assistant, "_ask_llm", lambda s, p: sent.update(prompt=p) or ("ok", "t"))
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
+    r = client.post("/api/assistant", json={"question": "What does 1+0+1 mean on my prescription?"}).get_json()
+    assert library == [] and "no doctor or pharmacist line" in sent["prompt"]
+    r = client.post("/api/assistant", json={"question": "Who won the football world cup?"}).get_json()
+    assert not {"Your medicine", "Drug label", "Monograph"} & {x["kind"] for x in r["records"]}
