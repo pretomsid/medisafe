@@ -129,6 +129,7 @@ def test_bangla_answers_are_asked_for_in_bangla_script(client, monkeypatch):
     client.post("/api/assistant", json={"question": "code ashe nai, ki korbo?", "lang": "bn"})
     assert "Bangla script" in sent["prompt"] and "Banglish" in sent["prompt"]
     assert "never the health library" in sent["system"]
+    assert 'even when a label says "stop use"' in sent["system"]        # stopping is never the assistant's advice
 
 
 def test_profile_is_only_sent_when_the_question_is_about_it(client, monkeypatch):
