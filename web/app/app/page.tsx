@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {
-  HeartPulse, AlertTriangle, ArrowRight, BellRing, CalendarClock, Check, FileClock, FileText, GitCompareArrows, History, Pill, Scale,
+  HeartPulse, AlertTriangle, ArrowRight, BellRing, CalendarClock, Check, FileClock, FileText, History, Pill, Scale,
   Search, ShieldAlert, Upload, Wallet, ClipboardList, Bot,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -31,7 +31,6 @@ const QUICK = [
   { href: "/app/search/", label: "Check a medicine", icon: Search },
   { href: "/app/prices/", label: "Compare prices", icon: Scale },
   { href: "/app/interactions/", label: "Check interactions", icon: ShieldAlert },
-  { href: "/app/compare-prescriptions/", label: "Compare prescriptions", icon: GitCompareArrows },
   { href: "/app/reminders/", label: "Reminders", icon: BellRing },
   { href: "/app/safety-report/", label: "Safety report", icon: ClipboardList },
   { href: "/app/history/", label: "Medical history", icon: History },

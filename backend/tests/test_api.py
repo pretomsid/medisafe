@@ -757,19 +757,6 @@ def test_prescription_validation_and_ownership(client):
     assert client.post("/api/prescriptions", json={"record_id": rid, "items": [{"name": "X"}]}).status_code == 404
 
 
-def test_compare_prescriptions(client):
-    register(client)
-    a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1 7 days\nDelta 500 mg 1+0+0")).get_json()["prescription"]["id"]
-    b = _confirm(client, _typed(client, "Beta 500 mg 1+1+1 5 days\nEpsi 400 mg 0+0+1")).get_json()["prescription"]["id"]
-    d = client.get(f"/api/prescriptions/compare?a={a}&b={b}").get_json()
-    # Alpha and Beta are both Paracetamol 500 mg tablets -> same medicine, changed schedule/duration
-    assert [x["name"] for x in d["added"]] == ["Epsi"]
-    assert [x["name"] for x in d["removed"]] == ["Delta"]
-    fields = {c["field"] for c in d["changed"][0]["changes"]}
-    assert {"frequency", "duration_days"} <= fields
-    assert client.get(f"/api/prescriptions/compare?a={a}&b={a}").status_code == 400
-
-
 def test_update_and_delete_prescription_keeps_medicines(client):
     register(client)
     rid = _typed(client)
@@ -1148,6 +1135,38 @@ def test_prescription_price_estimate(client):
     assert unknown["product"] is None and "catalogue" in unknown["reason"]
     assert r["total"] == 106.8 and r["priced"] == 2 and r["count"] == 5
     assert r["cheapest_total"] == 102.6 and r["saving"] == 4.2
+
+
+def test_prescription_price_typed_packs_for_syrup(client):
+    """For a bottle/tube/inhaler a typed quantity is the number of packs, priced at the listed pack price."""
+    register(client)
+    r = client.post("/api/prices/estimate", json={"items": [{"name": "Gamma", "quantity": 2}]}).get_json()
+    syrup = r["items"][0]
+    assert syrup["quantity"] == 2 and syrup["quantity_unit"] == "pack" and syrup["quantity_source"] == "entered"
+    assert syrup["estimate"] == 80.0 and r["total"] == 80.0                                     # 2 x 40.00
+
+
+def test_prescription_price_after_editing_lines(client):
+    """Edited, removed and manually added lines: the total follows exactly the lines sent."""
+    register(client)
+    once = {"morning": 1, "noon": 0, "evening": 0, "night": 0}
+    est = lambda items: client.post("/api/prices/estimate", json={"items": items}).get_json()
+    first = est([{"name": "Alpha", "pattern": once, "duration_days": 10}, {"name": "Mysterium"}])
+    assert first["total"] == 12.0 and first["priced"] == 1 and first["unpriced"] == ["Mysterium"]   # 1.20 x 10
+    # schedule changed to twice a day, unknown line removed, Beta added from the catalogue with a typed quantity
+    beta = client.get("/api/catalog?q=Beta&limit=1").get_json()[0]
+    twice = {**once, "night": 1}
+    second = est([{"name": "Alpha", "pattern": twice, "duration_days": 10},
+                  {"name": beta["brand"], "product_id": beta["id"], "quantity": 5}])
+    assert [x["estimate"] for x in second["items"]] == [24.0, 4.5] and second["total"] == 28.5
+    # a typed quantity wins over the schedule; without schedule or quantity the line is unpriced, never 0
+    third = est([{"name": "Alpha", "pattern": twice, "duration_days": 10, "quantity": 3}, {"name": "Alpha"}])
+    assert third["items"][0]["estimate"] == 3.6 and third["items"][1]["estimate"] is None and third["total"] == 3.6
+
+
+def test_prescription_comparison_removed(client):
+    register(client)
+    assert client.get("/api/prescriptions/compare?a=1&b=2").status_code == 404
 
 
 def test_prescription_price_estimate_validation(client):

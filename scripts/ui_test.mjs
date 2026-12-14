@@ -291,13 +291,11 @@ await t("prescriptions list: search and date filter", async () => {
   const tx = await text();
   expect(tx.includes("UI test Rx B") && !tx.includes("UI test Rx A"), "search filter failed");
 });
-await t("compare prescriptions", async () => {
-  await go(`/app/compare-prescriptions/?a=${rxA}&b=${rxB}`);
-  await waitText("Unchanged", 15000);
-  const tx = await text();
-  expect(tx.includes("Added") && tx.includes("Removed") && tx.includes("Changed"), "groups missing");
+await t("prescription comparison is removed", async () => {
+  await go("/app/");
+  expect(!(await text()).includes("Compare prescriptions"), "dashboard still links to the comparison");
+  expect(!(await page.$('a[href*="compare-prescriptions"]')), "a link to the removed comparison page remains");
 });
-await snap("compare-prescriptions");
 await t("printable report", async () => {
   await go(`/app/report/?id=${rxA}`);
   await waitText("MediSafe prescription report", 15000);
@@ -769,7 +767,7 @@ await t("mobile: every patient page renders without horizontal overflow", async 
   const bad = [];
   for (const u of ["/", "/login/", "/app/", "/app/upload/", "/app/prescriptions/", `/app/prescriptions/view/?id=${rxA}`, "/app/medicines/",
     "/app/search/?q=paracetamol", "/app/prices/", "/app/interactions/", "/app/schedule/", "/app/history/", "/app/profile/", "/app/settings/",
-    `/app/compare-prescriptions/?a=${rxA}&b=${rxB}`, "/app/reminders/", "/app/notifications/", "/app/safety-report/", "/app/assistant/",
+    "/app/reminders/", "/app/notifications/", "/app/safety-report/", "/app/assistant/",
     "/app/search/?q=Omeprazole", "/app/check-interaction/", "/app/compare-brands/", "/admin/", "/admin/medicines/", "/admin/import/"]) {
     for (const [w, h] of [[390, 844], [820, 1180]]) {
       await page.setViewport({ width: w, height: h, isMobile: w < 500, hasTouch: true });

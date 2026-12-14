@@ -24,7 +24,7 @@ starting, stopping or switching a medicine.
 | Area | Pages |
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
-| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), Compare prescriptions, My medicines, Medicine search, Medicine information, Medicine detail (with price history), Alternative medicine, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
+| Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), My medicines, Medicine search, Medicine information, Medicine detail (with price history), Alternative medicine, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
 | Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Daily dose limits & food, Data import, Reported issues, Data sources & AI, Site text (FAQ / About), Audit log |
 
 ### Safety rules built into the code
@@ -208,7 +208,7 @@ Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots g
 
 The pytest suite covers auth, password reset, ownership (another user's data returns 404), admin access
 (patients get 403), upload validation, prescription parsing and confirmation, cost estimates with missing
-data, prescription comparison, schedules and dose logs, interaction grading (including "model never
+data, schedules and dose logs, interaction grading (including "model never
 overrides verified"), allergy/condition screening, admin catalogue/price/interaction edits with audit
 logging, account deletion, static file serving, PDF reports (owner only, not cached), price history,
 rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` match the code.

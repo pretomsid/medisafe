@@ -100,8 +100,7 @@ rep = s.post(BASE + "/api/interactions/report", json={"prescription_ids": [rx1, 
 cats = {(p["a"], p["b"]): p["category"] for p in rep["pairs"]}
 check("duplicate paracetamol across prescriptions", any(c == "duplicate" for c in cats.values()), cats)
 check("penicillin allergy flagged", any(w["kind"] == "allergy" for w in rep["safety"]), rep["safety"])
-cmp = s.get(BASE + f"/api/prescriptions/compare?a={rx1}&b={rx2}").json()
-check("compare prescriptions", cmp["added"] or cmp["removed"] or cmp["changed"], list(cmp.keys()))
+check("prescription comparison removed", s.get(BASE + f"/api/prescriptions/compare?a={rx1}&b={rx2}").status_code == 404)
 report = s.get(BASE + f"/api/prescriptions/{rx1}/report").json()
 check("report", report["patient"]["name"] == "E2E Patient" and "interactions" in report)
 

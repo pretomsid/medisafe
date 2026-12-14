@@ -87,7 +87,7 @@ for (const [u, l] of [
   ["/app/", "Dashboard"], ["/app/upload/", "Upload"], ["/app/prescriptions/", "Prescriptions"], [`/app/prescriptions/view/?id=${rx.id}`, "Prescription detail"],
   ["/app/medicines/", "My medicines"], ["/app/search/?q=DEMO", "Search"], [`/app/medicine/?id=${prod.id}`, "Medicine detail"],
   ["/app/check-interaction/", "Check interaction"], ["/app/prices/", "Prices"], [`/app/compare-brands/?id=${prod.id}`, "Alternative medicine"],
-  ["/app/compare-prescriptions/", "Compare prescriptions"], ["/app/interactions/", "Interactions"], ["/app/safety-report/", "Safety report"],
+  ["/app/interactions/", "Interactions"], ["/app/safety-report/", "Safety report"],
   ["/app/schedule/", "Schedule"], ["/app/reminders/", "Reminders"], ["/app/notifications/", "Notifications"], ["/app/history/", "History"],
   ["/app/assistant/", "Assistant"], ["/app/profile/", "Profile"], ["/app/settings/", "Settings"], [`/app/report/?id=${rx.id}`, "Prescription report"],
 ]) await visit(u, l);

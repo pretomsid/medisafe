@@ -41,7 +41,7 @@ New models plug in through `interactions.set_predictor`, `ai.text_match.set_reco
 | `app/models.py` | SQLAlchemy models |
 | `app/auth.py` | Register, login, logout, password change and reset, `login_required` / `admin_required` |
 | `app/routes.py` | Profile and photo, records and uploads, medicines, catalogue, alternatives, medicine info, notifications |
-| `app/prescriptions.py` | Review drafts, confirmed prescriptions, cost estimate, comparison, report, dashboard |
+| `app/prescriptions.py` | Review drafts, confirmed prescriptions, cost estimate, report, dashboard |
 | `app/schedule.py` | Daily schedule, dose logs, reminders and reminder notifications |
 | `app/interactions.py` | Interaction checks and safety report (duplicate rule, verified records, live APIs, model hook) |
 | `app/safety.py` | Allergy and condition screening |

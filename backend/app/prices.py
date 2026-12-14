@@ -4,7 +4,8 @@ POST /api/prices/estimate prices every line of a prescription (read from an uplo
 prescription). Rules:
   - quantity = units per day (from an explicit schedule such as 1+0+1) x duration in days, or the quantity the
     patient typed; it is never guessed;
-  - only medicines matched to the catalogue and priced per unit (tablet/capsule) can be costed per unit;
+  - only medicines matched to the catalogue and priced per unit (tablet/capsule) can be costed per unit; for a
+    bottle, tube or inhaler a typed quantity is the number of packs, priced at the listed pack price;
   - for each line, the cheapest product with the same generic, strength, dosage form and type is shown with the
     possible saving. This is information only; switching brands needs the prescriber's or pharmacist's agreement.
 Nothing is saved.
@@ -107,6 +108,11 @@ def price_line(d):
     up, unit = q.listed_price, q.price_unit
     out.update(product=p.to_dict(), unit_price=up, unit=unit, quote=q.to_dict(), data_status=q.data_status,
                price_source_status=src_status)
+    if up is not None and unit != "unit" and qty_typed and q.pack_price is not None:
+        # syrup, cream, inhaler...: the patient typed how many packs they will buy
+        out.update(quantity=qty_typed, quantity_unit="pack", quantity_source="entered",
+                   estimate=round(qty_typed * q.pack_price, 2))
+        return out
     if up is not None and unit == "ml":
         ml = _ml_dose(d.get("dose"))
         best = medex.liquid_cost(q.package, ml * per_day * dur) if ml and per_day and dur else None
@@ -116,11 +122,11 @@ def price_line(d):
             return out
         out.update(quantity=None, quantity_source=None,
                    reason="Not priced per tablet/capsule (syrup/suspension): the dose in ml, the daily schedule and "
-                          "the duration are all needed to work out the number of bottles")
+                          "the duration are all needed to work out the number of bottles, or enter the number of bottles")
         return out
     if up is None or unit != "unit":
         out["reason"] = ("No listed price for this product" if up is None else
-                         "Not priced per tablet/capsule (e.g. cream or inhaler): enter the price from the pack")
+                         "Not priced per tablet/capsule (e.g. cream or inhaler): enter the number of packs")
         return out
     out["quantity_unit"] = "tablet/capsule"
     best = _cheapest(p)

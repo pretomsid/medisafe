@@ -201,7 +201,7 @@ Allergy and condition screening (`safety.py`) is keyword- and class-based and ru
 | Auth | `POST /api/auth/register · login · logout · change-password · forgot · reset` |
 | Profile | `GET/PUT/DELETE /api/user` |
 | Records | `POST /api/records`, `GET /api/records/<id>`, `GET .../draft`, `POST .../read-text`, `POST .../extract`, `GET .../file[?inline=1]`, `DELETE`, `POST /api/records/typed` |
-| Prescriptions | `GET/POST /api/prescriptions`, `GET/PUT/DELETE /api/prescriptions/<id>`, `GET .../report`, `GET /api/prescriptions/compare?a=&b=` |
+| Prescriptions | `GET/POST /api/prescriptions`, `GET/PUT/DELETE /api/prescriptions/<id>`, `GET .../report` |
 | Medicines | `GET /api/catalog?q=&form=&maker=`, `GET /api/catalog/<id>[?live=0]`, `GET /api/catalog/forms`, `GET /api/alternatives/<id>` |
 | My medicines | `GET/POST /api/meds`, `PUT/DELETE /api/meds/<id>`, `PUT /api/meds/<id>/schedule` |
 | Schedule | `GET /api/schedule?date=`, `POST /api/doses`, `GET /api/doses/history` |

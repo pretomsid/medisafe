@@ -366,16 +366,6 @@ export interface PrescriptionList {
   pending: PendingRecord[];
 }
 
-export interface ComparisonResult {
-  a: PrescriptionSummary;
-  b: PrescriptionSummary;
-  added: DraftItem[];
-  removed: DraftItem[];
-  changed: { before: DraftItem; after: DraftItem; changes: { field: string; before: unknown; after: unknown }[] }[];
-  unchanged: { before: DraftItem; after: DraftItem }[];
-  note: string;
-}
-
 export interface ScheduledDose {
   medication_id: number;
   name: string;
@@ -504,4 +494,5 @@ export interface PriceRequestItem {
   quantity?: number | null;
   form?: string;
   dose?: string;
+  generic?: string;
 }

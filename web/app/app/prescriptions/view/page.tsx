@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpenText, Calculator, CalendarDays, Download, FileDown, FileText, GitCompareArrows, Pencil, Scale, ShieldAlert, Stethoscope,
+  ArrowLeft, BookOpenText, Calculator, CalendarDays, Download, FileDown, FileText, Pencil, Scale, ShieldAlert, Stethoscope,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -119,7 +119,6 @@ function Detail() {
               ) : <p className="text-slate-500">Typed in manually; no file.</p>}
             </CardBody>
           </Card>
-          <ButtonLink variant="secondary" className="w-full" href={`/app/compare-prescriptions/?b=${rx.id}`}><GitCompareArrows className="size-4" /> Compare with another</ButtonLink>
           <Disclaimer />
         </div>
       </div>

@@ -1,4 +1,4 @@
-"""Confirmed prescriptions: review -> confirm, history, details, cost estimate, comparison, report.
+"""Confirmed prescriptions: review -> confirm, history, details, cost estimate, report.
 
 Flow: a Record (uploaded file or typed text) holds the reader's *suggestions* in Record.extracted.
 GET /api/records/<id>/draft turns them into editable items. The patient corrects them and POSTs
@@ -351,46 +351,6 @@ def _report_data(rx):
     d["generated"] = datetime.now().isoformat(timespec="minutes")
     d["matched"] = sum(1 for i in rx.items if i.product_id)
     return d
-
-
-# ---------- Compare two prescriptions ----------
-FIELDS_COMPARED = ("strength", "dose", "frequency", "duration_days", "meal", "instructions")
-
-
-def _key(item):
-    """Same medicine = same generic + form if matched, otherwise same name."""
-    if item.generic:
-        return ("g", item.generic.strip().lower(), (item.form or "").strip().lower())
-    return ("n", item.name.strip().lower(), "")
-
-
-@bp.get("/prescriptions/compare")
-@login_required
-def compare_prescriptions():
-    try:
-        a_id, b_id = int(request.args.get("a", "")), int(request.args.get("b", ""))
-    except ValueError:
-        return error("Choose two prescriptions to compare")
-    if a_id == b_id:
-        return error("Choose two different prescriptions")
-    a, b = _owned(Prescription, a_id), _owned(Prescription, b_id)
-    ka, kb = {_key(i): i for i in a.items}, {_key(i): i for i in b.items}
-    added = [kb[k].to_dict() for k in kb if k not in ka]
-    removed = [ka[k].to_dict() for k in ka if k not in kb]
-    changed, unchanged = [], []
-    for k in ka:
-        if k not in kb:
-            continue
-        x, y = ka[k], kb[k]
-        diffs = [{"field": f, "before": getattr(x, f), "after": getattr(y, f)}
-                 for f in FIELDS_COMPARED if (getattr(x, f) or "") != (getattr(y, f) or "")]
-        if x.pattern() != y.pattern() and not any(d["field"] == "frequency" for d in diffs):
-            diffs.append({"field": "frequency", "before": x.frequency, "after": y.frequency})
-        entry = {"before": x.to_dict(), "after": y.to_dict(), "changes": diffs}
-        (changed if diffs else unchanged).append(entry)
-    return jsonify(a=a.to_dict(items=False), b=b.to_dict(items=False), added=added, removed=removed,
-                   changed=changed, unchanged=unchanged,
-                   note="This lists differences only. Ask the prescribing clinician about any change.")
 
 
 # ---------- Dashboard summary ----------

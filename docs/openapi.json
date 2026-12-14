@@ -1543,35 +1543,6 @@
         ]
       }
     },
-    "/api/prescriptions/compare": {
-      "get": {
-        "summary": "Compare two prescriptions (?a=&b=): added, removed and changed medicines.",
-        "description": "Compare two prescriptions (?a=&b=): added, removed and changed medicines.",
-        "operationId": "prescriptions.compare_prescriptions_get",
-        "tags": [
-          "Prescriptions"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "429": {
-            "description": "Too many requests"
-          },
-          "401": {
-            "description": "Not logged in"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/api/records/{rid}/draft": {
       "get": {
         "summary": "Editable draft of the medicines read from a record, for the review screen.",

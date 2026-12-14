@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, LayoutDashboard, Upload, FileText, GitCompareArrows, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
+  ArrowLeftRight, LayoutDashboard, Upload, FileText, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
   History, ClipboardList, Bot, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
   FileUp, Bell, Gauge, PenLine, ClipboardCheck, type LucideIcon,
 } from "lucide-react";
@@ -14,7 +14,6 @@ export const PATIENT_MENUS: NavMenu[] = [
     label: "Prescriptions", icon: FileText, items: [
       { href: "/app/upload/", label: "Upload prescription", icon: Upload, description: "Photo, PDF or typed list" },
       { href: "/app/prescriptions/", label: "My prescriptions", icon: FileText, description: "History, details and reports" },
-      { href: "/app/compare-prescriptions/", label: "Compare prescriptions", icon: GitCompareArrows, description: "What was added, removed or changed" },
     ],
   },
   {

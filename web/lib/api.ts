@@ -4,7 +4,7 @@
  * so the HttpOnly session cookie is sent automatically.
  */
 import type {
-  Activity, AlternativesResponse, AssistantAnswer, PriceEstimate, PriceRequestItem, CatalogItem, CatalogDetail, ComparisonResult, Draft, DraftItem, InteractionReport,
+  Activity, AlternativesResponse, AssistantAnswer, PriceEstimate, PriceRequestItem, CatalogItem, CatalogDetail, Draft, DraftItem, InteractionReport,
   Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
@@ -102,7 +102,6 @@ export const api = {
     request<{ prescription: PrescriptionDetail; added: Medication[]; skipped: string[]; warnings: Warning[] }>("POST", "/prescriptions", d),
   updatePrescription: (id: number, d: RxPayload) => request<PrescriptionDetail>("PUT", `/prescriptions/${id}`, d),
   deletePrescription: (id: number, withFile: boolean) => request<{ ok: true }>("DELETE", `/prescriptions/${id}${withFile ? "?file=1" : ""}`),
-  comparePrescriptions: (a: number, b: number) => request<ComparisonResult>("GET", `/prescriptions/compare?a=${a}&b=${b}`),
 
   // catalog
   catalog: (q = "", form = "", limit = 30) =>

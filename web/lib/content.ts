@@ -1,5 +1,5 @@
 import {
-  ScanText, BookOpenText, CalendarClock, Scale, ShieldAlert, GitCompareArrows,
+  ScanText, BookOpenText, CalendarClock, Scale, ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
 
@@ -49,12 +49,6 @@ export const FEATURES: Feature[] = [
     title: "Interaction checker",
     text: "Combine medicines from several prescriptions and check them against each other, your allergies and your conditions.",
     points: ["High, moderate, low or no data", "No data is never shown as safe"],
-  },
-  {
-    icon: GitCompareArrows,
-    title: "Prescription comparison",
-    text: "Pick two prescriptions to see what was added, removed or changed in strength, dose, frequency and duration.",
-    points: ["Side-by-side changes", "Ask your doctor about any change"],
   },
 ];
 

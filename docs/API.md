@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-102 endpoints.
+101 endpoints.
 
 
 ## Accounts and sign-in
@@ -74,7 +74,6 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `PUT` | `/api/prescriptions/{pid}` | Logged in | Edit a saved prescription and its items. |
 | `GET` | `/api/prescriptions/{pid}/report` | Logged in | Everything the printable report needs, in one response. |
 | `GET` | `/api/prescriptions/{pid}/report.pdf` | Logged in | The prescription report as a downloadable PDF (made on the server, owner only, never cached). |
-| `GET` | `/api/prescriptions/compare` | Logged in | Compare two prescriptions (?a=&b=): added, removed and changed medicines. |
 | `GET` | `/api/records/{rid}` | Logged in | One uploaded record with its reading status. |
 | `GET` | `/api/records/{rid}/draft` | Logged in | Editable draft of the medicines read from a record, for the review screen. |
 

@@ -53,7 +53,80 @@ const qtyInputs = await p.$$('input[aria-label^="Quantity of"]');
 await qtyInputs[2].type("21");
 await sleep(1500);
 t = await text();
-check("entered quantity priced (Amoxa 21 x 8 = 168)", t.includes("3 of 4 medicines priced") && t.includes("৳168.00") && t.includes("৳254.80") && t.includes("entered by you"), t.slice(t.indexOf("DEMO Amoxa"), t.indexOf("DEMO Amoxa") + 500) + " TOTALS: " + t.slice(t.indexOf("Estimated total"), t.indexOf("Estimated total") + 120));
+check("entered quantity priced (Amoxa 21 x 8 = 168)", t.includes("3 of 4 medicines priced") && t.includes("৳168.00") && t.includes("৳254.80") && t.includes("Entered by you"), t.slice(t.indexOf("DEMO Amoxa"), t.indexOf("DEMO Amoxa") + 500) + " TOTALS: " + t.slice(t.indexOf("Estimated total"), t.indexOf("Estimated total") + 120));
+
+// helpers for the editable list: line costs and total as shown
+const shown = () => p.evaluate(() => {
+  const num = (s) => Number(s.replace(/[^\d.]/g, ""));
+  const lines = [...document.querySelectorAll("p.font-display.text-lg")].map((e) => num(e.innerText));
+  const total = document.querySelector("p.text-4xl")?.innerText ?? "";
+  return { lines, total: num(total), totalText: total };
+});
+const settle = async () => { await sleep(600); await p.waitForFunction(() => !document.querySelector('[aria-label="Updating"]'), { timeout: 15000 }); await sleep(200); };
+// number inputs don't select their text on triple-click: select all with Ctrl+A, then type
+const setInput = async (el, v) => {
+  await el.focus(); await p.keyboard.down("Control"); await p.keyboard.press("a"); await p.keyboard.up("Control");
+  await p.keyboard.press("Backspace"); if (v) await el.type(v);
+};
+
+// 2b. override a calculated quantity, then go back to the calculated one
+let q = await p.$$('input[aria-label^="Quantity of"]');
+await setInput(q[0], "20");
+await settle();
+t = await text();
+check("quantity override priced (Paramol 20 x 1.20 = 24.00)", t.includes("৳24.00") && t.includes("Use calculated quantity"),
+  JSON.stringify(await p.evaluate((e) => e.value, q[0])) + " " + t.slice(t.indexOf("DEMO Paramol"), t.indexOf("DEMO Paramol") + 700));
+await clickText("Use calculated quantity");
+await settle();
+t = await text();
+check("back to calculated quantity (16.80)", t.includes("৳16.80") && t.includes("Calculated: 2/day × 7 days"));
+
+// 2c. edit the duration: quantity and price recalculated
+const dur = await p.$$('input[type=number][max="366"]');
+await setInput(dur[0], "10");
+await settle();
+t = await text();
+check("duration edit recalculates (2/day x 10 days = 24.00)", t.includes("Calculated: 2/day × 10 days") && t.includes("৳24.00"));
+
+// 2d. remove a wrongly read medicine
+await p.click('button[aria-label="Remove Zzqx"]');
+await settle();
+t = await text();
+check("removed line excluded", !t.includes("Zzqx") && t.includes("3 of 3 medicines priced"), t.slice(t.indexOf("Estimated total"), t.indexOf("Estimated total") + 120));
+
+// 2e. add a medicine from the database, then give it a quantity
+await p.type('input[aria-label="Search medicines to add"]', "DEMO Metfo");
+await p.waitForSelector('button[aria-label="Add DEMO Metfo"]', { timeout: 15000 });
+await p.click('button[aria-label="Add DEMO Metfo"]');
+await settle();
+t = await text();
+check("added medicine shown, unpriced until quantity is known", t.includes("3 of 4 medicines priced") && t.includes("Price unavailable"));
+q = await p.$$('input[aria-label^="Quantity of"]');
+await setInput(q[q.length - 1], "10");
+await settle();
+t = await text();
+check("added medicine priced (Metfo 10 x 3.00 = 30.00)", t.includes("4 of 4 medicines priced") && t.includes("৳30.00"));
+
+// 2f. add a medicine that isn't in the database: shown as unavailable, never as 0
+await p.type('input[aria-label="Search medicines to add"]', "Unknownium 10 mg");
+await clickText("Add as written");
+await settle();
+t = await text();
+let s = await shown();
+check("manual medicine kept out of the total", t.includes("4 of 5 medicines priced") && t.includes("not counted as ৳0") && t.includes("Unknownium"));
+check("total = sum of the priced lines", Math.abs(s.lines.reduce((a, x) => a + x, 0) - s.total) < 0.01, JSON.stringify(s));
+await p.screenshot({ path: OUT + "price-edited.png", fullPage: true });
+
+// 2g. correct the name of a line: it is matched and priced again
+const names = await p.$$('input[placeholder="e.g. Napa"]');
+await setInput(names[names.length - 1], "DEMO Paramol");
+await settle();
+q = await p.$$('input[aria-label^="Quantity of"]');
+await setInput(q[q.length - 1], "5");
+await settle();
+t = await text();
+s = await shown();
+check("renamed manual line matched and priced", t.includes("5 of 5 medicines priced") && Math.abs(s.lines.reduce((a, x) => a + x, 0) - s.total) < 0.01, JSON.stringify(s));
 
 // 3. saved prescription source
 await clickText("New calculation");
@@ -83,11 +156,32 @@ await p2.close();
 await clickText("Upload", "[role=tab]");
 await sleep(300);
 await (await p.$('input[aria-label="Prescription file"]')).uploadFile(OUT + "price-rx.png");
-await waitText("medicines priced", 120000);
+// with the OCR model installed the photo is read; without it, an empty list opens for adding medicines by hand
+await p.waitForFunction(() => /medicines priced|No medicines in the list/.test(document.body.innerText), { timeout: 120000 });
 t = await text();
-check("uploaded photo read and priced", t.includes("Estimated total for the prescription") && /DEMO Paramol|Paramol/.test(t), t.slice(0, 300));
-check("link to review & save", t.includes("Review & save to My prescriptions"));
+if (t.includes("No medicines in the list")) {
+  console.log("NOTE  OCR model not available on this server: checking the manual fallback instead");
+  check("unreadable photo opens an empty list to add medicines", t.includes("Add a medicine") && t.includes("Save to My prescriptions"));
+} else {
+  check("uploaded photo read and priced", t.includes("Estimated total for the prescription") && /DEMO Paramol|Paramol/.test(t), t.slice(0, 300));
+  check("link to save to My prescriptions", t.includes("Save to My prescriptions"));
+}
 await p.screenshot({ path: OUT + "price-upload.png", fullPage: true });
+
+// 4b. start with an empty list and add medicines by hand
+await p.goto(BASE + "/app/prices/", { waitUntil: "networkidle0" });
+await waitText("Price a whole prescription");
+await clickText("Or add medicines one by one");
+await waitText("No medicines in the list");
+await p.type('input[aria-label="Search medicines to add"]', "DEMO Paramol");
+await p.waitForSelector('button[aria-label="Add DEMO Paramol"]', { timeout: 15000 });
+await p.click('button[aria-label="Add DEMO Paramol"]');
+await sleep(300);
+q = await p.$$('input[aria-label^="Quantity of"]');
+await setInput(q[0], "10");
+await settle();
+t = await text();
+check("hand-built list priced (10 x 1.20 = 12.00)", t.includes("1 of 1 medicines priced") && t.includes("৳12.00"));
 
 // 5. single medicines tab still works
 await p.goto(BASE + "/app/prices/?mode=single", { waitUntil: "networkidle0" });

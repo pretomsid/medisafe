@@ -52,7 +52,6 @@ SUMMARIES = {
     "POST /api/prescriptions": "Save a reviewed prescription; optionally add its medicines to My medicines.",
     "GET /api/prescriptions/{pid}": "One prescription with every item, dates and cost estimate.",
     "PUT /api/prescriptions/{pid}": "Edit a saved prescription and its items.",
-    "GET /api/prescriptions/compare": "Compare two prescriptions (?a=&b=): added, removed and changed medicines.",
     "POST /api/interactions/check": "Check a list of medicines pair by pair for duplicates and interactions.",
     "POST /api/interactions/report": "Safety report on current medicines plus chosen prescriptions: duplicates, drug class, "
                                      "interactions, allergies, conditions, total daily dose and food records.",
