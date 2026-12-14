@@ -112,29 +112,105 @@ def toggle_reminders(mid):
     return jsonify(m.to_dict())
 
 
+def _parse_slots(raw):
+    """[{slot, time, qty}] -> (sorted slots, None) or (None, error message)."""
+    if not isinstance(raw, list) or len(raw) > 4:
+        return None, "slots must be a list of up to 4 times"
+    slots, seen = [], set()
+    for s in raw:
+        if not isinstance(s, dict) or s.get("slot") not in SLOTS or s["slot"] in seen:
+            return None, "Each slot must be one of morning, noon, evening, night (once each)"
+        if not TIME.match(str(s.get("time") or "")):
+            return None, "Times must be HH:MM (24-hour)"
+        try:
+            qty = float(s.get("qty"))
+        except (TypeError, ValueError):
+            return None, "Quantity must be a number"
+        if not 0 < qty <= 10:
+            return None, "Quantity must be more than 0 and at most 10"
+        seen.add(s["slot"])
+        slots.append({"slot": s["slot"], "time": s["time"], "qty": qty})
+    return sorted(slots, key=lambda x: SLOTS.index(x["slot"])), None
+
+
+MAX_REMINDERS_AT_ONCE = 20
+
+
+def _reminder_fields(d, shared):
+    """One typed medicine -> (Medication fields, None) or (None, error). `days` / `today` fall back to `shared`."""
+    if not isinstance(d, dict):
+        return None, "Each medicine must be an object"
+    name = str(d.get("name") or "").strip()
+    strength = str(d.get("strength") or "").strip()
+    if not name:
+        return None, "Type the medicine name"
+    if len(name) > 120:
+        return None, "Medicine name can be at most 120 characters"
+    if len(strength) > 40:
+        return None, "Strength can be at most 40 characters"
+    slots, msg = _parse_slots(d.get("slots"))
+    if msg:
+        return None, msg
+    if not slots:
+        return None, "Choose at least one time"
+    days = d["days"] if "days" in d else shared.get("days")
+    start = end = None
+    if days not in (None, ""):
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 365:
+            return None, "Days must be a whole number from 1 to 365"
+        # the patient's local date (sent by the browser), within a day of the server's date; else the server's
+        today = _day(d.get("today") or shared.get("today")) or date.today()
+        if abs((today - date.today()).days) > 1:
+            today = date.today()
+        start, end = today.isoformat(), (today + timedelta(days=days - 1)).isoformat()
+    return dict(name=name, strength=strength or None, slots=slots, start=start, end=end), None
+
+
+@bp.post("/reminders")
+@login_required
+def add_reminder():
+    """Set reminders by typing medicine names, one or several at once. One medicine: {name, strength?, slots, days?};
+    several: {items: [{name, strength?, slots, days?}, ...] (up to 20), days?}. Slots are morning / noon / evening /
+    night with HH:MM and units. Each medicine is added to My medicines with reminders on; nothing is saved if any
+    of them is invalid. Returns allergy / interaction warnings. No prescription or catalogue match is needed.
+    Optional `today` (YYYY-MM-DD): the patient's local date, the first day when `days` is given."""
+    from .routes import _screen
+    d = request.get_json(silent=True) or {}
+    many = "items" in d
+    items = d.get("items") if many else [d]
+    if not isinstance(items, list) or not items:
+        return error("Add at least one medicine")
+    if len(items) > MAX_REMINDERS_AT_ONCE:
+        return error(f"Add at most {MAX_REMINDERS_AT_ONCE} medicines at once")
+    rows = []
+    for i, item in enumerate(items, start=1):
+        fields, msg = _reminder_fields(item, d if many else {})
+        if msg:
+            return error(f"Medicine {i}: {msg}" if many else msg)
+        rows.append(fields)
+    added, warnings = [], []
+    for fields in rows:                     # one at a time, so each pair is screened once (new vs. earlier)
+        m = Medication(user_id=g.user.id, status="Current", reminders=True, **fields)
+        db.session.add(m)
+        db.session.flush()
+        log(g.user.id, f"Added reminder: {m.name}")
+        warnings += _screen(m)
+        added.append(m)
+    db.session.commit()
+    if many:
+        return jsonify(items=[m.to_dict() for m in added], warnings=warnings), 201
+    return jsonify({**added[0].to_dict(), "warnings": warnings}), 201
+
+
 @bp.put("/meds/<int:mid>/schedule")
 @login_required
 def set_schedule(mid):
     m = Medication.query.filter_by(id=mid, user_id=g.user.id).first_or_404()
     d = request.get_json(silent=True) or {}
-    raw = d.get("slots")
-    if not isinstance(raw, list) or len(raw) > 4:
-        return error("slots must be a list of up to 4 times")
-    slots, seen = [], set()
-    for s in raw:
-        if not isinstance(s, dict) or s.get("slot") not in SLOTS or s["slot"] in seen:
-            return error("Each slot must be one of morning, noon, evening, night (once each)")
-        if not TIME.match(str(s.get("time") or "")):
-            return error("Times must be HH:MM (24-hour)")
-        try:
-            qty = float(s.get("qty"))
-        except (TypeError, ValueError):
-            return error("Quantity must be a number")
-        if not 0 < qty <= 10:
-            return error("Quantity must be more than 0 and at most 10")
-        seen.add(s["slot"])
-        slots.append({"slot": s["slot"], "time": s["time"], "qty": qty})
-    m.slots = sorted(slots, key=lambda x: SLOTS.index(x["slot"])) or None
+    slots, msg = _parse_slots(d.get("slots"))
+    if msg:
+        return error(msg)
+    m.slots = slots or None
     if "reminders" in d:
         m.reminders = bool(d["reminders"])
     log(g.user.id, f"Updated schedule for {m.name}")

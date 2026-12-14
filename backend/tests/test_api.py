@@ -836,6 +836,78 @@ def test_set_schedule_validation_and_ownership(client):
     assert client.post("/api/doses", json={"medication_id": mid, "slot": "night", "status": "taken"}).status_code == 404
 
 
+def test_reminder_from_a_typed_medicine_name(client):
+    from datetime import date, timedelta
+    assert client.post("/api/reminders", json={"name": "Napa"}).status_code == 401
+    register(client)
+    slots = [{"slot": "night", "time": "21:00", "qty": 1}, {"slot": "morning", "time": "08:00", "qty": 2}]
+    r = client.post("/api/reminders", json={"name": "  Typedol ", "strength": "500 mg", "slots": slots})
+    assert r.status_code == 201
+    m = r.get_json()
+    assert (m["name"], m["strength"], m["status"], m["reminders"]) == ("Typedol", "500 mg", "Current", True)
+    assert [s["slot"] for s in m["slots"]] == ["morning", "night"] and m["warnings"] == []
+    assert not m["start"] and not m["end"]                                   # no days: until turned off
+    rem = {x["name"]: x for x in client.get("/api/reminders").get_json()}
+    assert rem["Typedol"]["has_times"] and rem["Typedol"]["reminders"]
+    doses = [(d["name"], d["slot"], d["time"]) for d in client.get("/api/schedule").get_json()["doses"]]
+    assert ("Typedol", "morning", "08:00") in doses and ("Typedol", "night", "21:00") in doses
+    today = date.today()
+    d = client.post("/api/reminders", json={"name": "Shortcourse", "slots": slots[:1], "days": 5,
+                                             "today": today.isoformat()}).get_json()
+    assert (d["start"], d["end"]) == (today.isoformat(), (today + timedelta(days=4)).isoformat())
+    far = client.post("/api/reminders", json={"name": "Faraway", "slots": slots[:1], "days": 1,
+                                               "today": "2001-01-01"}).get_json()
+    assert far["start"] == today.isoformat()                                 # implausible client date ignored
+    for bad in ({"slots": slots}, {"name": " ", "slots": slots}, {"name": "x" * 121, "slots": slots},
+                {"name": "A", "slots": []}, {"name": "A"},
+                {"name": "A", "slots": [{"slot": "night", "time": "25:00", "qty": 1}]},
+                {"name": "A", "slots": [{"slot": "night", "time": "21:00", "qty": 11}]},
+                {"name": "A", "slots": slots, "days": 0}, {"name": "A", "slots": slots, "days": 400},
+                {"name": "A", "slots": slots, "days": "5"}):
+        assert client.post("/api/reminders", json=bad).status_code == 400, bad
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert client.get("/api/reminders").get_json() == []
+
+
+def test_several_typed_reminders_at_once(client):
+    from datetime import date, timedelta
+    register(client)
+    night = [{"slot": "night", "time": "21:00", "qty": 1}]
+    both = [{"slot": "morning", "time": "08:00", "qty": 1}, {"slot": "evening", "time": "18:30", "qty": 0.5}]
+    r = client.post("/api/reminders", json={"days": 3, "today": date.today().isoformat(), "items": [
+        {"name": "Firstol", "slots": night}, {"name": "Secondol", "strength": "20 mg", "slots": both},
+        {"name": "Thirdol", "slots": night, "days": 10}]})
+    assert r.status_code == 201
+    body = r.get_json()
+    assert [m["name"] for m in body["items"]] == ["Firstol", "Secondol", "Thirdol"] and body["warnings"] == []
+    end3, end10 = ((date.today() + timedelta(days=n - 1)).isoformat() for n in (3, 10))
+    assert [m["end"] for m in body["items"]] == [end3, end3, end10]          # shared days, own days wins
+    assert all(m["reminders"] for m in body["items"])
+    doses = {(d["name"], d["time"]) for d in client.get("/api/schedule").get_json()["doses"]}
+    assert {("Firstol", "21:00"), ("Secondol", "08:00"), ("Secondol", "18:30"), ("Thirdol", "21:00")} <= doses
+    # one bad medicine: nothing is saved, and the error says which one
+    bad = client.post("/api/reminders", json={"items": [{"name": "Okol", "slots": night}, {"name": "", "slots": night}]})
+    assert bad.status_code == 400 and bad.get_json()["error"] == "Medicine 2: Type the medicine name"
+    assert "Okol" not in {m["name"] for m in client.get("/api/reminders").get_json()}
+    assert client.post("/api/reminders", json={"items": []}).status_code == 400
+    assert client.post("/api/reminders", json={"items": [{"name": "A", "slots": night}] * 21}).status_code == 400
+    assert client.post("/api/reminders", json={"items": ["x"]}).status_code == 400
+    # two medicines with the same ingredient in one go: warned once, not twice
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "status": "Current"})
+    w = client.post("/api/reminders", json={"items": [{"name": "Alpha", "slots": night}]}).get_json()["warnings"]
+    assert len(w) == 1
+
+
+def test_typed_reminder_is_screened_like_any_medicine(client):
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "status": "Current"})
+    r = client.post("/api/reminders", json={"name": "Alpha", "slots": [{"slot": "night", "time": "21:00", "qty": 1}]})
+    assert r.status_code == 201
+    w = r.get_json()["warnings"]
+    assert w and "Paracetamol" in w[0]["text"] and "Alpha" in w[0]["title"]
+
+
 def test_report_across_prescriptions_keeps_origin(client):
     register(client)
     a = _confirm(client, _typed(client, "Alpha 500 mg 1+0+1"), title="Rx A").get_json()["prescription"]["id"]

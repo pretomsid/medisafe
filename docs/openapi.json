@@ -1832,6 +1832,33 @@
             "session": []
           }
         ]
+      },
+      "post": {
+        "summary": "Set reminders by typing medicine names, one or several at once. One medicine: {name, strength?, slots, days?}; several: ",
+        "description": "Set reminders by typing medicine names, one or several at once. One medicine: {name, strength?, slots, days?}; several: {items: [{name, strength?, slots, days?}, ...] (up to 20), days?}. Slots are morning / noon / evening / night with HH:MM and units. Each medicine is added to My medicines with reminders on; nothing is saved if any of them is invalid. Returns allergy / interaction warnings. No prescription or catalogue match is needed. Optional `today` (YYYY-MM-DD): the patient's local date, the first day when `days` is given.",
+        "operationId": "schedule.add_reminder_post",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/schedule": {

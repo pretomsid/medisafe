@@ -506,3 +506,14 @@ export interface PriceRequestItem {
   dose?: string;
   generic?: string;
 }
+
+/** One medicine in POST /api/reminders, typed by name (no prescription or catalogue match needed). */
+export interface NewReminder {
+  name: string;
+  strength?: string;
+  slots: { slot: Slot; time: string; qty: number }[];
+  /** number of days from `today`; leave out for every day until turned off */
+  days?: number;
+  /** the patient's local date, YYYY-MM-DD */
+  today?: string;
+}

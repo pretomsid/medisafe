@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-66 endpoints.
+67 endpoints.
 
 
 ## Accounts and sign-in
@@ -94,6 +94,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `PUT` | `/api/meds/{mid}/reminders` | Logged in | Turn reminders for one medicine on or off. |
 | `PUT` | `/api/meds/{mid}/schedule` | Logged in | Set the medicine's reminder slots and times. |
 | `GET` | `/api/reminders` | Logged in | Every current medicine with its reminder times and on/off state. |
+| `POST` | `/api/reminders` | Logged in | Set reminders by typing medicine names, one or several at once. One medicine: {name, strength?, slots, days?}; several: {items: [{name, strength?, slots, days?}, ...] (up to 20), days?}. Slots are morning / noon / evening / night with HH:MM and units. Each medicine is added to My medicines with reminders on; nothing is saved if any of them is invalid. Returns allergy / interaction warnings. No prescription or catalogue match is needed. Optional `today` (YYYY-MM-DD): the patient's local date, the first day when `days` is given. |
 | `GET` | `/api/schedule` | Logged in | Today's (or ?date=) dose schedule with what was recorded. |
 
 ## Prices

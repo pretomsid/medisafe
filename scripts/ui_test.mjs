@@ -519,6 +519,81 @@ await t("reminders page: set times, toggle on and off", async () => {
   await waitText("Reminders off for Remindol");
 });
 await snap("reminders");
+await t("reminders: type a medicine name and set a reminder (no prescription, no catalogue)", async () => {
+  await go("/app/reminders/");
+  await waitText("Add a reminder", 15000);
+  await sleep(4500);                                   // previous toasts gone
+  await click("Set reminder", { tag: "button[type=submit]" });
+  await waitText("Type the medicine name");                                       // empty name refused
+  await fill("Medicine name", "Remindtest");
+  await click("Set reminder", { tag: "button[type=submit]" });
+  await waitText("Choose at least one time");                                     // no time refused
+  await click("Morning", { tag: "button[aria-pressed]", exact: true });
+  await click("Night", { tag: "button[aria-pressed]", exact: true });
+  await page.$eval('input[aria-label="night time"]', (e) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, "21:30");
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await fill("For how many days", "5");
+  await click("Set reminder", { tag: "button[type=submit]" });
+  await waitText("Reminder set for Remindtest");
+  await page.waitForSelector('button[aria-label="Reminders for Remindtest"]', { timeout: 15000 });
+  expect(await page.$eval('button[aria-label="Reminders for Remindtest"]', (b) => b.getAttribute("aria-checked")) === "true", "reminder not on");
+  const row = await page.$eval('button[aria-label="Reminders for Remindtest"]', (b) => b.closest("li").innerText);
+  expect(row.includes("08:00") && row.includes("21:30"), "times not shown: " + row);
+  expect((await (await field("Medicine name")).evaluate((e) => e.value)) === "", "form not cleared");
+  const sched = await api("GET", "/api/schedule");
+  const mine = sched.data.doses.filter((d) => d.name === "Remindtest").map((d) => d.time);
+  expect(mine.includes("08:00") && mine.includes("21:30"), "not on today's schedule: " + JSON.stringify(mine));
+  await page.click('button[aria-label="Remove Remindtest"]');
+  await waitText("Remove Remindtest?");
+  await click("Remove", { tag: "dialog button", exact: true });
+  await waitText("Removed Remindtest");
+  await page.waitForFunction(() => !document.querySelector('button[aria-label="Reminders for Remindtest"]'), { timeout: 10000 });
+});
+await t("reminders: several medicines at once, each with its own times", async () => {
+  await go("/app/reminders/");
+  await waitText("Add a reminder", 15000);
+  await sleep(4500);                                   // previous toasts gone
+  await click("Add another medicine");
+  await click("Add another medicine");
+  await waitText("Set 3 reminders");
+  await page.click('button[aria-label="Remove medicine #3"]');                    // a row can be taken away again
+  await waitText("Set 2 reminders");
+  const sets = await page.$$("form fieldset");
+  expect(sets.length === 2, "expected 2 medicine rows, got " + sets.length);
+  const setIn = (fs, sel, v) => fs.$eval(sel, (e, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, v);
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+  }, v);
+  const slot = (fs, name) => fs.$$eval("button[aria-pressed]", (bs, name) => bs.find((b) => b.innerText.trim() === name).click(), name);
+  await setIn(sets[0], 'input[autocomplete="off"]', "Multitest A");
+  await click("Set 2 reminders", { tag: "button[type=submit]" });
+  await waitText("Medicine 1: Choose at least one time");                         // each row is checked
+  await slot(sets[0], "Morning");
+  await click("Set 2 reminders", { tag: "button[type=submit]" });
+  await waitText("Medicine 2: Type the medicine name");
+  await setIn(sets[1], 'input[autocomplete="off"]', "Multitest B");
+  await slot(sets[1], "Noon");
+  await slot(sets[1], "Night");
+  await setIn(sets[1], 'input[aria-label="night time"]', "22:15");
+  await click("Set 2 reminders", { tag: "button[type=submit]" });
+  await waitText("Reminders set for 2 medicines");
+  await waitText("Set reminder");                                                 // back to one empty row
+  for (const n of ["Multitest A", "Multitest B"]) {
+    await page.waitForSelector(`button[aria-label="Reminders for ${n}"]`, { timeout: 15000 });
+  }
+  const sched = await api("GET", "/api/schedule");
+  const times = (n) => sched.data.doses.filter((d) => d.name === n).map((d) => d.time).sort().join(",");
+  expect(times("Multitest A") === "08:00", "A times: " + times("Multitest A"));
+  expect(times("Multitest B") === "13:00,22:15", "B times: " + times("Multitest B"));
+  for (const n of ["Multitest A", "Multitest B"]) {
+    await page.click(`button[aria-label="Remove ${n}"]`);
+    await waitText(`Remove ${n}?`);
+    await click("Remove", { tag: "dialog button", exact: true });
+    await page.waitForFunction((n) => !document.querySelector(`button[aria-label="Reminders for ${n}"]`), { timeout: 10000 }, n);
+  }
+});
 await t("notifications page: filter, mark read, delete", async () => {
   await go("/app/notifications/");
   await waitText("Notifications", 15000);

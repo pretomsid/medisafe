@@ -5,7 +5,7 @@
  */
 import type {
   Activity, AlternativesResponse, AssistantAnswer, PriceEstimate, PriceRequestItem, CatalogItem, CatalogDetail, Draft, DraftItem, InteractionReport,
-  Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
+  Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, NewReminder, RecordItem, User,
 } from "./types";
 
 import { mutate } from "swr";
@@ -124,6 +124,8 @@ export const api = {
   // reminders & notifications
   reminders: () => request<(Medication & { has_times: boolean })[]>("GET", "/reminders"),
   setReminders: (medId: number, on: boolean) => request<Medication>("PUT", `/meds/${medId}/reminders`, { on }),
+  addReminders: (d: { items: NewReminder[]; days?: number; today?: string }) =>
+    request<{ items: Medication[]; warnings: Warning[] }>("POST", "/reminders", d),
   readNotification: (id: number) => request<Notification>("PUT", `/notifications/${id}/read`),
   deleteNotification: (id: number) => request<{ ok: true }>("DELETE", `/notifications/${id}`),
 
