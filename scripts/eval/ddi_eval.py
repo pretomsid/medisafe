@@ -33,7 +33,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 from app import create_app  # noqa: E402
-from app import normalize  # noqa: E402
+from app import enzyme_rules, normalize  # noqa: E402
+from app import interactions as interactions_mod  # noqa: E402
 from app.interactions import as_item, check_pair  # noqa: E402
 from app.models import Generic, KnownInteraction, Product, db  # noqa: E402
 
@@ -82,12 +83,53 @@ ONC_SKIPPED = ["#20 TCAs + MAO inhibitors (the table lists no TCA members)",
 LIVE = "--live" in sys.argv     # section A also with the live DDInter / OpenFDA lookups (slow; needs internet)
 
 
-def run(a_name, b_name, live=False):
+RULE_ON = [True]                # switched off only to measure the "before" column of section A
+
+
+def run(a_name, b_name, live=False, full=False):
     """The patient's path: names as typed -> catalogue / ingredient -> check -> assessment. None if not found."""
     a, b = as_item(SimpleNamespace(name=a_name, ingredient="")), as_item(SimpleNamespace(name=b_name, ingredient=""))
     if not a or not b:
         return None
-    return check_pair(a, b, live=live)["assessment"]["risk"]
+    real = enzyme_rules.check
+    if not RULE_ON[0]:
+        interactions_mod.enzyme_rules.check = lambda ia, ib: []
+    try:
+        res = check_pair(a, b, live=live)["assessment"]
+    finally:
+        interactions_mod.enzyme_rules.check = real
+    return res if full else res["risk"]
+
+
+def fda_rule_vs_ddinter():
+    """Section E: every pair the FDA liver-enzyme rule grades among single-ingredient catalogue medicines whose
+    ingredients are matched to DDInter, against DDInter's own grade for that pair (an independent source)."""
+    t = enzyme_rules.table()
+    fda_names = set()
+    for e in t["enzymes"].values():
+        for v in e.values():
+            fda_names |= set(v)
+    present = {}                                     # FDA name -> (catalogue ingredient, DDInter name)
+    for g in Generic.query.filter(Generic.ddinter_name.isnot(None), Generic.match_status.in_(normalize.ACCEPTED)):
+        if "+" in g.name_key:
+            continue
+        k = enzyme_rules._key(g.name_key)
+        if k in fda_names and Product.active().filter(db.func.lower(Product.generic) == g.name_key).first():
+            present.setdefault(k, (g.name_key, g.ddinter_name.casefold()))
+    rows, seen = [], set()
+    names = sorted(present)
+    for x in names:
+        for y in names:
+            if x >= y:
+                continue
+            hits = enzyme_rules.check([present[x][0]], [present[y][0]])
+            if not hits or (x, y) in seen:
+                continue
+            seen.add((x, y))
+            da, db_ = sorted([present[x][1], present[y][1]])
+            rec = KnownInteraction.query.filter_by(source="DDInter 2.0", generic_a=da, generic_b=db_).first()
+            rows.append((hits[0]["level"], (rec.severity if rec else "no record"), f"{x} + {y}"))
+    return rows, len(present)
 
 
 def metrics(rows):
@@ -128,7 +170,7 @@ def main():
     lines = []
     with app.app_context():
         # ---------- A. ONC (independent) ----------
-        a_rows, a_detail, a_missing, a_live = [], [], Counter(), []
+        a_rows, a_detail, a_missing, a_live, a_before = [], [], Counter(), [], []
         for row, obj, prec in ONC:
             got_row = Counter()
             for x in obj:
@@ -141,13 +183,17 @@ def main():
                         continue
                     a_rows.append(("high", g))
                     got_row[g] += 1
+                    RULE_ON[0] = False
+                    a_before.append(("high", run(x, y)))
+                    RULE_ON[0] = True
                     if LIVE:
                         a_live.append(("high", run(x, y, live=True)))
             a_detail.append((row, got_row, a_missing[row]))
+        e_rows, e_present = fda_rule_vs_ddinter()
         # ---------- B. DDInter sample as brands ----------
         to_ing = ddinter_to_ingredient()
         want = {"high": 60, "moderate": 60, "low": 40, "unknown": 30}
-        b_rows, b_examples = [], []
+        b_rows, b_examples, b_raised = [], [], []
         for sev, n in want.items():
             recs = KnownInteraction.query.filter_by(source="DDInter 2.0", severity=sev).all()
             rnd.shuffle(recs)
@@ -159,10 +205,13 @@ def main():
                 ba, bb = single_brands(ia, 1), single_brands(ib, 1)
                 if not ba or not bb:
                     continue
-                g = run(ba[0], bb[0])
-                if g is None:
+                full = run(ba[0], bb[0], full=True)
+                if full is None:
                     continue
+                g = full["risk"]
                 exp = {"high": "high", "moderate": "medium", "low": "low", "unknown": "medium"}[sev]
+                if full["reason_kind"] == "enzyme":
+                    b_raised.append(f"{ba[0]} ({ia}) + {bb[0]} ({ib}): DDInter {r.level_raw} -> {g} (FDA enzyme rule)")
                 b_rows.append((exp, g))
                 if len(b_examples) < 8 and exp != g:
                     b_examples.append(f"{ba[0]} ({ia}) + {bb[0]} ({ib}): DDInter {r.level_raw} -> {g}")
@@ -180,7 +229,7 @@ def main():
             if len(c_rows) >= 60:
                 break
         # ---------- D. negatives ----------
-        d_rows = []
+        d_rows, d_raised = [], []
         mapped = list(to_ing.items())
         rnd.shuffle(mapped)
         pairs_with_record = {(r.generic_a, r.generic_b) for r in KnownInteraction.query.filter_by(source="DDInter 2.0")
@@ -193,9 +242,11 @@ def main():
                 continue
             ba, bb = single_brands(ia, 1), single_brands(ib, 1)
             if ba and bb:
-                g = run(ba[0], bb[0])
-                if g:
-                    d_rows.append(("low", g))
+                full = run(ba[0], bb[0], full=True)
+                if full:
+                    d_rows.append(("low", full["risk"]))
+                    if full["reason_kind"] == "enzyme":
+                        d_raised.append(f"{ba[0]} ({ia}) + {bb[0]} ({ib}) -> {full['risk']}")
         unmatched = [g.name_key for g in Generic.query.filter(Generic.match_status.in_(["unmatched", ""]))
                      .filter(~Generic.name_key.contains("+")).limit(400)]
         rnd.shuffle(unmatched)
@@ -223,20 +274,28 @@ def main():
         L += [f"| {e} | " + " | ".join(str(cm[(e, g)]) for g in LEVELS) + " |" for e in LEVELS if any(x == e for x, _ in rows)]
         return L
 
-    flagged = sum(1 for _, g in a_rows if g in ("high", "medium"))
+    def share(rows, levels):
+        return sum(1 for _, g in rows if g in levels) / len(rows) if rows else None
+
+    def count(rows, level):
+        return sum(1 for _, g in rows if g == level)
+
     lines += ["# Interaction checker: evaluation", "",
               f"Generated {date.today().isoformat()} by `scripts/eval/ddi_eval.py` (seed {SEED}), live lookups off.",
               "", "**No model was trained or evaluated.** MediSafe has no trained interaction model; this measures the "
               "rule- and record-based pipeline a patient actually uses (name, then catalogue, then ingredients, then "
-              "DDInter 2.0 match, then records and rules, then High / Medium / Low / Unknown). There are no labelled "
-              "Bangladeshi outcome data, and a model trained on DDInter would only repeat DDInter, so no risk "
-              "percentage is shown anywhere.", "",
+              "DDInter 2.0 match, then records and rules, including the U.S. FDA liver-enzyme rule, then High / "
+              "Medium / Low / Unknown). There are no labelled Bangladeshi outcome data, and a model trained on DDInter "
+              "would only repeat DDInter, so no risk percentage is shown anywhere.", "",
               "## A. Independent reference: ONC high-priority interactions", "", f"Source: {ONC_CITATION}.", "",
               f"Every listed member pair is expected to be **High**. Pairs evaluated: **{len(a_rows)}** "
               f"(member pairs whose medicines aren't in the catalogue or ingredient list: {sum(a_missing.values())}).", "",
-              f"- Recall for **High**: **{pct(sum(1 for _, g in a_rows if g == 'high') / len(a_rows) if a_rows else None)}**",
-              f"- Flagged at all (High or Medium): **{pct(flagged / len(a_rows) if a_rows else None)}**",
-              f"- Shown as Low: {sum(1 for _, g in a_rows if g == 'low')} · Unknown: {sum(1 for _, g in a_rows if g == 'unknown')}",
+              "| | Without the FDA enzyme rule | With the FDA enzyme rule |", "|---|---|---|",
+              f"| Recall for **High** | {pct(share(a_before, ('high',)))} | **{pct(share(a_rows, ('high',)))}** |",
+              f"| Flagged at all (High or Medium) | {pct(share(a_before, ('high', 'medium')))} | **{pct(share(a_rows, ('high', 'medium')))}** |",
+              f"| Shown as Low | {count(a_before, 'low')} | {count(a_rows, 'low')} |",
+              f"| Unknown | {count(a_before, 'unknown')} | {count(a_rows, 'unknown')} |", "",
+              "Per ONC row, with the rule:",
               "", "| ONC row | High | Medium | Low | Unknown | not in catalogue |", "|---|---|---|---|---|---|"]
     lines += [f"| {r} | {c['high']} | {c['medium']} | {c['low']} | {c['unknown']} | {miss} |" for r, c, miss in a_detail]
     if a_live:
@@ -252,14 +311,41 @@ def main():
                    "and the rules, not clinical truth (the reference is the same data).")
     if b_examples:
         lines += ["", "Examples that differ:", ""] + [f"- {e}" for e in b_examples]
+    lines += ["", f"Pairs graded above DDInter by the FDA enzyme rule: **{len(b_raised)}** of {len(b_rows)} "
+              "(the higher grade is shown, with both reasons)."] + [f"- {e}" for e in b_raised[:10]]
     lines += ["", "## C. Same active ingredient in two brands", ""]
     lines += table(c_rows, "Duplicate ingredient (expected High)")
     lines += ["", "## D. No record, and ingredients not matched", ""]
     lines += table(d_rows, "Negatives",
                    "Expected Low (\"no significant interaction recorded\", never \"safe\") when both ingredients "
                    "are matched to DDInter but no record exists; Unknown when an ingredient isn't matched.")
+    lines += ["", f"Negatives flagged by the FDA enzyme rule although DDInter has no record: **{len(d_raised)}**"
+              + (":" if d_raised else ".")] + [f"- {e}" for e in d_raised[:10]]
     lines += ["", "## Overall (B + C + D)", ""]
     lines += table(b_rows + c_rows + d_rows, "All catalogue-based sets together")
+    # ---------- E ----------
+    ecm = Counter((lvl, sev) for lvl, sev, _ in e_rows)
+    sevs = ["high", "moderate", "low", "unknown", "no record"]
+    names_sev = {"high": "Major", "moderate": "Moderate", "low": "Minor", "unknown": "Unknown level", "no record": "no record"}
+    hi = [s for l, s, _ in e_rows if l == "high"]
+    md = [s for l, s, _ in e_rows if l == "medium"]
+    lines += ["", "## E. FDA enzyme rule against DDInter (two independent sources)", "",
+              f"Every pair the rule grades among the {e_present} FDA-table medicines that are sold in the catalogue as "
+              f"single-ingredient products and matched to DDInter: **{len(e_rows)} pairs**. DDInter's grade for the same "
+              "pair is the comparison. Neither source is a gold standard; agreement means two independent sources say "
+              "the same thing, and 'no record' means DDInter's download doesn't contain the pair.", "",
+              "| FDA rule \\ DDInter | " + " | ".join(names_sev[s] for s in sevs) + " |", "|---" * (len(sevs) + 1) + "|"]
+    lines += [f"| {lvl} | " + " | ".join(str(ecm[(lvl, s)]) for s in sevs) + " |" for lvl in ("high", "medium")]
+    if hi:
+        lines += ["", f"- Rule **High** pairs that DDInter grades Major: **{pct(hi.count('high') / len(hi))}**; "
+                  f"recorded at any grade: {pct(sum(1 for s in hi if s != 'no record') / len(hi))}; "
+                  f"DDInter Minor: {hi.count('low')}."]
+    if md:
+        lines += [f"- Rule **Medium** pairs that DDInter grades Moderate or Major: "
+                  f"**{pct(sum(1 for s in md if s in ('moderate', 'high')) / len(md))}**; DDInter Minor: {md.count('low')}."]
+    low_hi = [n for l, s, n in e_rows if l == "high" and s == "low"]
+    if low_hi:
+        lines += ["", "Rule High where DDInter says Minor (shown as High, with both reasons):", ""] + [f"- {n}" for n in low_hi[:15]]
     out = os.path.join(ROOT, "docs", "INTERACTION_EVALUATION.md")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")

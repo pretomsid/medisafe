@@ -368,7 +368,16 @@ def build_interaction_references(verified_sources, ddinter_live=None):
             "link": "https://open.fda.gov/apis/drug/label/"
         })
 
-    # 4. National formulary monograph citation
+    # 4. U.S. FDA table of CYP inhibitors, inducers and sensitive substrates (the liver-enzyme rule)
+    if any("healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes" in str(s) for s in verified_sources):
+        refs.append({
+            "citation": "U.S. FDA. For Healthcare Professionals | FDA's Examples of Drugs that Interact with CYP Enzymes "
+                        "and Transporter Systems, Table 1 (content current as of 2026-05-29)",
+            "source": "U.S. Food and Drug Administration",
+            "link": "https://www.fda.gov/drugs/drug-interactions-labeling/healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes-and-transporter-systems",
+        })
+
+    # 5. National formulary monograph citation
     if any("generic.csv" in str(s) for s in verified_sources):
         refs.append({
             "citation": "Directorate General of Drug Administration (DGDA) Official Prescribing Monograph",

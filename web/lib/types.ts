@@ -198,7 +198,10 @@ export interface RiskAssessment {
   /** 0 unknown, 1 low, 2 medium, 3 high: a severity step, not a percentage */
   level: number;
   reason: string;
-  reason_kind: "duplicate" | "interaction" | "same_class" | "label" | "none_recorded" | "no_data";
+  reason_kind: "duplicate" | "interaction" | "same_class" | "label" | "none_recorded" | "no_data" | "enzyme";
+  /** plain-language mechanism from the U.S. FDA liver-enzyme table, one line per direction (may be empty) */
+  why?: string[];
+  enzyme_evidence?: string[];
   /** fixed vocabulary, only when the pair's source text mentions it */
   risks: string[];
   next_step: string;

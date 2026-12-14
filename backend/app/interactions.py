@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import ddinter_import, extra_checks, normalize, risk, safety
+from . import ddinter_import, enzyme_rules, extra_checks, normalize, risk, safety
 from .ai import live_api
 from .auth import error, login_required
 from .models import ClinicalInfo, Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
@@ -301,6 +301,20 @@ def check_pair(a, b, live=True):
         result["basis"] = "documented"
     # Build primary literature references and guidelines for clinical evidence
     result["references"] = live_api.build_interaction_references(result["verified"], ddinter_live=ddinter_live)
+    # liver-enzyme (CYP) interactions from the FDA table: why a pair interacts, and a stronger grade than recorded
+    # when the FDA definitions say so (every page reads "category", so it is raised here too; what was recorded
+    # stays in category_recorded for the plain-language reason)
+    enz = enzyme_rules.check(ia, ib)
+    result["enzyme"] = enz
+    if enz and result["category"] != "duplicate":
+        cat = {"high": "high", "medium": "moderate"}[enz[0]["level"]]
+        if _sev_rank(cat) > _sev_rank(result["category"]):
+            result["category_recorded"] = result["category"]
+            result["category"] = cat
+            result["basis"] = "rule"
+            src = enzyme_rules.source()
+            result["verified"].insert(0, f"{enz[0]['why']} ({enz[0]['evidence']} Source: {src['citation']} {src['url']})")
+            result["references"] = live_api.build_interaction_references(result["verified"], ddinter_live=ddinter_live)
     result["assessment"] = risk.assess(result, a, b, ia, ib)     # high / medium / low / unknown, in plain words
     return result
 

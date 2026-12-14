@@ -1,0 +1,98 @@
+{
+  "source": "U.S. Food and Drug Administration. For Healthcare Professionals | FDA's Examples of Drugs that Interact with CYP Enzymes and Transporter Systems, Table 1 (CYP enzyme-based clinical substrates, inhibitors and inducers).",
+  "url": "https://www.fda.gov/drugs/drug-interactions-labeling/healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes-and-transporter-systems",
+  "content_current_as_of": "2026-05-29",
+  "retrieved": "2026-12-14",
+  "licence": "U.S. Government work (public domain)",
+  "note": "The FDA calls the table 'a guide and not considered a comprehensive list'. A missing medicine means 'not in this table', never 'no interaction'. Names are as written by the FDA, lower case; weak inhibitors/inducers and transporters are not used.",
+  "definitions": {
+    "sensitive": "Drugs that demonstrate an increase in AUC of >=5-fold with strong inhibitors of a given metabolic pathway",
+    "moderate_sensitive": "Drugs that demonstrate an increase in AUC of >=2 to <5-fold with strong inhibitors of a given metabolic pathway",
+    "strong_inhibitor": "Drugs that increase the AUC of sensitive index substrates of a given metabolic pathway >=5-fold",
+    "moderate_inhibitor": "Drugs that increase the AUC of sensitive index substrates of a given metabolic pathway >=2-fold to <5-fold",
+    "strong_inducer": "Drugs that decrease the AUC of sensitive substrates of a given metabolic pathway by >=80%",
+    "moderate_inducer": "Drugs that decrease the AUC of sensitive substrates of a given metabolic pathway by >=50% to <80%"
+  },
+  "enzymes": {
+    "CYP1A2": {
+      "sensitive": ["alosetron", "duloxetine", "fezolinetant", "ramelteon", "tasimelteon", "tizanidine"],
+      "moderate_sensitive": ["clozapine", "pirfenidone", "theophylline"],
+      "strong_inhibitor": ["fluvoxamine"],
+      "moderate_inhibitor": ["capmatinib", "ciprofloxacin", "methoxsalen", "mexiletine", "vemurafenib"],
+      "strong_inducer": [],
+      "moderate_inducer": ["phenytoin", "rifampin", "teriflunomide"]
+    },
+    "CYP2B6": {
+      "sensitive": [],
+      "moderate_sensitive": ["efavirenz"],
+      "strong_inhibitor": [],
+      "moderate_inhibitor": [],
+      "strong_inducer": ["carbamazepine"],
+      "moderate_inducer": ["efavirenz", "rifampin"]
+    },
+    "CYP2C8": {
+      "sensitive": ["repaglinide", "selexipag"],
+      "moderate_sensitive": ["desloratadine", "loperamide", "montelukast", "pioglitazone", "resmetirom", "rosiglitazone", "tucatinib"],
+      "strong_inhibitor": ["gemfibrozil"],
+      "moderate_inhibitor": ["clopidogrel", "deferasirox", "pirtobrutinib", "selpercatinib", "teriflunomide"],
+      "strong_inducer": [],
+      "moderate_inducer": ["rifampin"]
+    },
+    "CYP2C9": {
+      "sensitive": ["celecoxib"],
+      "moderate_sensitive": ["glimepiride", "phenytoin", "tolbutamide", "warfarin"],
+      "strong_inhibitor": [],
+      "moderate_inhibitor": ["amiodarone", "fluconazole", "miconazole"],
+      "strong_inducer": [],
+      "moderate_inducer": ["enzalutamide", "rifampin"]
+    },
+    "CYP2C19": {
+      "sensitive": ["omeprazole"],
+      "moderate_sensitive": ["diazepam", "lansoprazole", "rabeprazole", "voriconazole"],
+      "strong_inhibitor": ["fluconazole", "fluoxetine", "fluvoxamine", "ticlopidine"],
+      "moderate_inhibitor": ["cenobamate", "felbamate", "voriconazole"],
+      "strong_inducer": ["rifampin"],
+      "moderate_inducer": ["apalutamide", "efavirenz", "enzalutamide", "phenytoin"]
+    },
+    "CYP2D6": {
+      "sensitive": ["atomoxetine", "desipramine", "dextromethorphan", "eliglustat", "nebivolol", "perphenazine", "tolterodine"],
+      "moderate_sensitive": ["imipramine", "metoprolol", "nortriptyline", "pimozide", "propafenone", "propranolol", "tramadol", "trimipramine"],
+      "strong_inhibitor": ["bupropion", "fluoxetine", "paroxetine", "quinidine", "terbinafine"],
+      "moderate_inhibitor": ["abiraterone", "cinacalcet", "duloxetine", "lorcaserin", "mirabegron", "rolapitant"],
+      "strong_inducer": [],
+      "moderate_inducer": []
+    },
+    "CYP3A": {
+      "sensitive": ["alfentanil", "avanafil", "budesonide", "buspirone", "conivaptan", "darifenacin", "darunavir", "dasatinib", "dronedarone", "eletriptan", "entrectinib", "eplerenone", "everolimus", "felodipine", "ibrutinib", "indinavir", "isavuconazole", "ivabradine", "lemborexant", "lomitapide", "lovastatin", "lurasidone", "maraviroc", "midazolam", "mobocertinib", "naloxegol", "nisoldipine", "quetiapine", "repotrectinib", "saquinavir", "sildenafil", "simvastatin", "sirolimus", "tacrolimus", "ticagrelor", "tipranavir", "tolvaptan", "triazolam", "vardenafil", "venetoclax"],
+      "moderate_sensitive": ["alprazolam", "aprepitant", "atorvastatin", "brigatinib", "colchicine", "eliglustat", "fostamatinib", "larotrectinib", "leniolisib", "loperamide", "pimozide", "pralsetinib", "rilpivirine", "rivaroxaban", "selpercatinib", "sevabertinib", "tadalafil", "taletrectinib", "tazemetostat", "zanubrutinib"],
+      "strong_inhibitor": ["adagrasib", "ceritinib", "clarithromycin", "cobicistat", "idelalisib", "itraconazole", "ketoconazole", "nefazodone", "nelfinavir", "posaconazole", "ritonavir", "telithromycin", "voriconazole"],
+      "moderate_inhibitor": ["aprepitant", "ciprofloxacin", "conivaptan", "crizotinib", "diltiazem", "dronedarone", "erythromycin", "fluconazole", "imatinib", "isavuconazole", "verapamil"],
+      "strong_inducer": ["apalutamide", "carbamazepine", "enzalutamide", "ivosidenib", "lumacaftor", "mitotane", "phenytoin", "rifampin", "st john's wort"],
+      "moderate_inducer": ["bosentan", "cenobamate", "dabrafenib", "efavirenz", "etravirine", "lorlatinib", "pexidartinib", "phenobarbital", "primidone", "repotrectinib", "sotorasib"]
+    }
+  },
+  "footnote_rules": {
+    "strong_for_sensitive": {
+      "CYP1A2": ["ciprofloxacin"],
+      "_why": "FDA footnote 20: ciprofloxacin is 'generally classified a moderate CYP1A2 inhibitor' but can act as a strong inhibitor with highly sensitive substrates such as tizanidine."
+    },
+    "intended_boosting": {
+      "boosters": ["ritonavir", "cobicistat"],
+      "boosted": ["darunavir", "indinavir", "saquinavir", "tipranavir", "lopinavir", "atazanavir", "elvitegravir"],
+      "_why": "FDA footnote 6: darunavir, indinavir, saquinavir and tipranavir are 'usually administered to patients in combination with ritonavir, a strong CYP3A inhibitor'. Raising their level is the purpose of the combination, so it is not flagged. Lopinavir, atazanavir and elvitegravir are not in the substrate lists; they are listed here only so a co-formulated booster is never reported against them."
+    }
+  },
+  "not_used": {
+    "caffeine": "listed as a sensitive CYP1A2 substrate; used here only in combination pain relievers, where a higher caffeine level is not a clinically significant medicine interaction",
+    "melatonin": "dietary supplement / index probe",
+    "s-mephenytoin": "index probe, not a marketed medicine",
+    "r-venlafaxine": "single enantiomer, not a separate medicine",
+    "s-venlafaxine": "single enantiomer, not a separate medicine",
+    "bupropion (as CYP2B6 substrate)": "FDA footnote 2: 'Bupropion itself is not a sensitive substrate'",
+    "oral contraceptives": "a group, not one ingredient",
+    "grapefruit juice": "food, not a medicine",
+    "tobacco (smoking)": "not a medicine",
+    "piperine": "food component",
+    "combinations with ritonavir (e.g. 'lopinavir and ritonavir')": "covered by the ritonavir entry"
+  }
+}

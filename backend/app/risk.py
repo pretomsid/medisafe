@@ -7,6 +7,9 @@ Every result is one of: high / medium / low / unknown. It is derived only from w
   - low     : a recorded minor interaction, or nothing recorded while every ingredient is matched to the
               interaction database ("no significant interaction recorded", never "safe")
   - unknown : nothing recorded and an ingredient could not be matched reliably, so the pair couldn't be checked
+A liver-enzyme rule from the U.S. FDA CYP table (enzyme_rules.py) can raise the grade: strong inhibitor/inducer +
+sensitive medicine = high, the 2-5x cases = medium. The higher of the recorded grade and the FDA rule is shown, with
+both reasons; the enzyme explanation ("why") is shown even when a record already gives the grade.
 No percentage is given: there is no calibrated model, and a severity grade is not a probability of harm.
 The "possible risks" are a fixed vocabulary, each shown only when the source text of that pair contains its
 keywords; the source sentences stay available as details. Nothing here is generated or guessed.
@@ -121,7 +124,7 @@ def class_warning(item, cls):
 
 def assess(pair, a, b, ia, ib):
     """{risk, level, reason, reason_kind, risks, next_step, same_class, class_evidence, confidence}."""
-    cat = pair.get("category")
+    cat = pair.get("category_recorded") or pair.get("category")      # the grade from records, before the FDA rule
     texts = list(pair.get("verified") or []) + [pair.get("management") or ""] + \
         [r.get("mechanism") or "" for r in pair.get("records") or []] + \
         [r.get("management") or "" for r in pair.get("records") or []]
@@ -161,13 +164,28 @@ def assess(pair, a, b, ia, ib):
     else:
         risk, kind = "low", "none_recorded"
         reason = "No significant interaction is recorded in the data checked. This is not a guarantee of safety."
+    # FDA liver-enzyme rule: raises the grade when it is stronger than what is recorded; always explains "why"
+    enzyme = pair.get("enzyme") or []
+    why = [h["why"] for h in enzyme]
+    if enzyme and kind != "duplicate" and LEVEL[enzyme[0]["level"]] > LEVEL[risk]:
+        top = enzyme[0]
+        risk, kind = top["level"], "enzyme"
+        reason = (f"{top['modulator']} changes how the body clears {top['affected']}, which is a known and "
+                  f"significant effect (U.S. FDA).")
+        if cat in ("low", "moderate", "ungraded", "documented"):
+            reason += " A milder interaction is also recorded."
+    for h in enzyme:
+        if h["risk"] not in risks:
+            risks.append(h["risk"])
     note = None
     if same_cls and kind not in ("same_class", "duplicate"):
         note = (f"Both are {same_cls}. Medicines of the same group can have overlapping effects; no specific "
                 "warning about this combination was found.")
-    return {"risk": risk, "level": LEVEL[risk], "reason": reason, "reason_kind": kind, "risks": risks,
+    return {"risk": risk, "level": LEVEL[risk], "reason": reason, "reason_kind": kind, "risks": risks, "why": why,
+            "enzyme_evidence": [h["evidence"] for h in enzyme],
             "next_step": NEXT_STEP[risk], "same_class": same_cls, "class_evidence": evidence, "class_note": note,
             # where the grade comes from; never a probability
             "basis": {"duplicate": "MediSafe rule (same active ingredient)", "interaction": "Recorded severity",
                       "same_class": "Product label warning", "label": "Product label / monograph",
+                      "enzyme": "U.S. FDA table of liver-enzyme (CYP) inhibitors, inducers and sensitive medicines",
                       "none_recorded": "No record found", "no_data": "Not enough data"}[kind]}

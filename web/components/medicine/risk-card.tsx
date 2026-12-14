@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronDown, HelpCircle, Stethoscope } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronDown, HelpCircle, Lightbulb, Stethoscope } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PairDetails } from "@/components/medicine/interaction-cards";
 import type { InteractionPair, RiskAssessment, RiskLevel } from "@/lib/types";
@@ -46,6 +46,12 @@ export function RiskCard({ p }: { p: InteractionPair }) {
           <div className="flex items-center gap-3"><RiskMeter a={a} /><RiskBadge risk={a.risk} /></div>
         </div>
         <p className="text-sm text-slate-800">{a.reason}</p>
+        {a.why && a.why.length > 0 && (
+          <div className="rounded-xl bg-slate-50 px-3 py-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-500"><Lightbulb className="size-3.5" /> Why this happens</p>
+            {a.why.map((w) => <p key={w} className="mt-1 text-sm text-slate-700">{w}</p>)}
+          </div>
+        )}
         {a.risks.length > 0 && (
           <div>
             <p className="text-xs font-semibold text-slate-500">Possible health risks</p>
@@ -67,6 +73,13 @@ export function RiskCard({ p }: { p: InteractionPair }) {
       {open && (
         <>
           {a.class_evidence && <p className="border-t border-slate-100 px-5 pt-3 text-xs italic text-slate-600">{a.class_evidence}</p>}
+          {a.enzyme_evidence && a.enzyme_evidence.length > 0 && (
+            <div className="border-t border-slate-100 px-5 pt-3 text-xs text-slate-600">
+              {a.enzyme_evidence.map((e) => <p key={e}>{e}</p>)}
+              <a href="https://www.fda.gov/drugs/drug-interactions-labeling/healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes-and-transporter-systems"
+                target="_blank" rel="noopener noreferrer" className="mt-1 inline-block font-semibold text-brand-600 hover:underline">Source: U.S. FDA table of CYP enzyme interactions</a>
+            </div>
+          )}
           <p className="px-5 pt-3 text-xs text-slate-400">{`Grade based on: ${a.basis}. This is a severity grade, not a probability.`}</p>
           <PairDetails p={p} />
         </>
