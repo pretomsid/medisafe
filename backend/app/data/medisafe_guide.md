@@ -60,13 +60,22 @@ Keywords: 1+0+1, 1+1+1, 0+0+1, dose meaning, mane ki, মানে কী, sched
 ## Today's schedule and marking doses
 Today's schedule is your daily plan from confirmed prescriptions. Tick off each dose yourself as taken or missed;
 MediSafe never marks a dose automatically. Reminder times are set on the Reminders page.
-Keywords: schedule, routine, dose taken, missed dose, khete bhule gechi, খেতে ভুলে গেছি, daily plan, today
+The Progress tracker on the same page is a calendar of every day you marked doses: green means all taken, red all
+missed, yellow some of each. Choose a day to see which medicines you took. Above it are your day streak, doses taken
+this month, days with every dose taken and your taken-vs-missed percentage. Use the arrows to see earlier months.
+Keywords: schedule, routine, dose taken, missed dose, khete bhule gechi, খেতে ভুলে গেছি, daily plan, today, progress,
+tracker, calendar, streak, history of doses, adherence, koto din kheyechi, kotodin kheyechi, kotodin, কতদিন খেয়েছি, ক্যালেন্ডার, অগ্রগতি
 
 ## Reminders and notifications
-On Reminders, choose which medicines remind you and at what times. Reminders appear in the bell icon and, if you
+On Reminders, use "Add a reminder": type the medicine name (and strength if you like), choose the times and, if
+you want, for how many days (leave it empty for every day). No prescription is needed; add every medicine you take in
+a day, one after another. Use the times and amounts your doctor gave you; MediSafe doesn't suggest doses. MediSafe
+checks the new medicine against your others and your profile and tells you if something needs a word with your
+doctor or pharmacist. Under "Your reminders" you can change the times, turn a reminder off or remove it. Reminders appear in the bell icon and, if you
 allow it in your browser, as browser notifications. A reminder never marks a dose as taken. The Notifications page
 lists safety warnings from your medicine checks, dose reminders and account messages.
-Keywords: reminder, alarm, notification, bell, mone koriye dao, মনে করিয়ে দাও, alert, time set
+Keywords: reminder, alarm, notification, bell, mone koriye dao, মনে করিয়ে দাও, alert, time set, add reminder,
+reminder without prescription, type medicine name, রিমাইন্ডার
 
 ## Checking interactions between medicines
 Medicines > Check interaction: add two or more medicines (brand or generic name, up to 20). Every pair is checked.
