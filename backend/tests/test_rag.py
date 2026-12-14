@@ -105,3 +105,15 @@ def test_without_key_the_passages_are_still_returned(client, monkeypatch):
     r = client.post("/api/assistant", json={"question": "How do I upload a prescription?"}).get_json()
     assert r["explanation"] is None
     assert r["records"][0]["kind"] == "MediSafe guide" and "10 MB" in r["records"][0]["text"]
+
+
+def test_general_health_question_leaves_out_personal_records(client, library, monkeypatch):
+    """A general question gets no medicine list, prescription or profile; a question about "my" medicines does."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    register(client)
+    client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "freq": "1+0+1"})
+    kinds = lambda q: {r["kind"] for r in client.post("/api/assistant", json={"question": q}).get_json()["records"]}
+    assert "Your medicine" not in kinds("জ্বর হলে কী করব?")
+    assert "Your medicine" not in kinds("How do I upload a prescription?")
+    assert "Your medicine" in kinds("What does 1+0+1 mean on my prescription?")
+    assert "Your medicine" in kinds("Can I take Alpha with food?")
