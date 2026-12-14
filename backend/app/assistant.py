@@ -47,8 +47,8 @@ Strict rules:
 
 WEBSITE_NOTE = ("This is a question about using the MediSafe website: answer with the steps only, no doctor or "
                 "pharmacist line.")
-OVERDOSE_NOTE = ("The patient may have taken too much medicine. Start with: get medical help now, go to the nearest "
-                 "hospital or call 999, even if they feel fine. Then, if a label passage gives a maximum dose, state "
+OVERDOSE_NOTE = ("The patient may have taken too much medicine. Start by telling them, speaking to them as \"you\", to "
+                 "get medical help now: go to the nearest hospital or call 999, even if they feel fine. Then, if a label passage gives a maximum dose, state "
                  "it and how the amount they took compares. Say nothing else from the label (no side effects, no "
                  "other warnings). Keep it short.")
 
