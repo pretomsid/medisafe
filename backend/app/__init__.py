@@ -69,6 +69,8 @@ def create_app(config=Config):
     app.cli.add_command(ddinter_import.map_ingredients_command)
     from .sources import oushodh as oushodh_source
     app.cli.add_command(oushodh_source.sync_oushodh_command)
+    from .sources.medex import sync as medex_sync
+    app.cli.add_command(medex_sync.sync_medex_command)
     from . import bddrugbank_import
     from .sources import dgda as dgda_source
     app.cli.add_command(bddrugbank_import.import_bddrugbank_command)

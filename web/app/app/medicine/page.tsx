@@ -19,6 +19,12 @@ import { useApi } from "@/lib/hooks";
 import type { CatalogDetail, MedicineInfo } from "@/lib/types";
 import { fmtDate, taka } from "@/lib/utils";
 
+const DATA_STATUS_LABEL = {
+  original: "Original dataset",
+  scraped_update: "Original dataset, price updated from MedEx",
+  scraped_new: "Added from MedEx",
+} as const;
+
 type Tab = InfoTab | "ingredients" | "prices";
 
 function Detail() {
@@ -62,6 +68,9 @@ function Detail() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Pack</p>
             <p className="mt-1 line-clamp-2 text-sm text-ink">{m.package || "Not listed"}</p>
             <p className="mt-2 text-[11px] leading-snug text-slate-400">{m.price_source}{m.price_updated && ` · ${fmtDate(m.price_updated)}`}</p>
+            {m.data_status && m.data_status !== "original" && (
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">{DATA_STATUS_LABEL[m.data_status]}</p>
+            )}
             <div className="mt-2"><PriceFreshness item={m} /></div>
           </div>
           <div className="flex flex-col justify-center gap-2">

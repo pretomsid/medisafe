@@ -5,6 +5,7 @@ import { Cpu, Database, Globe, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
+import { MedexSyncCard } from "@/components/admin/medex-sync";
 import { useApi } from "@/lib/hooks";
 import type { ModelInfoResponse } from "@/lib/types";
 
@@ -55,6 +56,7 @@ export default function SourcesPage() {
           </CardBody>
         </Card>
       </div>
+      <MedexSyncCard />
     </>
   );
 }

@@ -577,6 +577,72 @@ def data_status():
                    schemas={k: {"required": v["required"], "optional": v["optional"]} for k, v in seed.SCHEMAS.items()})
 
 
+@bp.get("/medex-sync")
+@admin_required
+def medex_sync_status():
+    """Hybrid catalogue: MedEx access and schedule settings, records per data status and the latest sync runs."""
+    from .models import SyncRun
+    from .sources.medex import sync
+    by_status = Counter()
+    for st, n in (db.session.query(Product.data_status, db.func.count(Product.id))
+                  .filter(Product.superseded_by.is_(None), Product.is_demo.isnot(True)).group_by(Product.data_status)):
+        by_status[st or "original"] += n
+    runs = SyncRun.query.order_by(SyncRun.id.desc()).limit(10).all()
+    return jsonify(schedule=sync.schedule_config(), status_labels=sync.STATUS_LABELS, records=dict(by_status),
+                   runs=[r.to_dict() for r in runs])
+
+
+@bp.get("/medex-sync/<int:rid>")
+@admin_required
+def medex_sync_run(rid):
+    """One sync run with what happened to each medicine it looked at."""
+    from .models import SyncRun
+    return jsonify(db.get_or_404(SyncRun, rid).to_dict(details=True))
+
+
+@bp.post("/medex-sync")
+@admin_required
+def medex_sync_now():
+    """Run a small MedEx sync now: up to 25 existing medicines, optional new MedEx brand ids, optional dry run.
+    Needs MedEx's written consent (MEDEX_AUTHORIZED, MEDEX_CONSENT_REF); stops at a CAPTCHA."""
+    from .sources.medex import sync
+    d = request.get_json(silent=True) or {}
+    try:
+        limit = max(0, min(int(d.get("limit", 10)), 25))
+    except (TypeError, ValueError):
+        return error("limit must be a number")
+    ids = d.get("new_ids") or []
+    if isinstance(ids, str):
+        ids = [x.strip() for x in ids.split(",")]
+    ids = [str(x).strip() for x in ids if str(x).strip()][:25]
+    if any(not x.isdigit() for x in ids):
+        return error("new_ids must be MedEx brand ids (numbers)")
+    rec = sync.run(limit=limit, new_ids=ids, dry_run=bool(d.get("dry_run")), trigger="admin")
+    audit("sync", "catalogue", rec.id, source="medex", dry_run=rec.dry_run, status=rec.status, counts=rec.counts)
+    db.session.commit()
+    return jsonify(rec.to_dict(details=True))
+
+
+@public.get("/cron/medex-sync")
+def medex_sync_cron():
+    """Scheduled MedEx sync (Vercel cron). Needs the CRON_SECRET bearer token, MEDEX_SYNC_ENABLED=1 and MedEx's
+    written consent; otherwise nothing is requested."""
+    import hmac
+    import os
+    from .sources.medex import sync
+    secret = os.environ.get("CRON_SECRET", "")
+    given = request.headers.get("Authorization", "")
+    if not secret or not hmac.compare_digest(given.encode(), f"Bearer {secret}".encode()):
+        return error("Not allowed", 401)
+    cfg = sync.schedule_config()
+    if not cfg["enabled"]:
+        return jsonify(ran=False, reason="scheduled sync is off (MEDEX_SYNC_ENABLED is not 1)")
+    if not cfg["authorized"]:
+        return jsonify(ran=False, reason="MedEx written consent is not recorded")
+    rec = sync.run(limit=cfg["batch"], trigger="schedule")
+    return jsonify(ran=True, **rec.to_dict())
+
+
 @bp.post("/import")
 @admin_required
 def import_data():

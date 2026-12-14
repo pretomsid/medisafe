@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-101 endpoints.
+105 endpoints.
 
 
 ## Accounts and sign-in
@@ -132,6 +132,9 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `PUT` | `/api/admin/interactions/{iid}` | Admin | Edit an interaction record. |
 | `GET` | `/api/admin/manufacturers` | Admin | Manufacturers with product and generic counts. |
 | `PUT` | `/api/admin/manufacturers` | Admin | Rename a manufacturer on every product. |
+| `GET` | `/api/admin/medex-sync` | Admin | Hybrid catalogue: MedEx access and schedule settings, records per data status and the latest sync runs. |
+| `POST` | `/api/admin/medex-sync` | Admin | Run a small MedEx sync now: up to 25 existing medicines, optional new MedEx brand ids, optional dry run. Needs MedEx's written consent (MEDEX_AUTHORIZED, MEDEX_CONSENT_REF); stops at a CAPTCHA. |
+| `GET` | `/api/admin/medex-sync/{rid}` | Admin | One sync run with what happened to each medicine it looked at. |
 | `GET` | `/api/admin/products` | Admin | List catalogue products (?q=, ?maker=). |
 | `POST` | `/api/admin/products` | Admin | Add a product; its price goes into the price history. |
 | `DELETE` | `/api/admin/products/{pid}` | Admin | Delete a product (prescription items keep their text and lose the link). |
@@ -161,4 +164,5 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | Method | Path | Access | What it does |
 |---|---|---|---|
 | `GET` | `/api/content/{key}` | Public | Public: the edited text, or null so the website shows its built-in text. |
+| `GET` | `/api/cron/medex-sync` | Public | Scheduled MedEx sync (Vercel cron). Needs the CRON_SECRET bearer token, MEDEX_SYNC_ENABLED=1 and MedEx's written consent; otherwise nothing is requested. |
 | `POST` | `/api/data-reports` | Logged in | Report that some medicine information looks wrong (at most 10 an hour). |

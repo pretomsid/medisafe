@@ -141,10 +141,13 @@ def _brand_ids():
     return _IDS
 
 
+ID_SOURCES = ("hf-abm", "bddrugbank", "medex")    # catalogue sources whose source_id is the MedEx brand id
+
+
 def brand_path(product):
     """MedEx brand page of a catalogue product: the stored brand id, else the id table. verify() still rejects
     the page if it turns out not to be this product."""
-    if product.source == "hf-abm" and str(product.source_id or "").isdigit():
+    if product.source in ID_SOURCES and str(product.source_id or "").isdigit():
         return f"/brands/{product.source_id}"
     k = f"{name_key(product.brand)}|{strength_key(product.strength)}|{form_key(product.form)}"
     ids = _brand_ids()

@@ -2683,6 +2683,110 @@
         ]
       }
     },
+    "/api/admin/medex-sync": {
+      "get": {
+        "summary": "Hybrid catalogue: MedEx access and schedule settings, records per data status and the latest sync runs.",
+        "description": "Hybrid catalogue: MedEx access and schedule settings, records per data status and the latest sync runs.",
+        "operationId": "admin.medex_sync_status_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Run a small MedEx sync now: up to 25 existing medicines, optional new MedEx brand ids, optional dry run. Needs MedEx's w",
+        "description": "Run a small MedEx sync now: up to 25 existing medicines, optional new MedEx brand ids, optional dry run. Needs MedEx's written consent (MEDEX_AUTHORIZED, MEDEX_CONSENT_REF); stops at a CAPTCHA.",
+        "operationId": "admin.medex_sync_now_post",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/medex-sync/{rid}": {
+      "get": {
+        "summary": "One sync run with what happened to each medicine it looked at.",
+        "description": "One sync run with what happened to each medicine it looked at.",
+        "operationId": "admin.medex_sync_run_get",
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/products": {
       "get": {
         "summary": "List catalogue products (?q=, ?maker=).",
@@ -3355,6 +3459,27 @@
             }
           }
         ]
+      }
+    },
+    "/api/cron/medex-sync": {
+      "get": {
+        "summary": "Scheduled MedEx sync (Vercel cron). Needs the CRON_SECRET bearer token, MEDEX_SYNC_ENABLED=1 and MedEx's written consent",
+        "description": "Scheduled MedEx sync (Vercel cron). Needs the CRON_SECRET bearer token, MEDEX_SYNC_ENABLED=1 and MedEx's written consent; otherwise nothing is requested.",
+        "operationId": "data_reports.medex_sync_cron_get",
+        "tags": [
+          "Reported issues and site text"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
       }
     },
     "/api/data-reports": {

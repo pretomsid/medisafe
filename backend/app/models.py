@@ -170,6 +170,12 @@ class Product(db.Model):
     # matching and price comparison.
     superseded_by = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="SET NULL"), index=True)
     supersede_reason = db.Column(db.String(160))
+    # Hybrid catalogue (sources/medex/sync.py). data_status: original (as imported, the default) | scraped_update
+    # (an original record whose price was updated from a verified MedEx page) | scraped_new (added from MedEx).
+    data_status = db.Column(db.String(20), default="original")
+    last_price_update = db.Column(db.String(25))              # ISO time of the last successful price update by sync
+    last_scrape_attempt = db.Column(db.String(25))            # ISO time of the last MedEx sync attempt
+    last_scrape_result = db.Column(db.String(20))             # updated | unchanged | not_found | mismatch | ...
 
     __table_args__ = (db.Index("ix_product_source_record", "source", "source_id"),)
 
@@ -187,7 +193,10 @@ class Product(db.Model):
                 "dgda_status": self.dgda_status or "unverified", "dgda_ref": self.dgda_ref or "",
                 "dgda_checked_at": self.dgda_checked_at or "", "data_source": self.source or "",
                 "therapeutic_class": self.therapeutic_class or "",
-                "price_status": price_status(self.price_updated)}
+                "price_status": price_status(self.price_updated),
+                "data_status": self.data_status or "original", "last_price_update": self.last_price_update or "",
+                "last_scrape_attempt": self.last_scrape_attempt or "",
+                "last_scrape_result": self.last_scrape_result or ""}
 
 
 class PriceRecord(db.Model):
@@ -210,6 +219,27 @@ class PriceRecord(db.Model):
                 "unit_price": self.unit_price, "unit": self.unit, "source": self.source, "date": self.price_date or "",
                 "currency": self.currency or "BDT", "kind": self.price_kind or "listed",
                 "recorded": self.created.isoformat(timespec="minutes") if self.created else ""}
+
+
+class SyncRun(db.Model):
+    """One MedEx catalogue sync run (sources/medex/sync.py): what was attempted and what happened, never page text."""
+    id = db.Column(db.Integer, primary_key=True)
+    started = db.Column(db.DateTime, default=datetime.now, index=True)
+    finished = db.Column(db.DateTime)
+    trigger = db.Column(db.String(20))                        # cli | schedule | admin | test
+    dry_run = db.Column(db.Boolean, default=False)
+    status = db.Column(db.String(20))                         # done | stopped_blocked | stopped_failures | not_authorized ...
+    counts = db.Column(db.JSON)
+    details = db.Column(db.JSON)                              # per-product outcomes (capped), for admin review
+
+    def to_dict(self, details=False):
+        d = {"id": self.id, "started": self.started.isoformat(timespec="seconds") if self.started else "",
+             "finished": self.finished.isoformat(timespec="seconds") if self.finished else "",
+             "trigger": self.trigger or "", "dry_run": bool(self.dry_run), "status": self.status or "",
+             "counts": self.counts or {}}
+        if details:
+            d["details"] = self.details or []
+        return d
 
 
 class Generic(db.Model):

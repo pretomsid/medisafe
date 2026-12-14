@@ -34,6 +34,9 @@ SOURCES = {
     oushodh.SOURCE: {"name": oushodh.SOURCE_NAME, "license": "Oushodh terms of use", "url": "https://oushodh.dev",
                      "note": "Commercial medicine data API (DGDA-based catalogue)."},
     "demo": {"name": "MediSafe demo catalogue", "license": "", "url": "", "note": "Fictional products and prices."},
+    "medex": {"name": "MedEx (medex.com.bd), added by the catalogue sync", "license": "Used with MedEx's written consent",
+              "url": "https://medex.com.bd",
+              "note": "Not in the original dataset; added from a MedEx brand page after a duplicate check."},
     "admin": {"name": "Entered by a MediSafe admin", "license": "", "url": "", "note": ""},
 }
 

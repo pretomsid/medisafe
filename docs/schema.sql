@@ -124,6 +124,10 @@ CREATE TABLE product (
     therapeutic_class VARCHAR(255),
     superseded_by INTEGER,
     supersede_reason VARCHAR(160),
+    data_status VARCHAR(20),
+    last_price_update VARCHAR(25),
+    last_scrape_attempt VARCHAR(25),
+    last_scrape_result VARCHAR(20),
     PRIMARY KEY (id),
     FOREIGN KEY(superseded_by) REFERENCES product (id) ON DELETE SET NULL
 );
@@ -155,6 +159,20 @@ CREATE TABLE search_log (
     PRIMARY KEY (id)
 );
 CREATE INDEX ix_search_log_term ON search_log (term);
+
+-- sync_run: One MedEx catalogue sync run (sources/medex/sync.py): what was attempted and what happened, never page text.
+CREATE TABLE sync_run (
+    id SERIAL NOT NULL,
+    started TIMESTAMP WITHOUT TIME ZONE,
+    finished TIMESTAMP WITHOUT TIME ZONE,
+    trigger VARCHAR(20),
+    dry_run BOOLEAN,
+    status VARCHAR(20),
+    counts JSON,
+    details JSON,
+    PRIMARY KEY (id)
+);
+CREATE INDEX ix_sync_run_started ON sync_run (started);
 
 -- user
 CREATE TABLE "user" (
