@@ -89,14 +89,16 @@ def test_assistant_answers_health_question_from_the_library(client, library, mon
 
 
 def test_brand_name_finds_the_medicine_not_a_health_topic(client, library, monkeypatch):
-    """'Alpha' is a brand of Paracetamol in the test catalogue: the brand is left out of the library search."""
+    """'Alpha' is a brand of Paracetamol in the test catalogue: the question is answered from the medicine, not from
+    loosely related health topics."""
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     register(client)
     with client.application.app_context():
         named, words = assistant._named_medicines("Alpha khele ki ghum ashe?")
     assert named == ["Paracetamol"] and words == ["Alpha"]
-    client.post("/api/assistant", json={"question": "Alpha khele ki ghum ashe?"})
-    assert library == ["sleep"]
+    r = client.post("/api/assistant", json={"question": "Alpha khele ki ghum ashe?"}).get_json()
+    assert library == []                                   # a medicine question skips the health library
+    assert not [x for x in r["records"] if x["kind"] == "Health library"]
 
 
 def test_without_key_the_passages_are_still_returned(client, monkeypatch):
@@ -117,3 +119,13 @@ def test_general_health_question_leaves_out_personal_records(client, library, mo
     assert "Your medicine" not in kinds("How do I upload a prescription?")
     assert "Your medicine" in kinds("What does 1+0+1 mean on my prescription?")
     assert "Your medicine" in kinds("Can I take Alpha with food?")
+
+
+def test_bangla_answers_are_asked_for_in_bangla_script(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    sent = {}
+    monkeypatch.setattr(assistant, "_ask_llm", lambda s, p: sent.update(prompt=p, system=s) or ("উত্তর", "t"))
+    register(client)
+    client.post("/api/assistant", json={"question": "code ashe nai, ki korbo?", "lang": "bn"})
+    assert "Bangla script" in sent["prompt"] and "Banglish" in sent["prompt"]
+    assert "never the health library" in sent["system"]

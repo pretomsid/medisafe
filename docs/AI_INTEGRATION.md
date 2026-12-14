@@ -102,7 +102,7 @@ anything, `app/assistant.py` gathers passages, and Gemini may answer only from t
 | Patient's records | "my medicines", latest prescription, allergies | database, per user |
 | Monographs / OpenFDA label | medicines the question names (brand names map to their generic) | database, then live OpenFDA |
 | MediSafe guide (`app/data/medisafe_guide.md`) | how to use the website | BM25 over its `## ` sections, offline; Bangla and Banglish keywords |
-| MedlinePlus health topics (U.S. NLM) | general health questions | free web service, no key, cached 6 h; skipped when the question is clearly about the website |
+| MedlinePlus health topics (U.S. NLM) | general health questions | free web service, no key, cached 6 h; skipped for website questions and for questions about a named medicine or "my medicines" |
 
 MedlinePlus is English only: a Bangla question is turned into English search words with a small dictionary of common
 health words (`rag.BN_TERMS`), or by Gemini when the dictionary finds none. The passages are returned with the answer
