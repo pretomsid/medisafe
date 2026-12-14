@@ -12,7 +12,7 @@ flowchart LR
         UI["Next.js static export (web/out)<br/>React 19 · TypeScript · Tailwind 4"]
     end
     subgraph Server["Flask app (backend/app)"]
-        API["/api/* blueprints<br/>auth · routes · prescriptions · schedule · interactions · admin"]
+        API["/api/* blueprints<br/>auth · routes · prescriptions · schedule · interactions · prices · site_content"]
         Static["Static file server for web/out"]
         Rules["Safety engine<br/>duplicates · allergies · conditions"]
         Hooks["AI integration hooks<br/>(no model connected yet)"]
@@ -187,7 +187,7 @@ For every pair (`interactions.check_pair`), evidence is collected in order of tr
 | Basis | Source | Grade |
 |---|---|---|
 | `rule` | Same active ingredient in both | Duplicate |
-| `verified` | `KNOWN_INTERACTION` (imported or admin-entered records), live DDInter/OpenFDA for explicit checks | High / moderate / low |
+| `verified` | `KNOWN_INTERACTION` (imported records), live DDInter/OpenFDA for explicit checks | High / moderate / low |
 | `documented` | The other medicine or its class is named in a monograph's interaction section | Mentioned, not graded |
 | `predicted` | Only if a future interaction-risk model is registered (`set_predictor`); none is now | Labelled "Model estimate (not verified)" |
 | `none` | Nothing found | "No data", **never "safe"** |
@@ -211,8 +211,7 @@ Allergy and condition screening (`safety.py`) is keyword- and class-based and ru
 | Medicine info | `GET /api/medicine-info?name=` (imported monograph + live OpenFDA label) |
 | Assistant | `GET /api/assistant/status`, `POST /api/assistant` |
 | Profile photo | `POST/GET/DELETE /api/user/photo` |
-| Issues | `POST /api/data-reports` |
-| Admin | `/api/admin/stats · users · products · manufacturers · generics · interactions · reports · audit · data-status · import · demo-data` |
+| Site | `GET /api/content/<faq|about>`, `GET /api/cron/medex-sync` (scheduled, secret-protected) |
 
-All patient endpoints filter by the session user, so another user's id returns 404. Admin endpoints
-return 403 to patients.
+All patient endpoints filter by the session user, so another user's id returns 404. The admin panel and
+its API were removed on 2026-12-15.

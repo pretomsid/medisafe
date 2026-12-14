@@ -1,5 +1,5 @@
 // Live-site browser test: safe to run against production. Uses one throwaway patient account (deleted at the end,
-// even if a step fails), needs no admin rights and no catalogue data, and changes nothing else.
+// even if a step fails), needs no special rights and no catalogue data, and changes nothing else.
 //   BASE=https://medisafe-portal.vercel.app node live_test.mjs
 // Env: BASE, CHROME_PATH, OUT_DIR.
 import puppeteer from "puppeteer-core";
@@ -146,8 +146,8 @@ try {
       check(`page ${u} loads`, true);
     });
   }
-  await step("admin blocked", async () => {
-    check("patient gets 403 from the admin API", (await api("GET", "/admin/stats")).status === 403);
+  await step("admin panel removed", async () => {
+    check("admin API is gone (404)", (await api("GET", "/admin/stats")).status === 404);
   });
 
   // ---- Bangla ----

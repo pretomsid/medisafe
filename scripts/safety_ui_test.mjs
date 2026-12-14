@@ -1,8 +1,8 @@
-// Browser test for the safety checks added in P1: admin "Doses & food" page, total daily dose and food records
+// Browser test for the safety checks added in P1: total daily dose and food records
 // in the interaction checker / safety report, and the food section in Medicine search.
 // Run against a test server on a COPY of the database (it creates accounts and safety records):
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_test.mjs
-// Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
+// Env: BASE, TEST_DB_URL (the test database the values are written to), CHROME_PATH, PYTHON, OUT_DIR.
 // The limit and food values typed here are test values (labelled as such), not medical data.
 import puppeteer from "puppeteer-core";
 import { signup } from "./signup.mjs";
@@ -45,43 +45,21 @@ let ok = 0, fail = 0;
 const check = (n, c, x = "") => { c ? ok++ : fail++; console.log(c ? "PASS" : "FAIL", n, c ? "" : x); };
 const stamp = Date.now();
 
-// ---- admin adds a maximum daily dose through the page, a food record through the API ----
+// ---- test values for a maximum daily dose and a food record, written straight into the TEST database ----
+// (the admin "Doses & food" page was removed; real values come from imported datasets)
+const dbFile = (process.env.TEST_DB_URL || "").replace(/^sqlite:\/\/\/?/, "");
+if (!dbFile) throw new Error("TEST_DB_URL (sqlite:///path to the test database copy) is required");
+execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-c", `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("DELETE FROM ingredient_limit WHERE ingredient = 'paracetamol'")
+c.execute("INSERT INTO ingredient_limit (ingredient, max_daily_mg, source) VALUES ('paracetamol', 1000, 'Browser test value')")
+c.execute("DELETE FROM food_interaction WHERE food = 'Test drink'")
+c.execute("INSERT INTO food_interaction (ingredient, food, severity, advice, source) VALUES ('omeprazole', 'Test drink', 'moderate', 'Browser test advice', 'Browser test source')")
+c.commit()
+`, dbFile]);
+check("test limit and food record written", true);
 await p.goto(BASE + "/login/", { waitUntil: "networkidle0" });
-const ADMIN = `safetyadmin${stamp}@medisafe.test`;
-await signup(p, { name: "Safety Admin", email: ADMIN, password: "Safetytest123" });
-execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
-  { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-
-await p.goto(BASE + "/admin/", { waitUntil: "networkidle0" });
-await clickText("Safety data");
-await sleep(300);
-check("admin menu has Doses & food", await clickText("Doses & food", "a"));
-await waitText("Daily dose limits and food interactions");
-await clickText("Add limit");
-await waitText("Maximum per day (mg)");
-await typeInto("Ingredient", "Paracetamol");
-await typeInto("Maximum per day", "1000");
-await typeInto("Source", "Browser test value");
-await clickText("Save");
-await waitText("Browser test value");
-check("limit added and listed", (await text()).includes("1,000 mg"));
-await clickText("Add limit");
-await waitText("Maximum per day (mg)");
-await typeInto("Ingredient", "paracetamol");
-await typeInto("Maximum per day", "500");
-await typeInto("Source", "x");
-await clickText("Save");
-await waitText("already exists");
-check("second limit for the same ingredient refused", true);
-await clickText("Cancel");
-const food = await api("POST", "/admin/food", { ingredient: "Omeprazole", food: "Test drink", severity: "moderate",
-  advice: "Browser test advice", source: "Browser test source" });
-check("food record created", food.status === 201);
-await clickText("Food and drink", "[role=tab]");
-await waitText("Browser test advice");
-check("food tab lists the record", true);
-await p.screenshot({ path: OUT + "admin-safety.png", fullPage: true });
-await api("POST", "/auth/logout");
 
 // ---- patient: prescription whose paracetamol total exceeds the test limit ----
 const EMAIL = `safety${stamp}@medisafe.test`;

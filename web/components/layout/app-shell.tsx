@@ -3,20 +3,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Bell, ChevronDown, LogOut, Menu, Settings, ShieldAlert, ShieldCheck, UserRound, X } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Settings, ShieldAlert, UserRound, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { useNotifications, useUser } from "@/lib/hooks";
 import { cn, fmtDate, initials } from "@/lib/utils";
-import { ADMIN_MENUS, PATIENT_MENUS, type NavMenu } from "./nav-items";
+import { PATIENT_MENUS, type NavMenu } from "./nav-items";
 import type { User } from "@/lib/types";
 import { LanguageToggle } from "@/components/i18n/language-toggle";
 
 /** Same look as the public site: sticky white top bar, logo, pill-style menus. No sidebar. */
 
 function isActive(path: string, href: string) {
-  const root = href === "/app/" || href === "/admin/";
+  const root = href === "/app/";
   return root ? path === href || path === href.slice(0, -1) : path.startsWith(href.replace(/\/$/, ""));
 }
 const menuActive = (path: string, m: NavMenu) => (m.href ? isActive(path, m.href) : !!m.items?.some((i) => isActive(path, i.href)));
@@ -70,9 +70,8 @@ function DesktopMenu({ menu }: { menu: NavMenu }) {
   );
 }
 
-function MobilePanel({ menus, user, onClose }: { menus: NavMenu[]; user?: User; onClose: () => void }) {
+function MobilePanel({ menus, onClose }: { menus: NavMenu[]; onClose: () => void }) {
   const path = usePathname();
-  const inAdmin = path.startsWith("/admin");
   return (
     <div className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto border-t border-slate-100 bg-white px-5 pb-10 pt-4 lg:hidden">
       <nav className="space-y-5" aria-label="Mobile">
@@ -95,12 +94,6 @@ function MobilePanel({ menus, user, onClose }: { menus: NavMenu[]; user?: User; 
             </div>
           </div>
         ))}
-        {user?.role === "admin" && (
-          <Link href={inAdmin ? "/app/" : "/admin/"} onClick={onClose}
-            className="flex items-center gap-2 rounded-2xl border border-dashed border-brand-300 px-3 py-3 text-sm font-semibold text-brand-700">
-            <ArrowLeftRight className="size-4" /> {inAdmin ? "Patient view" : "Admin panel"}
-          </Link>
-        )}
       </nav>
     </div>
   );
@@ -110,7 +103,6 @@ function UserMenu({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside(() => setOpen(false));
   const router = useRouter();
-  const path = usePathname();
   async function logout() {
     await api.logout().catch(() => {});
     router.replace("/login/");
@@ -118,9 +110,6 @@ function UserMenu({ user }: { user: User }) {
   const links = [
     { href: "/app/profile/", icon: UserRound, label: "Profile" },
     { href: "/app/settings/", icon: Settings, label: "Settings" },
-    ...(user.role === "admin" ? [path.startsWith("/admin")
-      ? { href: "/app/", icon: ArrowLeftRight, label: "Patient view" }
-      : { href: "/admin/", icon: ShieldCheck, label: "Admin panel" }] : []),
   ];
   return (
     <div className="relative" ref={ref}>
@@ -196,9 +185,8 @@ function NotificationBell() {
   );
 }
 
-export function AppShell({ variant, children }: { variant: "patient" | "admin"; children: React.ReactNode }) {
-  const menus = variant === "admin" ? ADMIN_MENUS : PATIENT_MENUS;
-  const requireAdmin = variant === "admin";
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const menus = PATIENT_MENUS;
   const { data: user, error } = useUser();
   const router = useRouter();
   const path = usePathname();
@@ -208,7 +196,6 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
     if (error instanceof ApiError && error.status === 401) router.replace(`/login/?next=${encodeURIComponent(path)}`);
   }, [error, path, router]);
 
-  const forbidden = requireAdmin && user && user.role !== "admin";
   const blocking = !user && (!error || (error instanceof ApiError && error.status === 401));
 
   return (
@@ -216,15 +203,14 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
       <header className="no-print sticky top-0 z-40 border-b border-slate-100 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-5 lg:px-8">
           <div className="flex items-center gap-2">
-            <Logo href={variant === "admin" ? "/admin/" : "/app/"} />
-            {variant === "admin" && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">Admin</span>}
+            <Logo href="/app/" />
           </div>
           <nav className="hidden flex-1 items-center justify-center gap-0.5 lg:flex" aria-label="Main">
             {menus.map((m) => <DesktopMenu key={m.label} menu={m} />)}
           </nav>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
             <LanguageToggle />
-            {user ? (<>{variant === "patient" && <NotificationBell />}<UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
+            {user ? (<><NotificationBell /><UserMenu user={user} /></>) : <Skeleton className="h-9 w-24 rounded-full" />}
             <button className="rounded-full p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setPanel((p) => !p)}
               aria-label={panel ? "Close menu" : "Open menu"} aria-expanded={panel}>
               {panel ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -232,7 +218,7 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
           </div>
         </div>
       </header>
-      {panel && <MobilePanel menus={menus} user={user} onClose={() => setPanel(false)} />}
+      {panel && <MobilePanel menus={menus} onClose={() => setPanel(false)} />}
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-14 pt-4 sm:px-5 lg:px-8">
         {error && !(error instanceof ApiError && error.status === 401) ? (
@@ -242,13 +228,6 @@ export function AppShell({ variant, children }: { variant: "patient" | "admin"; 
           </div>
         ) : blocking ? (
           <div className="space-y-4" aria-busy="true"><Skeleton className="h-40 rounded-[2rem]" /><Skeleton className="h-64" /></div>
-        ) : forbidden ? (
-          <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white p-10 text-center shadow-soft">
-            <ShieldCheck className="mx-auto size-8 text-slate-400" />
-            <p className="mt-3 font-semibold text-ink">Admins only</p>
-            <p className="mt-1 text-sm text-slate-500">Your account doesn&apos;t have access to the admin panel.</p>
-            <Link href="/app/" className="mt-4 inline-block text-sm font-semibold text-brand-600">Back to dashboard</Link>
-          </div>
         ) : (
           children
         )}

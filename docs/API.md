@@ -4,12 +4,12 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 
 - Base URL: same origin as the website (`/api/...`). Requests and responses are JSON unless noted.
 - Sign-in uses an HttpOnly session cookie set by `POST /api/auth/login`.
-- **Logged in** endpoints return `401` without a session; **Admin** endpoints return `403` for patients.
+- **Logged in** endpoints return `401` without a session.
 - Errors look like `{"error": "message"}`. Write, upload, sign-in and AI requests are rate limited per minute and return `429` with `Retry-After` when exceeded.
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-105 endpoints.
+66 endpoints.
 
 
 ## Accounts and sign-in
@@ -110,59 +110,15 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | `POST` | `/api/assistant` | Logged in | Ask the assistant a medicine question; answers from recorded data plus a labelled AI explanation. |
 | `GET` | `/api/assistant/status` | Logged in | Whether an AI key is configured for the assistant. |
 
-## Admin
+## Medicine knowledge base
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `GET` | `/api/admin/{kind}` | Admin | List maximum daily doses (kind=limits) or food and drink interactions (kind=food). |
-| `POST` | `/api/admin/{kind}` | Admin | Add a maximum daily dose or a food/drink record (always with a source). |
-| `DELETE` | `/api/admin/{kind}/{rid}` | Admin | Delete a maximum daily dose or food/drink record. |
-| `PUT` | `/api/admin/{kind}/{rid}` | Admin | Edit a maximum daily dose or food/drink record. |
-| `GET` | `/api/admin/audit` | Admin | Audit log of every admin change (?entity=). |
-| `DELETE` | `/api/admin/content/{key}` | Admin | Back to the built-in text. |
-| `PUT` | `/api/admin/content/{key}` | Admin | Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about). |
-| `GET` | `/api/admin/data-status` | Admin | Catalogue counts, connected models and the CSV import schemas. |
-| `POST` | `/api/admin/demo-data` | Admin | Load or remove the labelled DEMO catalogue. |
-| `GET` | `/api/admin/generics` | Admin | List generic monographs (?q=). |
-| `PUT` | `/api/admin/generics/{gid}` | Admin | Edit monograph sections of a generic. |
-| `POST` | `/api/admin/import` | Admin | CSV upload for products / generics / interactions (schemas in seed.py). Validates before saving. |
-| `GET` | `/api/admin/interactions` | Admin | List verified interaction records (?q=, ?severity=). |
-| `POST` | `/api/admin/interactions` | Admin | Add a verified interaction record (two ingredients, severity, text, source). |
-| `DELETE` | `/api/admin/interactions/{iid}` | Admin | Delete an interaction record. |
-| `PUT` | `/api/admin/interactions/{iid}` | Admin | Edit an interaction record. |
-| `GET` | `/api/admin/manufacturers` | Admin | Manufacturers with product and generic counts. |
-| `PUT` | `/api/admin/manufacturers` | Admin | Rename a manufacturer on every product. |
-| `GET` | `/api/admin/medex-sync` | Admin | Hybrid catalogue: MedEx access and schedule settings, records per data status and the latest sync runs. |
-| `POST` | `/api/admin/medex-sync` | Admin | Run a small MedEx sync now: up to 25 existing medicines, optional new MedEx brand ids, optional dry run. Needs MedEx's written consent (MEDEX_AUTHORIZED, MEDEX_CONSENT_REF); stops at a CAPTCHA. |
-| `GET` | `/api/admin/medex-sync/{rid}` | Admin | One sync run with what happened to each medicine it looked at. |
-| `GET` | `/api/admin/products` | Admin | List catalogue products (?q=, ?maker=). |
-| `POST` | `/api/admin/products` | Admin | Add a product; its price goes into the price history. |
-| `DELETE` | `/api/admin/products/{pid}` | Admin | Delete a product (prescription items keep their text and lose the link). |
-| `PUT` | `/api/admin/products/{pid}` | Admin | Edit a product; a price change adds a price-history row. |
-| `GET` | `/api/admin/reports` | Admin | Patients' reported issues (?status=open, resolved or rejected). |
-| `PUT` | `/api/admin/reports/{rid}` | Admin | Resolve or reject a reported issue with a note. |
-| `GET` | `/api/admin/stats` | Admin | Platform statistics: users, prescriptions, catalogue size, top searches, reading results, 14-day series. |
-| `GET` | `/api/admin/users` | Admin | List accounts (name, email, role and counts only; no health data). ?q=, ?role= |
-| `PUT` | `/api/admin/users/{uid}` | Admin | Change an account's role or disable/enable it (not your own). |
-
-## Medicine knowledge base and data review
-
-| Method | Path | Access | What it does |
-|---|---|---|---|
-| `GET` | `/api/admin/import-runs` | Admin | Import history: source, file, checksum, counts and errors of every dataset import (?kind=). |
-| `PUT` | `/api/admin/products/{pid}/verification` | Admin | Set a product's registry status; 'verified_registry' needs the registry reference that was checked. |
-| `GET` | `/api/admin/review/duplicates` | Admin | Suspected duplicate products: same brand, strength, form and manufacturer. |
-| `GET` | `/api/admin/review/ingredients` | Admin | Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first. |
-| `PUT` | `/api/admin/review/ingredients/{gid}` | Admin | Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged. |
-| `GET` | `/api/admin/review/prices` | Admin | Products whose latest prices from different sources disagree. |
-| `GET` | `/api/admin/review/verification` | Admin | Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh). |
-| `GET` | `/api/admin/sources` | Admin | Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry. |
 | `GET` | `/api/generics/{gid}/brands` | Logged in | Catalogue products that contain this ingredient. |
 
-## Reported issues and site text
+## Site text and scheduled jobs
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `GET` | `/api/content/{key}` | Public | Public: the edited text, or null so the website shows its built-in text. |
+| `GET` | `/api/content/{key}` | Public | Public: the saved text, or null so the website shows its built-in text. |
 | `GET` | `/api/cron/medex-sync` | Public | Scheduled MedEx sync (Vercel cron). Needs the CRON_SECRET bearer token, MEDEX_SYNC_ENABLED=1 and MedEx's written consent; otherwise nothing is requested. |
-| `POST` | `/api/data-reports` | Logged in | Report that some medicine information looks wrong (at most 10 an hour). |

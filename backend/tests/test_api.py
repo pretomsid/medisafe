@@ -865,75 +865,6 @@ def test_dashboard_summary(client):
 
 
 # ---------- Admin ----------
-def _make_admin(client, email="admin@test.com"):
-    register(client, email)
-    out = client.application.test_cli_runner().invoke(args=["create-admin", email])
-    assert "now an admin" in out.output
-
-
-def test_admin_endpoints_reject_patients(client):
-    register(client)
-    for path in ("/api/admin/stats", "/api/admin/users", "/api/admin/products", "/api/admin/interactions",
-                 "/api/admin/reports", "/api/admin/audit", "/api/admin/generics", "/api/admin/manufacturers"):
-        assert client.get(path).status_code == 403, path
-    assert client.put("/api/admin/users/1", json={"role": "admin"}).status_code == 403
-    client.post("/api/auth/logout")
-    assert client.get("/api/admin/stats").status_code == 401
-
-
-def test_admin_users_have_no_health_data_and_role_changes_are_audited(client):
-    register(client, "p@test.com")
-    client.put("/api/user", json={"allergies": ["Penicillin"], "conditions": ["Asthma"]})
-    client.post("/api/auth/logout")
-    _make_admin(client)
-    rows = client.get("/api/admin/users").get_json()["items"]
-    patient = next(r for r in rows if r["email"] == "p@test.com")
-    assert "allergies" not in patient and "conditions" not in patient
-    me = next(r for r in rows if r["email"] == "admin@test.com")
-    assert client.put(f"/api/admin/users/{me['id']}", json={"disabled": True}).status_code == 400
-    assert client.put(f"/api/admin/users/{patient['id']}", json={"disabled": True}).get_json()["disabled"] is True
-    assert client.get("/api/admin/audit").get_json()["items"][0]["action"] == "disable"
-    assert client.get("/api/admin/stats").get_json()["users"] == 2
-
-
-def test_admin_edits_prices_and_interactions(client):
-    _make_admin(client)
-    p = pid(client, "Alpha")
-    r = client.put(f"/api/admin/products/{p}", json={"price": 1.5, "price_source": "Pharmacy survey"})
-    assert r.status_code == 200 and r.get_json()["price"] == 1.5 and r.get_json()["price_source"] == "Pharmacy survey"
-    assert client.put(f"/api/admin/products/{p}", json={"price": -1}).status_code == 400
-    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "strength": "500 mg",
-                                                   "form": "Tablet", "maker": "Maker Z", "price": 2}).get_json()
-    assert new["price_source"] == "Entered by admin"
-    ix = client.post("/api/admin/interactions", json={"generic_a": "Paracetamol", "generic_b": "Acyclovir",
-                                                      "severity": "moderate", "text": "Test", "source": "Admin review"})
-    assert ix.status_code == 201 and ix.get_json()["generic_a"] == "acyclovir"   # stored sorted, lower case
-    assert client.post("/api/admin/interactions", json={"generic_a": "a", "generic_b": "b", "severity": "safe",
-                                                        "text": "x", "source": "y"}).status_code == 400
-    r = check(client, "Alpha", "Epsi")["pairs"][0]
-    assert r["category"] == "moderate" and r["basis"] == "verified"
-    found = client.get("/api/admin/interactions?q=acyclovir+paracetamol").get_json()
-    assert found["total"] == 1 and found["items"][0]["text"] == "Test"
-    iid = ix.get_json()["id"]
-    assert client.delete(f"/api/admin/interactions/{iid}").status_code == 200
-    assert client.delete(f"/api/admin/products/{new['id']}").status_code == 200
-    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
-    assert "update:product" in actions and "create:interaction" in actions and "delete:product" in actions
-
-
-def test_data_reports_flow(client):
-    register(client)
-    p = pid(client, "Alpha")
-    assert client.post("/api/data-reports", json={"product_id": p, "message": ""}).status_code == 400
-    assert client.post("/api/data-reports", json={"product_id": p, "field": "price", "message": "Price is wrong"}).status_code == 201
-    client.post("/api/auth/logout")
-    _make_admin(client)
-    items = client.get("/api/admin/reports?status=open").get_json()["items"]
-    assert items[0]["product"]["brand"] == "Alpha"
-    r = client.put(f"/api/admin/reports/{items[0]['id']}", json={"status": "resolved", "admin_note": "Fixed"})
-    assert r.get_json()["status"] == "resolved"
-
-
 def test_brand_match_prefers_written_strength_and_oral_form(client):
     from app.models import Product, db
     with client.application.app_context():
@@ -1007,20 +938,6 @@ def test_demo_catalogue_is_labelled_and_removable(client):
     assert all(a["is_demo"] for a in alt["alternatives"])
     client.application.test_cli_runner().invoke(args=["demo-data", "remove"])
     assert client.get("/api/catalog?q=DEMO").get_json() == []
-
-
-def test_admin_import_and_demo_endpoints(client):
-    register(client, "admin@test.com")
-    client.application.test_cli_runner().invoke(args=["create-admin", "admin@test.com"])
-    data = {"source": "New dataset v1",
-            "products": (io.BytesIO(b"brand,generic,strength,form\nZeta,Ibuprofen,400 mg,Tablet\n"), "products.csv")}
-    r = client.post("/api/admin/import", data=data, content_type="multipart/form-data")
-    assert r.status_code == 200 and r.get_json()["imported"] == {"products": 1}
-    assert client.post("/api/admin/import", data={"source": ""}, content_type="multipart/form-data").status_code == 400
-    assert client.post("/api/admin/demo-data", json={"action": "load"}).get_json()["products"] == 12
-    st = client.get("/api/admin/data-status").get_json()
-    assert st["demo_products"] == 12 and "brand" in st["schemas"]["products"]["required"]
-    assert client.post("/api/admin/demo-data", json={"action": "remove"}).get_json()["products"] == 12
 
 
 # ---------- Reading prescriptions without a catalogue ----------
@@ -1280,36 +1197,6 @@ def test_label_food_mentions_quote_label_text():
     assert extra_checks.label_food_mentions({"found": False}) == []
 
 
-def test_admin_manages_limits_and_food(client):
-    register(client, "p@test.com")
-    assert client.get("/api/admin/limits").status_code == 403
-    assert client.post("/api/admin/food", json={}).status_code == 403
-    client.post("/api/auth/logout")
-    _make_admin(client)
-    lim = client.post("/api/admin/limits", json={"ingredient": "Paracetamol", "max_daily_mg": 1000, "source": "T"})
-    assert lim.status_code == 201 and lim.get_json()["ingredient"] == "paracetamol"
-    assert client.post("/api/admin/limits", json={"ingredient": "paracetamol", "max_daily_mg": 900,
-                                                  "source": "T"}).status_code == 400          # one per ingredient
-    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 0, "source": "T"}).status_code == 400
-    assert client.post("/api/admin/limits", json={"ingredient": "x", "max_daily_mg": 5}).status_code == 400  # no source
-    lid = lim.get_json()["id"]
-    assert client.put(f"/api/admin/limits/{lid}", json={"max_daily_mg": 800}).get_json()["max_daily_mg"] == 800
-    food = client.post("/api/admin/food", json={"ingredient": "Acyclovir", "food": "Test", "severity": "low",
-                                                "advice": "Test advice", "source": "T"})
-    assert food.status_code == 201
-    assert client.post("/api/admin/food", json={"ingredient": "a", "food": "b", "severity": "safe", "advice": "c",
-                                                "source": "d"}).status_code == 400
-    assert client.get("/api/admin/food?q=acy").get_json()["total"] == 1
-    assert client.delete(f"/api/admin/food/{food.get_json()['id']}").status_code == 200
-    up = client.post("/api/admin/import", data={"source": "Test", "limits": (io.BytesIO(
-        b"ingredient,max_daily_mg,source\nAcyclovir,100,Test\n"), "limits.csv")}, content_type="multipart/form-data")
-    assert up.status_code == 200 and up.get_json()["imported"] == {"limits": 1}
-    st = client.get("/api/admin/data-status").get_json()
-    assert st["limits"] == 2 and "food" in st["schemas"]
-    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
-    assert "create:dose limit" in actions and "update:dose limit" in actions and "delete:food interaction" in actions
-
-
 def test_pdf_reports_are_owner_only_and_not_cached(client, tmp_path):
     register(client)
     _import(client.application, tmp_path, limits=LIMITS_CSV, food=FOOD_CSV)
@@ -1333,25 +1220,35 @@ def test_pdf_text_is_safe_for_builtin_fonts():
     assert set(pdf.clean("প্যারা")) == {"?"}
 
 
+def test_site_text_is_public_and_admin_api_is_gone(client):
+    r = client.get("/api/content/faq").get_json()
+    assert r == {"key": "faq", "value": None, "updated": ""}
+    register(client)
+    for path in ("/api/admin/stats", "/api/admin/products", "/api/admin/medex-sync", "/api/admin/review/ingredients"):
+        assert client.get(path).status_code == 404
+    assert client.post("/api/data-reports", json={"message": "x"}).status_code in (404, 405)   # route gone
+
+
 def test_price_history_keeps_every_price_with_source(client):
     register(client, "p@test.com")
     alpha = pid(client, "Alpha")
     h = client.get(f"/api/prices/history/{alpha}").get_json()
     assert len(h["items"]) == 1 and h["items"][0]["unit_price"] == 1.2 and h["items"][0]["source"] == "Test list"
     assert h["items"][0]["date"] == "2026-11-01"
-    client.post("/api/auth/logout")
-    _make_admin(client)
-    assert client.put(f"/api/admin/products/{alpha}", json={"package": "Unit Price: ৳ 1.50,", "price": 1.5,
-                                                            "price_source": "Test list 2"}).status_code == 200
-    client.put(f"/api/admin/products/{alpha}", json={"brand": "Alpha"})        # no price change: no new row
+    from app import pricing
+    from app.models import PriceRecord, Product, db
+    with client.application.app_context():                     # a price change (e.g. the MedEx sync) adds a row
+        p = db.session.get(Product, alpha)
+        p.package, p.price, p.price_source, p.price_updated = "Unit Price: ৳ 1.50,", 1.5, "Test list 2", "2026-12-01"
+        assert pricing.record_price(p) is not None
+        assert pricing.record_price(p) is None                  # nothing changed: no new row
+        db.session.commit()
     items = client.get(f"/api/prices/history/{alpha}").get_json()["items"]
     assert [i["unit_price"] for i in items] == [1.5, 1.2] and items[0]["source"] == "Test list 2"
-    new = client.post("/api/admin/products", json={"brand": "Zeta", "generic": "Paracetamol", "package": "Unit Price: ৳ 2.00,"})
-    assert len(client.get(f"/api/prices/history/{new.get_json()['id']}").get_json()["items"]) == 1
-    assert client.delete(f"/api/admin/products/{new.get_json()['id']}").status_code == 200
-    from app.models import PriceRecord
     with client.application.app_context():
-        assert PriceRecord.query.filter_by(product_id=new.get_json()["id"]).count() == 0
+        pricing.delete_history([alpha])
+        db.session.commit()
+        assert PriceRecord.query.filter_by(product_id=alpha).count() == 0
     assert client.get("/api/prices/history/99999").status_code == 404
 
 
@@ -1370,28 +1267,6 @@ def test_rate_limit_on_writes(client, monkeypatch):
     assert r.status_code == 429 and r.headers["Retry-After"] == "40"
     assert client.get("/api/health").status_code != 429
     client.application.config["RATELIMIT_ENABLED"] = False
-
-
-def test_admin_edits_site_text(client):
-    assert client.get("/api/content/faq").get_json()["value"] is None          # built-in text until edited
-    register(client, "p@test.com")
-    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": "A"}]}).status_code == 403
-    client.post("/api/auth/logout")
-    _make_admin(client)
-    assert client.put("/api/admin/content/faq", json={"value": [{"q": "Q", "a": ""}]}).status_code == 400
-    assert client.put("/api/admin/content/faq", json={"value": []}).status_code == 400
-    assert client.put("/api/admin/content/about", json={"value": ["x" * 1501]}).status_code == 400
-    assert client.put("/api/admin/content/faq", json={"value": [{"q": " Q1 ", "a": "A1"}]}).status_code == 200
-    assert client.put("/api/admin/content/about", json={"value": ["Para 1", "Para 2"]}).status_code == 200
-    client.post("/api/auth/logout")
-    assert client.get("/api/content/faq").get_json()["value"] == [{"q": "Q1", "a": "A1"}]     # public, no login
-    assert client.get("/api/content/about").get_json()["value"] == ["Para 1", "Para 2"]
-    assert client.get("/api/content/other").status_code == 404
-    client.post("/api/auth/login", json={"email": "admin@test.com", "password": "secret123"})
-    assert client.delete("/api/admin/content/faq").status_code == 200
-    assert client.get("/api/content/faq").get_json()["value"] is None
-    actions = [a["action"] + ":" + a["entity"] for a in client.get("/api/admin/audit").get_json()["items"]]
-    assert "update:site text" in actions and "reset:site text" in actions
 
 
 def test_generated_docs_match_the_code(client):

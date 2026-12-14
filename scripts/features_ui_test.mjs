@@ -1,13 +1,12 @@
-// Browser test for: server-made PDF reports, price history, admin site text (FAQ / About) and rate limiting.
+// Browser test for: server-made PDF reports, price history, the FAQ on the home page and rate limiting.
 // Run against a test server on a COPY of the database (it creates accounts and changes a demo price):
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs
-// Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
+// Env: BASE, TEST_DB_URL, CHROME_PATH, PYTHON, OUT_DIR.
 import puppeteer from "puppeteer-core";
 import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -93,50 +92,9 @@ check("price history lists the current price with its source", t.includes("Curre
 await api("DELETE", "/user", { password: "Featuretest123" });
 await api("POST", "/auth/logout");
 
-// ---- admin: edit the FAQ, change a price, check the public page and the history ----
-const ADMIN = `featadmin${stamp}@medisafe.test`;
-await signup(p, { name: "Feature Admin", email: ADMIN, password: "Featuretest123" });
-execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
-  { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-await p.goto(BASE + "/admin/", { waitUntil: "networkidle0" });
-await clickText("Quality");
-await sleep(300);
-check("admin menu has Site text", await clickText("Site text", "a"));
-await waitText("Edit the FAQ");
-await waitText("Question 1");
-await clickText("Add question");
-const q = `Browser test question ${stamp}?`;
-await p.evaluate((qq) => {
-  const set = (el, v) => { const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); };
-  const items = [...document.querySelectorAll("ol > li")];
-  const last = items[items.length - 1];
-  set(last.querySelector("input"), qq);
-  set(last.querySelector("textarea"), "Browser test answer.");
-}, q);
-await clickText("Save");
-await waitText("Edited text, last saved");
-check("FAQ saved", true);
+// ---- site text: the FAQ on the home page is the built-in text (the admin editor was removed) ----
 await p.goto(BASE + "/#faq", { waitUntil: "networkidle0" });
-await waitText(q, 15000).catch(() => {});
-check("home page shows the edited FAQ", (await text()).includes(q));
-
-const before = (await api("GET", `/prices/history/${prod.id}`)).body.items.length;
-const newPrice = 5 + (stamp % 400) / 100;            // differs on every run, so a history row is always added
-await api("PUT", `/admin/products/${prod.id}`, { package: `Unit Price: ৳ ${newPrice.toFixed(2)},`, price: newPrice, price_source: "Browser test price" });
-const hist = (await api("GET", `/prices/history/${prod.id}`)).body.items;
-check("admin price change adds a history row", hist.length === before + 1 && hist[0].source === "Browser test price" && hist[0].unit_price === Number(newPrice.toFixed(2)), JSON.stringify(hist.slice(0, 2)));
-
-await p.goto(BASE + "/admin/content/", { waitUntil: "networkidle0" });
-await waitText("Use built-in text");
-await clickText("Use built-in text");
-await sleep(300);
-await p.evaluate(() => [...document.querySelectorAll("dialog[open] button")].find((n) => n.innerText.includes("Use built-in text"))?.click());
-await waitText("Showing the built-in text");
-check("FAQ reset to the built-in text", true);
-const audit = (await api("GET", "/admin/audit")).body.items.map((a) => `${a.action}:${a.entity}`);
-check("audit log records the site text changes", audit.includes("update:site text") && audit.includes("reset:site text"));
-await p.screenshot({ path: OUT + "admin-site-text.png", fullPage: true });
+check("home page shows the FAQ", /frequently asked|FAQ/i.test(await text()));
 
 check("no page errors or 5xx", errs.length === 0, errs.join(" | "));
 console.log(`\n${ok} passed, ${fail} failed`);

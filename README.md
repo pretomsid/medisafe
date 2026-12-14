@@ -25,7 +25,6 @@ starting, stopping or switching a medicine.
 |---|---|
 | Public | Landing, Features, How it works, About, Log in, Register, Forgot / reset password |
 | Patient | Dashboard, Upload prescription, Review, My prescriptions, Prescription detail, Prescription report (PDF download), My medicines, Medicine search, Medicine information, Medicine detail (with price history), Alternative medicine, Price checker, Interaction checker, Safety report (PDF download), Today's schedule, Reminders, Notifications, Medical history, Assistant, Profile (photo, health history), Settings |
-| Admin | Overview & statistics, Users, Medicines & prices, Manufacturers, Generics, Interaction records, Daily dose limits & food, Data import, Reported issues, Data sources & AI, Site text (FAQ / About), Audit log |
 
 ### Safety rules built into the code
 
@@ -71,12 +70,11 @@ medisafe/
 │   ├── app/(public)/         landing, features, how-it-works, about
 │   ├── app/(auth)/           login, register, forgot/reset password
 │   ├── app/app/              patient pages (dashboard, upload, review, prescriptions, …)
-│   ├── app/admin/            admin pages
 │   ├── components/ui/        design system: Button, Card, fields, Alert, Badge, Modal, Toast, Tabs, …
-│   ├── components/…          layout, medicine, prescription, schedule, admin, marketing
+│   ├── components/…          layout, medicine, prescription, schedule, marketing
 │   └── lib/                  api client, types, hooks, i18n (English/বাংলা labels), OCR helper
 ├── backend/
-│   ├── app/                  Flask: auth, routes, prescriptions, schedule, interactions, admin, safety, seed
+│   ├── app/                  Flask: auth, routes, prescriptions, schedule, interactions, safety, seed, site_content
 │   │   ├── rx_parse.py       conservative prescription text parsing
 │   │   └── ai/               prescription reader, catalogue text matching, Model 1/2 adapters, live APIs
 │   ├── instance/medisafe.db  pre-seeded SQLite database
@@ -119,14 +117,8 @@ and open http://localhost:3000. Next.js proxies `/api/*` to Flask (`BACKEND_URL`
 The bundled database includes one demo patient with sample allergies and conditions:
 `demo@medisafe.test` / `Medisafe123`. Change or delete it before any real use.
 
-### Make yourself an admin
-
-Register in the app, then run:
-
-```bash
-cd backend
-python -m flask --app run create-admin you@example.com
-```
+The admin panel was removed on 2026-12-15. Catalogue data, prices and safety records come from the import
+commands and the MedEx sync (`flask --app run sync-medex`, see `docs/MEDEX_INTEGRATION.md`).
 
 ---
 
@@ -139,7 +131,7 @@ python -m flask --app run create-admin you@example.com
 
 - **Schema changes are applied automatically** when the app starts. New tables are created and new columns are
   added (`backend/app/__init__.py`), so pulling new code and restarting is enough.
-- **Load a dataset** (CSV schemas in `docs/AI_INTEGRATION.md`; also available in the admin panel at *Catalogue → Data import*):
+- **Load a dataset** (CSV schemas in `docs/AI_INTEGRATION.md`):
   ```bash
   python -m flask --app run import-catalog --products products.csv --generics generics.csv --interactions interactions.csv \n      --limits limits.csv --food food.csv --source "Dataset v1"
   ```
@@ -153,10 +145,10 @@ python -m flask --app run create-admin you@example.com
 
 | Information | Where it comes from now |
 |---|---|
-| Brands, prices, manufacturers | Imported dataset or admin entries; until then the DEMO catalogue |
+| Brands, prices, manufacturers | Imported dataset and the MedEx sync; until then the DEMO catalogue |
 | Uses, side effects, warnings | Imported monographs if present, otherwise the live U.S. FDA label (OpenFDA), labelled as such |
-| Interactions | Duplicate-ingredient and same-class rules, verified records (imported or admin-entered), live DDInter and OpenFDA |
-| Maximum daily doses, food and drink | Imported or admin-entered records with their source; food sentences from the FDA label are quoted on Medicine information |
+| Interactions | Duplicate-ingredient and same-class rules, verified records (imported), live DDInter and OpenFDA |
+| Maximum daily doses, food and drink | Imported records with their source; food sentences from the FDA label are quoted on Medicine information |
 | Allergy and condition warnings | Your profile, matched against ingredients and monograph text |
 
 ## Environment variables
@@ -195,10 +187,10 @@ BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node safety_ui_tes
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node features_ui_test.mjs         # 12 steps (run after price_ui_test: it changes a demo price)
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs                # WCAG 2.1 AA check of 28 pages (axe-core)
 BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node bangla_ui_test.mjs           # every page in Bangla; lists English left on screen
-BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node knowledge_ui_test.mjs        # real catalogue + DDInter labels, admin data review
+BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node knowledge_ui_test.mjs        # real catalogue + DDInter labels
 ```
 
-**Live site check** (safe for production: one throwaway account, deleted at the end; no admin or catalogue needed):
+**Live site check** (safe for production: one throwaway account, deleted at the end; no special rights or catalogue needed):
 
 ```bash
 BASE=https://medisafe-portal.vercel.app node scripts/live_test.mjs
@@ -206,12 +198,11 @@ BASE=https://medisafe-portal.vercel.app node scripts/live_test.mjs
 
 Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots go to `test-output/`.
 
-The pytest suite covers auth, password reset, ownership (another user's data returns 404), admin access
-(patients get 403), upload validation, prescription parsing and confirmation, cost estimates with missing
+The pytest suite covers auth, password reset, ownership (another user's data returns 404), the removed admin API
+(404), upload validation, prescription parsing and confirmation, cost estimates with missing
 data, schedules and dose logs, interaction grading (including "model never
-overrides verified"), allergy/condition screening, admin catalogue/price/interaction edits with audit
-logging, account deletion, static file serving, PDF reports (owner only, not cached), price history,
-rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` match the code.
+overrides verified"), allergy/condition screening, the MedEx catalogue sync, account deletion, static file serving, PDF reports (owner only, not cached), price history,
+rate limiting, and that `docs/schema.sql` and `docs/API.md` match the code.
 
 ---
 
@@ -226,10 +217,10 @@ rate limiting, site text editing, and that `docs/schema.sql` and `docs/API.md` m
 | Interaction checker and safety report | Works: duplicate and same-class rules, allergies/conditions, verified records, live DDInter/OpenFDA (needs internet). Daily-dose and food checks work once limits/food records are imported or entered (none are bundled). |
 | Schedule, dose tracking, reminders | Works. Reminders appear in the bell; browser notifications only while MediSafe is open in a tab (no push server). |
 | PDF reports | Downloaded as real PDFs made on the server (prescription report and safety report). Printing still works too. The built-in PDF fonts are Latin-only, so Bangla text in a PDF shows as "?" (the on-screen report shows it correctly). |
-| Price history | Every listed price is kept with its source and date (imports, demo data and admin edits) and shown on the medicine page |
-| Site text | Admins edit the FAQ and the About text under *Quality → Site text*; the built-in text is used until then |
+| Price history | Every listed price is kept with its source and date (imports, demo data and the MedEx sync) and shown on the medicine page |
+| Site text | The FAQ and About text are built in; text saved earlier through the (removed) admin panel is still shown |
 | Password reset email | Needs SMTP settings; otherwise the link is written to the server log |
-| Bangla | The whole site (public pages, patient app, admin panel, messages and errors) switches to বাংলা with the button in the top bar or in Settings; the choice is saved in the browser. About 1,500 hand-written translations live in `web/lib/bn.ts`. Medicine names, monographs, label text, AI answers and user-entered text stay as written, and PDF reports stay in English. |
+| Bangla | The whole site (public pages, patient app, messages and errors) switches to বাংলা with the button in the top bar or in Settings; the choice is saved in the browser. About 1,500 hand-written translations live in `web/lib/bn.ts`. Medicine names, monographs, label text, AI answers and user-entered text stay as written, and PDF reports stay in English. |
 | Medicine assistant | Needs `GEMINI_API_KEY` (free); without one it shows only facts from your records and labels |
 | AI models (interaction risk, name recognition) | Not connected: awaiting the new MediSafe models |
 
@@ -253,9 +244,8 @@ BDDrugBank is CC BY 4.0 but derived from medex.com.bd, so its label text is flag
 refuses a production database without `--licence-reviewed`. Details: [`docs/FREE_FIRST_DATA_REPORT.md`](docs/FREE_FIRST_DATA_REPORT.md).
 
 Data licences: BDDrugBank CC BY 4.0 (MedEx-derived, under review); HF dataset CC-BY-2.0; DDInter 2.0 CC BY-NC-SA 4.0 (non-commercial). Listed prices from the dataset
-have no date and are labelled as possibly outdated. No product is shown as registry-verified unless an admin checked
-the DGDA registry and recorded the reference. Admins review uncertain ingredient matches, duplicates, prices and
-verification under *Catalogue → Data sources & review*. Full results: [`docs/PRIORITY_1_FINAL_REPORT.md`](docs/PRIORITY_1_FINAL_REPORT.md).
+have no date and are labelled as possibly outdated. No product is shown as registry-verified unless the DGDA
+registry was checked and the reference recorded. Uncertain ingredient matches are not used until they are checked. Full results: [`docs/PRIORITY_1_FINAL_REPORT.md`](docs/PRIORITY_1_FINAL_REPORT.md).
 
 ## Deploying to Vercel
 
@@ -278,8 +268,8 @@ Check the first preview deployment: open a page under `/app/` and make sure the 
   password-reset tokens; the reset response never reveals whether an account exists.
 - Session cookies are `HttpOnly` and `SameSite=Lax` (`Secure` when configured). There's no hardcoded
   secret: production uses `SECRET_KEY`.
-- Every patient query is filtered by the logged-in user. Admin endpoints require the admin role, and every
-  admin change is written to an audit log. Admins see account details, not health records.
+- Every patient query is filtered by the logged-in user. There is no admin panel or admin API (removed
+  2026-12-15), so no account can browse other users' data through the website.
 - Uploads are limited to PDF/JPG/PNG up to 10 MB and verified by file signature. They're stored privately
   and served only to the owner with `no-store` caching.
 - Per-minute rate limits on sign-in (20), AI reading (10), uploads (15), reports and price estimates (20) and

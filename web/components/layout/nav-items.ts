@@ -1,7 +1,5 @@
 import {
-  ArrowLeftRight, LayoutDashboard, Upload, FileText, Pill, Search, Scale, ShieldAlert, CalendarClock, BellRing,
-  History, ClipboardList, Bot, Users, Database, Building2, Tags, Activity, Flag, BarChart3, ShieldCheck,
-  FileUp, Bell, Gauge, PenLine, ClipboardCheck, type LucideIcon,
+  ArrowLeftRight, LayoutDashboard, Upload, FileText, Pill, Search, Scale, CalendarClock, BellRing, History, ClipboardList, Bot, Building2, Bell, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; description?: string };
@@ -36,32 +34,4 @@ export const PATIENT_MENUS: NavMenu[] = [
   // cover it. It stays reachable from medicine, prescription and dashboard buttons.
   { label: "Safety", icon: ClipboardList, href: "/app/safety-report/" },
   { label: "Assistant", icon: Bot, href: "/app/assistant/" },
-];
-
-export const ADMIN_MENUS: NavMenu[] = [
-  { label: "Overview", icon: BarChart3, href: "/admin/" },
-  {
-    label: "Catalogue", icon: Database, items: [
-      { href: "/admin/medicines/", label: "Medicines & prices", icon: Database, description: "Brands, strengths, prices" },
-      { href: "/admin/manufacturers/", label: "Manufacturers", icon: Building2, description: "Companies and renames" },
-      { href: "/admin/generics/", label: "Generics", icon: Tags, description: "Ingredients and monographs" },
-      { href: "/admin/import/", label: "Data import", icon: FileUp, description: "Load the new dataset (CSV)" },
-      { href: "/admin/data-review/", label: "Data sources & review", icon: ClipboardCheck, description: "Imports, matches, duplicates, verification" },
-    ],
-  },
-  {
-    label: "Safety data", icon: ShieldAlert, items: [
-      { href: "/admin/interactions/", label: "Interaction records", icon: ShieldAlert, description: "Verified drug pairs" },
-      { href: "/admin/safety/", label: "Doses & food", icon: Gauge, description: "Max daily doses, food and drink" },
-    ],
-  },
-  { label: "Users", icon: Users, href: "/admin/users/" },
-  {
-    label: "Quality", icon: ShieldCheck, items: [
-      { href: "/admin/reports/", label: "Reported issues", icon: Flag, description: "Patients' corrections" },
-      { href: "/admin/sources/", label: "Data sources & AI", icon: ShieldCheck, description: "What's connected" },
-      { href: "/admin/content/", label: "Site text", icon: PenLine, description: "FAQ and About page" },
-      { href: "/admin/activity/", label: "Audit log", icon: Activity, description: "Every admin change" },
-    ],
-  },
 ];

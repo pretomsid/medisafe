@@ -43,7 +43,7 @@ MedEx brand id, so a product maps to its page without searching.
 | `service.py` | `quote()`, `candidates()`, cache, `liquid_cost()` |
 | `sync.py` | hybrid catalogue sync: verified updates, new medicines, run reports (see below) |
 
-The cost calculator (`app/prices.py`) and the catalogue sync (`sync.py`, CLI, admin, cron) call it. The prescription reader is unchanged.
+The cost calculator (`app/prices.py`) and the catalogue sync (`sync.py`, CLI, cron) call it. The prescription reader is unchanged.
 
 ### Matching
 - A MedEx page is used for a product only if brand, strength and dosage form agree, plus generic and manufacturer
@@ -103,7 +103,6 @@ flask --app run sync-medex --limit 20                      # apply
 flask --app run sync-medex --limit 0 --new-ids 31015,31016 # add new medicines by MedEx brand id
 ```
 
-Admin panel: Data sources & AI > MedEx catalogue sync (dry run or apply, up to 25 medicines; recent runs).
 
 Schedule: `vercel.json` calls `/api/cron/medex-sync` daily at 03:30 Bangladesh time. It does nothing unless
 `MEDEX_SYNC_ENABLED=1` is set, and it needs Vercel's `CRON_SECRET`. `MEDEX_SYNC_BATCH` (default 10, max 50)
@@ -113,8 +112,8 @@ accepts (the allow-listing request of 2026-12-06): about 100 automated page view
 Counts before any live run (local copy of the catalogue, no requests sent): 46,437 original records (24,725
 BDDrugBank + 21,712 HF; in production the HF rows that duplicate a BDDrugBank row are superseded and not synced),
 every one with a known MedEx brand id; 1 id in the CC-BY id table is not yet in the catalogue. Matched, updated,
-unmatched, new and failed counts come from a live run and are shown per run in the admin panel and the CLI.
+unmatched, new and failed counts come from a live run and are printed by the CLI and saved per run in the `sync_run` table.
 
 Tests: `backend/tests/test_medex_sync.py` (fixtures, no live requests): verified update with history, not found,
 new medicine and duplicates, incomplete and suspicious data, wrong medicine, network failure and CAPTCHA, no consent,
-dry run, dataset files unchanged, resume, unexpected error, admin, schedule and CLI.
+dry run, dataset files unchanged, resume, unexpected error, schedule and CLI.

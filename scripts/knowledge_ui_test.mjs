@@ -1,5 +1,5 @@
 // Browser test for the Priority 1 knowledge base: real catalogue products with ingredients, provenance and price
-// labels, ingredient-level interaction results from local DDInter 2.0 records, and the admin data-review page.
+// labels, ingredient-level interaction results from local DDInter 2.0 records, (the admin data-review page was removed).
 // Needs the HF catalogue and DDInter data imported (flask import-hf-catalog / import-ddinter). Run on a COPY:
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node knowledge_ui_test.mjs
 import puppeteer from "puppeteer-core";
@@ -7,7 +7,6 @@ import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -89,36 +88,6 @@ try {
   await api("DELETE", "/user", { password: "Kbtester12345" });
 }
 
-// ---- admin data review ----
-const ADMIN = `kbadmin${stamp}@medisafe.test`;
-await signup(p, { name: "KB Admin", email: ADMIN, password: "Kbtester12345" });
-execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
-  { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-await step("admin data review", async () => {
-  await p.goto(BASE + "/admin/", { waitUntil: "networkidle0" });
-  await clickText("Catalogue");
-  await sleep(300);
-  check("admin menu has Data sources & review", await clickText("Data sources & review", "a"));
-  await waitText("Data sources & review");
-  await waitText("Imported", 30000);
-  let t = await text();
-  check("sources tab: BDDrugBank primary, HF supplementary, DDInter, Oushodh disabled", t.includes("Primary catalogue") && t.includes("Supplementary") && t.includes("interaction records") && t.includes("Disabled"), t.slice(0, 800));
-  await clickText("Import history", "[role=tab]");
-  await waitText("hf_catalog".replace("hf_catalog", "Hugging Face"), 20000);
-  check("import history lists the runs", (await text()).includes("DDInter 2.0"));
-  await clickText("Ingredient matches", "[role=tab]");
-  await waitText("Accept…", 20000);
-  await p.waitForFunction(() => !document.body.innerText.includes("Potential matches (…)"), { timeout: 20000 });
-  t = await text();
-  check("ingredient review queue lists candidates", /suggested ddinter drug/i.test(t) && /Flucloxacillin Sodium/.test(t), t.slice(0, 800));
-  await clickText("Duplicates", "[role=tab]");
-  await waitText("groups of products share", 20000);
-  check("duplicates tab", true);
-  await clickText("Verification", "[role=tab]");
-  await waitText("Set status", 20000);
-  check("verification tab", true);
-  await p.screenshot({ path: OUT + "admin-data-review.png", fullPage: true });
-});
 check("no page errors or 5xx", errs.length === 0, errs.join(" | "));
 console.log(`\n${ok} passed, ${fail} failed`);
 await b.close();

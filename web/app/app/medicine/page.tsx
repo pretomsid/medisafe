@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Building2, Flag, FlaskConical, Pill, Plus, Scale, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Building2, FlaskConical, Pill, Plus, Scale, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
-import { ReportIssueModal } from "@/components/medicine/report-issue-modal";
 import { Card } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DemoBadge, DemoBanner, Disclaimer, EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
@@ -35,7 +34,6 @@ function Detail() {
   const info = useApi<MedicineInfo>(needLabel && first ? `/medicine-info?name=${encodeURIComponent(first)}` : null);
   const [tab, setTab] = useState<Tab>("overview");
   const [adding, setAdding] = useState(false);
-  const [reporting, setReporting] = useState(false);
 
   if (!id) return <EmptyState icon={Pill} title="No medicine selected" action={<ButtonLink href="/app/search/">Search medicines</ButtonLink>} />;
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
@@ -75,7 +73,6 @@ function Detail() {
           </div>
           <div className="flex flex-col justify-center gap-2">
             <ButtonLink href={`/app/interactions/?add=${encodeURIComponent(m.brand)}`} variant="ghost" size="sm"><ShieldAlert className="size-4" /> Check interactions</ButtonLink>
-            <Button variant="ghost" size="sm" className="text-slate-500" onClick={() => setReporting(true)}><Flag className="size-4" /> Report an issue</Button>
           </div>
         </div>
       </PageHeader>
@@ -141,7 +138,6 @@ function Detail() {
         </div>
       </Card>
 
-      {reporting && <ReportIssueModal productId={m.id} name={m.brand} onClose={() => setReporting(false)} />}
       {adding && (
         <MedicineFormModal open onClose={() => setAdding(false)}
           initial={{ name: m.brand, ingredient: m.generic, strength: m.strength }} />

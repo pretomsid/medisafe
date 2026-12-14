@@ -3,7 +3,7 @@ import { ReminderRunner } from "@/components/schedule/reminder-runner";
 
 export default function PatientLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AppShell variant="patient">
+    <AppShell>
       <ReminderRunner />
       {children}
     </AppShell>

@@ -1,4 +1,4 @@
-// Bangla UI check: switches the site to বাংলা and visits the public, patient and admin pages. For each page it
+// Bangla UI check: switches the site to বাংলা and visits the public and patient pages. For each page it
 // lists English text that is still showing (not in the dictionary), checks for page/console errors, and that
 // switching back to English restores the original text. Medicine content (translate="no") is ignored.
 // Run against a test server on a COPY of the database (it creates accounts):
@@ -9,7 +9,6 @@ import { signup } from "./signup.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -113,18 +112,6 @@ await sleep(800);
 const t = await p.evaluate(() => document.body.innerText);
 check("English restored after switching back", t.includes("Today's medicine schedule") && !/আজকের ওষুধের সময়সূচি/.test(t));
 await api("DELETE", "/user", { password: "Banglatest123" });
-
-// ---- admin (in Bangla) ----
-await p.evaluate(() => localStorage.setItem("medisafe.lang", "bn"));
-const ADMIN = `banglaadmin${stamp}@medisafe.test`;
-await signup(p, { name: "Bangla Admin", email: ADMIN, password: "Banglatest123" });
-execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
-  { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-for (const [u, l] of [["/admin/", "Admin overview"], ["/admin/medicines/", "Admin medicines"], ["/admin/generics/", "Admin generics"],
-  ["/admin/import/", "Admin import"], ["/admin/interactions/", "Admin interactions"], ["/admin/safety/", "Admin doses & food"],
-  ["/admin/users/", "Admin users"], ["/admin/reports/", "Admin reports"], ["/admin/sources/", "Admin sources"],
-  ["/admin/content/", "Admin site text"], ["/admin/data-review/", "Admin data review"], ["/admin/activity/", "Admin audit log"]]) await visit(u, l);
-await p.evaluate(() => localStorage.removeItem("medisafe.lang"));
 
 fs.writeFileSync(OUT + "leftover-english.json", JSON.stringify(leftovers, null, 2));
 const total = Object.values(leftovers).reduce((n, l) => n + l.length, 0);

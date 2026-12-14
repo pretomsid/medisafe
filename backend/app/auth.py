@@ -31,18 +31,6 @@ def login_required(fn):
     return wrapper
 
 
-def admin_required(fn):
-    """Logged in AND role == admin. Patients get 403, never admin data."""
-    @wraps(fn)
-    @login_required
-    def wrapper(*args, **kwargs):
-        if (g.user.role or "patient") != "admin":
-            return jsonify(error="Admin access required"), 403
-        return fn(*args, **kwargs)
-    wrapper.auth = "admin"
-    return wrapper
-
-
 def error(msg, code=400):
     return jsonify(error=msg), code
 

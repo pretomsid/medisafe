@@ -1,4 +1,4 @@
-// Accessibility check (WCAG 2.1 A + AA rules, axe-core) on the public, patient and admin pages, plus a keyboard check.
+// Accessibility check (WCAG 2.1 A + AA rules, axe-core) on the public and patient pages, plus a keyboard check.
 // Run against a test server on a COPY of the database (it creates accounts):
 //   BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node a11y_test.mjs
 // Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR.
@@ -8,7 +8,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://127.0.0.1:5002";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -81,14 +80,6 @@ const focus = await p.evaluate(() => {
 check("first Tab focuses a visible element", !!focus && focus.ring, JSON.stringify(focus));
 await api("DELETE", "/user", { password: "A11ytest123" });
 await api("POST", "/auth/logout");
-
-// ---- admin pages ----
-const ADMIN = `a11yadmin${stamp}@medisafe.test`;
-await signup(p, { name: "A11y Admin", email: ADMIN, password: "A11ytest123" });
-execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", ADMIN],
-  { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-for (const [u, l] of [["/admin/", "Admin overview"], ["/admin/medicines/", "Admin medicines"], ["/admin/safety/", "Admin doses & food"],
-  ["/admin/content/", "Admin site text"], ["/admin/data-review/", "Admin data review"], ["/admin/users/", "Admin users"], ["/admin/activity/", "Admin audit log"]]) await audit(u, l);
 
 fs.writeFileSync(OUT + "a11y-report.json", JSON.stringify(report, null, 2));
 console.log(`\n${ok} passed, ${fail} failed (details: ${OUT}a11y-report.json)`);

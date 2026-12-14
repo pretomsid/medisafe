@@ -42,7 +42,7 @@ export default function About() {
           <ul className="mt-8 grid gap-4 sm:grid-cols-2">
             {[
               "Only you can see your profile, prescriptions and medicine list.",
-              "Admins manage the medicine catalogue and can see account emails, but not your health records.",
+              "MediSafe has no admin screen: your health records are not shown to anyone else on the website.",
               "Uploaded files are checked by content and stored privately, never at a public URL.",
               "Health details in your profile are optional. Leave out anything you don't want to share.",
               "Prescriptions are read on MediSafe's own server (OCRia-nano-1). Only if that fails and the handwriting reader is turned on, the image is sent to LlamaIndex (OCRia-1) to be read; they delete it after 48 hours.",

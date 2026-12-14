@@ -27,7 +27,6 @@ The previous datasets (MedEx/DGDA catalogue and monographs, DDInter 2.0 download
 | `python -m flask --app run import-catalog --products … --generics … --interactions … --source "…"` | Loads the new dataset (CSV schemas in `app/seed.py` and `docs/AI_INTEGRATION.md`) |
 | `python -m flask --app run demo-data load` / `demo-data remove` | Loads or removes the fictional demo catalogue |
 | `python -m flask --app run clear-legacy-data --yes` | Deletes all catalogue, monograph and interaction rows. User data is kept. |
-| `python -m flask --app run create-admin you@example.com` | Gives an existing account the admin role |
 | `python -m flask --app run check-live-apis` | Shows the status of the live DDInter / OpenFDA / RxNav / DailyMed integrations |
 
 New models plug in through `interactions.set_predictor`, `ai.text_match.set_recogniser` and `ai.MODELS`
@@ -39,7 +38,7 @@ New models plug in through `interactions.set_predictor`, `ai.text_match.set_reco
 |---|---|
 | `app/__init__.py` | App factory, blueprint registration, automatic new columns, frontend serving |
 | `app/models.py` | SQLAlchemy models |
-| `app/auth.py` | Register, login, logout, password change and reset, `login_required` / `admin_required` |
+| `app/auth.py` | Register, login, logout, password change and reset, `login_required` |
 | `app/routes.py` | Profile and photo, records and uploads, medicines, catalogue, alternatives, medicine info, notifications |
 | `app/prescriptions.py` | Review drafts, confirmed prescriptions, cost estimate, report, dashboard |
 | `app/schedule.py` | Daily schedule, dose logs, reminders and reminder notifications |
@@ -47,7 +46,7 @@ New models plug in through `interactions.set_predictor`, `ai.text_match.set_reco
 | `app/safety.py` | Allergy and condition screening |
 | `app/assistant.py` | Medicine assistant (Gemini, grounded in records and labels) |
 | `app/ai/gemini.py` | Gemini REST client with automatic model choice |
-| `app/admin.py` | Admin API, data import, demo data, audit log |
+| `app/site_content.py` | Public site text (FAQ / About) and the scheduled MedEx sync endpoint |
 | `app/seed.py` | CSV import pipeline, legacy clean-up, demo catalogue |
 | `app/pricing.py` | Package price parsing for per-unit comparison |
 | `app/rx_parse.py` | Conservative parsing of `1+0+1`, durations and meal timing |

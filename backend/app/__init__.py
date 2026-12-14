@@ -55,21 +55,19 @@ def create_app(config=Config):
     app.config.from_object(config)
     db.init_app(app)
 
-    from . import admin, assistant, auth, interactions, prescriptions, prices, routes, schedule, seed
+    from . import assistant, auth, interactions, prescriptions, prices, routes, schedule, seed, site_content
     app.register_blueprint(auth.bp)
     app.register_blueprint(routes.bp)
     app.register_blueprint(interactions.bp)
     app.register_blueprint(prescriptions.bp)
     app.register_blueprint(schedule.bp)
-    app.register_blueprint(admin.bp)
-    app.register_blueprint(admin.public)
+    app.register_blueprint(site_content.public)
     app.register_blueprint(assistant.bp)
     app.register_blueprint(prices.bp)
     from . import knowledge
     app.register_blueprint(knowledge.bp)
     from . import ratelimit
     app.before_request(ratelimit.check)
-    app.cli.add_command(admin.create_admin_command)
     app.cli.add_command(auth.confirm_registration_command)
     app.cli.add_command(seed.import_catalog_command)
     app.cli.add_command(seed.clear_legacy_data_command)

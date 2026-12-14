@@ -4,13 +4,12 @@
 //   cp backend/instance/medisafe.db /tmp/test.db
 //   DATABASE_URL=sqlite:////tmp/test.db PORT=5002 python backend/run.py          (keep it running; log goes to server.log)
 //   cd scripts && npm install && BASE=http://127.0.0.1:5002 TEST_DB_URL=sqlite:////tmp/test.db node ui_test.mjs server.log
-// Env: BASE, TEST_DB_URL (for the create-admin CLI step), CHROME_PATH, PYTHON, OUT_DIR. Arg 1: the server's log file
+// Env: BASE, TEST_DB_URL (for the confirm-registration CLI step), CHROME_PATH, PYTHON, OUT_DIR. Arg 1: the server's log file
 // (used to read the password-reset link). Live OpenFDA/DDInter steps need internet.
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
 
 const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
@@ -39,7 +38,8 @@ function watch(p) {
   p.on("response", (r) => {
     const u = r.url();
     if (r.status() >= 500) problems.push(`[${step}] ${r.status()} ${u}`);
-    if (r.status() === 404 && !u.includes("/api/")) problems.push(`[${step}] 404 ${u}`);
+    const expected404 = ["/does-not-exist/", "/admin/"].some((x) => new URL(u).pathname === x);   // pages the tests open on purpose
+    if (r.status() === 404 && !u.includes("/api/") && !expected404) problems.push(`[${step}] 404 ${u}`);
   });
 }
 watch(page);
@@ -350,12 +350,6 @@ await t("add medicine to my list from detail page", async () => {
   expect(tx.includes("added to your medicines") || tx.includes("Saved, with something to check"), "no confirmation");
   if (tx.includes("Got it")) await click("Got it");
 });
-await t("report an issue on a medicine", async () => {
-  await click("Report an issue");
-  await (await page.$("dialog textarea")).type("Price looks outdated in my pharmacy");
-  await click("Send report");
-  await waitText("An admin will review it");
-});
 await t("alternative medicine sort + lowest highlight", async () => {
   await click("Alternative medicine");
   await page.waitForFunction(() => location.pathname.startsWith("/app/compare-brands"), { timeout: 10000 });
@@ -632,133 +626,17 @@ await t("forgot + reset password via emailed (logged) link", async () => {
   await page.waitForFunction(() => location.pathname.startsWith("/app"), { timeout: 15000 });
 });
 
-// ---------------- Security from the UI side ----------------
-await t("patient sees 'Admins only' on admin pages", async () => {
-  await go("/admin/");
-  await waitText("Admins only", 10000);
+// ---------------- Admin panel removed ----------------
+await t("admin panel is gone: no page, no API, no menu link", async () => {
   const r = await api("GET", "/api/admin/stats");
-  expect(r.status === 403, "admin API not 403");
-});
-
-// ---------------- Admin ----------------
-await t("promote to admin (CLI) and open admin overview", async () => {
-  execFileSync(process.env.PYTHON || `${REPO}/backend/.venv/Scripts/python.exe`, ["-m", "flask", "--app", "run", "create-admin", EMAIL],
-    { cwd: `${REPO}/backend`, env: { ...process.env, DATABASE_URL: process.env.TEST_DB_URL } });
-  await go("/admin/");
-  await waitText("Registered users", 15000);
-});
-await snap("admin");
-await t("admin users: search, role badge", async () => {
-  await go("/admin/users/");
-  await (await page.$('input[aria-label="Search name or email"]')).type("uitest");
-  await sleep(800);
-  await waitText("(you)");
-});
-await t("admin medicines: edit price -> visible to patients with source", async () => {
-  await go("/admin/medicines/?q=DEMO Paramol");
-  await waitText("Brand", 15000);
-  await page.click('button[aria-label="Edit DEMO Paramol"]');
-  await waitText("Edit DEMO Paramol");
-  await fill("Listed price", "1.25");
-  await fill("Price source", "UI test price list");
-  await click("Save", { tag: "dialog button", exact: true });
-  await waitText("Medicine updated");
-  const c = await api("GET", "/api/catalog?q=DEMO Paramol");
-  const napa = c.data.find((p) => p.brand === "DEMO Paramol");
-  expect(napa.price === 1.25 && napa.price_source === "UI test price list", JSON.stringify(napa));
-});
-await t("admin medicines: add and delete a medicine", async () => {
-  await click("Add medicine");
-  await fill("Brand name", "Uitestol");
-  await fill("Generic", "Paracetamol");
-  await fill("Strength", "500 mg");
-  await fill("Dosage form", "Tablet");
-  await fill("Manufacturer", "UI Test Pharma");
-  await click("Save", { tag: "dialog button", exact: true });
-  await waitText("Medicine added");
-  await go("/admin/medicines/?q=Uitestol");
-  await page.waitForSelector('button[aria-label="Delete Uitestol"]', { timeout: 10000 });
-  await page.click('button[aria-label="Delete Uitestol"]');
-  await click("Delete", { tag: "dialog button", exact: true });
-  await waitText("Uitestol deleted");
-});
-await t("admin manufacturers list", async () => {
-  await go("/admin/manufacturers/");
-  await waitText("Products", 15000);
-});
-await t("admin generics list loads (empty, or the imported ingredients)", async () => {
-  await go("/admin/generics/");
-  await waitText("total", 15000);
-});
-await t("admin data import: upload a CSV, then remove it again", async () => {
-  await go("/admin/import/");
-  await waitText("Upload CSV files", 15000);
-  const csv = path.join(OUT, "products.csv");
-  fs.writeFileSync(csv, "brand,generic,strength,form,manufacturer,package\nUiImportol,Cetirizine,10 mg,Tablet,UI Import Co,\"Unit Price: ৳ 2.00\"\n");
-  await (await page.$('input[aria-label="products CSV file"]')).uploadFile(csv);
-  await fill("Source of this data", "UI test dataset");
-  await click("Import", { tag: "button", exact: true });
-  await waitText("products: 1 imported", 15000);
-  const c = await api("GET", "/api/catalog?q=UiImportol");
-  expect(c.data[0]?.price_source === "UI test dataset" && c.data[0]?.is_demo === false, JSON.stringify(c.data[0]));
-  await api("DELETE", `/api/admin/products/${c.data[0].id}`);
-});
-await t("admin demo data reload", async () => {
-  await click("Load / reset demo data");
-  await click("Load demo data", { tag: "dialog button" });
-  await waitText("Loaded 12 demo products");
-});
-await t("admin interactions: add, verify in checker, delete", async () => {
-  await go("/admin/interactions/");
-  await click("Add record");
-  await fill("Ingredient A", "Fexofenadine Hydrochloride");
-  await fill("Ingredient B", "Omeprazole");
-  await select("Severity", "low");
-  await fill("Evidence / source", "UI test source");
-  await fill("Explanation and precaution", "UI test record");
-  await click("Save", { tag: "dialog button", exact: true });
-  await waitText("Interaction record saved");
-  // the search runs over every stored record (about 160,000 with DDInter loaded): wait for its answer, then page
-  const searched = page.waitForResponse((r) => r.url().includes("/api/admin/interactions?q=fexofenadine"), { timeout: 30000 });
-  await (await page.$('input[aria-label^="Search ingredient"]')).type("fexofenadine omeprazole");
-  await searched;
-  await sleep(500);
-  for (let i = 0; i < 10 && !(await text()).includes("UI test record"); i++) {
-    const next = await page.$('button[aria-label="Next page"]');
-    if (!next) { await sleep(1500); continue; }
-    await next.click();
-    await sleep(900);
-  }
-  await waitText("UI test record");
-  await page.evaluate(() => [...document.querySelectorAll("tr")].find((r) => r.innerText.includes("UI test record")).querySelector('button[aria-label="Delete"]').click());
-  await click("Delete", { tag: "dialog button", exact: true });
-  await waitText("Deleted");
-});
-await t("admin reports: resolve the patient's report", async () => {
-  await go("/admin/reports/");
-  await waitText("Price looks outdated", 15000);
-  await click("Resolve", { tag: "button", exact: true });
-  await waitText("Marked as resolved");
-});
-await t("admin sources + audit log record the changes", async () => {
-  await go("/admin/sources/");
-  await waitText("Not connected", 15000);
-  await waitText("Live APIs");
-  await go("/admin/activity/");
-  await waitText("product", 15000);
-  const tx = await text();
-  expect(tx.includes("update") && tx.includes("delete") && tx.includes("interaction"), "audit entries missing");
-});
-await t("admin top-bar menu works", async () => {
-  await go("/admin/");
-  await click("Catalogue", { tag: "header nav button" });
-  await click("Data import", { tag: "header nav a" });
-  await page.waitForFunction(() => location.pathname.startsWith("/admin/import"), { timeout: 10000 });
-});
-await t("admin can switch to patient view", async () => {
+  expect(r.status === 404, `admin API answered ${r.status}`);
+  const res = await page.goto(BASE + "/admin/", { waitUntil: "networkidle0" });
+  expect(res.status() === 404, `/admin/ answered ${res.status()}`);
+  await go("/app/");
   await page.click('button[aria-haspopup="menu"]');
-  await click("Patient view", { tag: "[role=menuitem]" });
-  await page.waitForFunction(() => location.pathname === "/app/" || location.pathname === "/app", { timeout: 10000 });
+  await sleep(300);
+  expect(!(await text()).includes("Admin panel"), "user menu still links to the admin panel");
+  await page.keyboard.press("Escape");
 });
 
 // ---------------- Mobile ----------------
@@ -768,7 +646,7 @@ await t("mobile: every patient page renders without horizontal overflow", async 
   for (const u of ["/", "/login/", "/app/", "/app/upload/", "/app/prescriptions/", `/app/prescriptions/view/?id=${rxA}`, "/app/medicines/",
     "/app/search/?q=paracetamol", "/app/prices/", "/app/interactions/", "/app/schedule/", "/app/history/", "/app/profile/", "/app/settings/",
     "/app/reminders/", "/app/notifications/", "/app/safety-report/", "/app/assistant/",
-    "/app/search/?q=Omeprazole", "/app/check-interaction/", "/app/compare-brands/", "/admin/", "/admin/medicines/", "/admin/import/"]) {
+    "/app/search/?q=Omeprazole", "/app/check-interaction/", "/app/compare-brands/"]) {
     for (const [w, h] of [[390, 844], [820, 1180]]) {
       await page.setViewport({ width: w, height: h, isMobile: w < 500, hasTouch: true });
       await go(u);

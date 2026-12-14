@@ -209,7 +209,7 @@ export default function Landing() {
           <SectionHeading center eyebrow="Privacy & security" icon={Lock} title="Your health data stays yours" />
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { icon: KeyRound, t: "Hashed passwords", d: "Passwords are stored with scrypt and never readable, even by admins." },
+              { icon: KeyRound, t: "Hashed passwords", d: "Passwords are kept only as scrypt hashes, never in readable form." },
               { icon: Eye, t: "Private files", d: "Prescriptions are served only to your signed-in account. No public links." },
               { icon: Fingerprint, t: "Verified uploads", d: "Files are checked by their content, not just their name, and capped at 10 MB." },
               { icon: Trash2, t: "Delete anytime", d: "Remove a single prescription, or your whole account and data, from Settings." },

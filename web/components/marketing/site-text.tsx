@@ -6,7 +6,7 @@ import { ABOUT_PURPOSE, FAQ } from "@/lib/content";
 
 export type FaqItem = { q: string; a: string };
 
-/** Admin-edited site text, or the built-in text when nothing was edited or the server can't be reached. */
+/** Site text saved earlier (through the removed admin panel), or the built-in text when nothing was edited or the server can't be reached. */
 export function useSiteText<T>(key: "faq" | "about", fallback: T): T {
   const [value, setValue] = useState<T>(fallback);
   useEffect(() => {

@@ -2,8 +2,8 @@
 
   flask --app run export-api-docs     # writes ../docs/API.md and ../docs/openapi.json
 
-For each endpoint: method, path, who may call it (public / logged-in patient / admin, read from the
-login_required / admin_required decorators) and the first paragraph of the view's docstring.
+For each endpoint: method, path, who may call it (public / logged-in, read from the
+login_required decorator) and the first paragraph of the view's docstring.
 """
 import json
 import os
@@ -18,8 +18,7 @@ AUTH_LABEL = {"public": "Public", "login": "Logged in", "admin": "Admin"}
 GROUPS = {"auth": "Accounts and sign-in", "data": "Profile, medicines, records, catalogue",
           "prescriptions": "Prescriptions", "interactions": "Interactions and safety report",
           "schedule": "Schedule, doses and reminders", "prices": "Prices", "assistant": "AI assistant",
-          "admin": "Admin", "knowledge": "Medicine knowledge base and data review",
-          "data_reports": "Reported issues and site text"}
+          "knowledge": "Medicine knowledge base", "site_content": "Site text and scheduled jobs"}
 
 
 # Endpoints whose view has no docstring are described here.
@@ -76,41 +75,7 @@ SUMMARIES = {
     "PUT /api/notifications/{nid}/read": "Mark one notification as read.",
     "DELETE /api/notifications/{nid}": "Delete one notification.",
     "POST /api/notifications/read-all": "Mark every notification as read.",
-    "POST /api/data-reports": "Report that some medicine information looks wrong (at most 10 an hour).",
-    "GET /api/admin/stats": "Platform statistics: users, prescriptions, catalogue size, top searches, reading results, 14-day series.",
-    "GET /api/admin/users": "List accounts (name, email, role and counts only; no health data). ?q=, ?role=",
-    "PUT /api/admin/users/{uid}": "Change an account's role or disable/enable it (not your own).",
-    "GET /api/admin/products": "List catalogue products (?q=, ?maker=).",
-    "POST /api/admin/products": "Add a product; its price goes into the price history.",
-    "PUT /api/admin/products/{pid}": "Edit a product; a price change adds a price-history row.",
-    "DELETE /api/admin/products/{pid}": "Delete a product (prescription items keep their text and lose the link).",
-    "GET /api/admin/manufacturers": "Manufacturers with product and generic counts.",
-    "PUT /api/admin/manufacturers": "Rename a manufacturer on every product.",
-    "GET /api/admin/generics": "List generic monographs (?q=).",
-    "PUT /api/admin/generics/{gid}": "Edit monograph sections of a generic.",
-    "GET /api/admin/interactions": "List verified interaction records (?q=, ?severity=).",
-    "POST /api/admin/interactions": "Add a verified interaction record (two ingredients, severity, text, source).",
-    "PUT /api/admin/interactions/{iid}": "Edit an interaction record.",
-    "DELETE /api/admin/interactions/{iid}": "Delete an interaction record.",
-    "GET /api/admin/{kind}": "List maximum daily doses (kind=limits) or food and drink interactions (kind=food).",
-    "POST /api/admin/{kind}": "Add a maximum daily dose or a food/drink record (always with a source).",
-    "PUT /api/admin/{kind}/{rid}": "Edit a maximum daily dose or food/drink record.",
-    "DELETE /api/admin/{kind}/{rid}": "Delete a maximum daily dose or food/drink record.",
-    "GET /api/admin/reports": "Patients' reported issues (?status=open, resolved or rejected).",
-    "PUT /api/admin/reports/{rid}": "Resolve or reject a reported issue with a note.",
-    "GET /api/admin/audit": "Audit log of every admin change (?entity=).",
-    "GET /api/admin/data-status": "Catalogue counts, connected models and the CSV import schemas.",
-    "POST /api/admin/demo-data": "Load or remove the labelled DEMO catalogue.",
     "GET /api/generics/{gid}/brands": "Catalogue products that contain this ingredient.",
-    "GET /api/admin/import-runs": "Import history: source, file, checksum, counts and errors of every dataset import (?kind=).",
-    "GET /api/admin/review/ingredients": "Ingredient-to-DDInter mappings to review (?status=candidate, unmatched or reviewed), most-used first.",
-    "PUT /api/admin/review/ingredients/{gid}": "Accept (with a DDInter drug name), reject or clear an ingredient mapping; audit-logged.",
-    "GET /api/admin/review/duplicates": "Suspected duplicate products: same brand, strength, form and manufacturer.",
-    "GET /api/admin/review/prices": "Products whose latest prices from different sources disagree.",
-    "GET /api/admin/review/verification": "Products by DGDA registry status (?status=unverified, possible_match, verified_registry, not_matched or listed_oushodh).",
-    "PUT /api/admin/products/{pid}/verification": "Set a product's registry status; 'verified_registry' needs the registry reference that was checked.",
-    "GET /api/admin/sources": "Status of every data source: HF catalogue, DDInter 2.0 local records, Oushodh, DGDA registry.",
-    "PUT /api/admin/content/{key}": "Save edited site text: the FAQ (key=faq) or the About page purpose text (key=about).",
 }
 PARAM = re.compile(r"<(?:([a-z]+)(?:\(([^)]*)\))?:)?([a-z_]+)>")
 
@@ -147,7 +112,7 @@ def markdown(rows):
              "Generated from the Flask routes by `flask --app run export-api-docs`. Do not edit by hand.", "",
              "- Base URL: same origin as the website (`/api/...`). Requests and responses are JSON unless noted.",
              "- Sign-in uses an HttpOnly session cookie set by `POST /api/auth/login`.",
-             "- **Logged in** endpoints return `401` without a session; **Admin** endpoints return `403` for patients.",
+             "- **Logged in** endpoints return `401` without a session.",
              "- Errors look like `{\"error\": \"message\"}`. Write, upload, sign-in and AI requests are rate limited per "
              "minute and return `429` with `Retry-After` when exceeded.",
              "- Patients only ever see their own data: every query is filtered by the logged-in user.",

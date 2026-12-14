@@ -100,25 +100,6 @@ export interface CatalogItem {
 
 export type CatalogueDataStatus = "original" | "scraped_update" | "scraped_new";
 
-export interface SyncCounts {
-  total_original: number; attempted: number; matched: number; updated: number; unchanged: number; unmatched: number;
-  held_for_review: number; failed: number; new_checked: number; new_added: number; new_duplicates: number;
-  new_rejected: number; unmatched_by_reason?: Record<"no_page" | "not_found" | "mismatch", number>;
-}
-
-export interface SyncRun {
-  id: number; started: string; finished: string; trigger: string; dry_run: boolean; status: string;
-  counts: SyncCounts;
-  details?: { kind: "existing" | "new"; product_id: number | null; brand: string; outcome: string; note: string }[];
-}
-
-export interface SyncStatus {
-  schedule: { enabled: boolean; authorized: boolean; batch: number };
-  status_labels: Record<CatalogueDataStatus, string>;
-  records: Partial<Record<CatalogueDataStatus, number>>;
-  runs: SyncRun[];
-}
-
 export type VerificationStatus = "unverified" | "possible_match" | "verified_registry" | "not_matched" | "listed_oushodh";
 
 export interface ProductIngredient {

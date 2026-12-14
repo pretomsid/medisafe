@@ -5,7 +5,7 @@
  */
 import type {
   Activity, AlternativesResponse, AssistantAnswer, PriceEstimate, PriceRequestItem, CatalogItem, CatalogDetail, Draft, DraftItem, InteractionReport,
-  Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, SyncRun, User,
+  Medication, ModelInfo, Notification, PrescriptionDetail, PrescriptionList, RecordItem, User,
 } from "./types";
 
 import { mutate } from "swr";
@@ -138,10 +138,6 @@ export const api = {
   // whole-prescription price calculator (nothing is saved)
   estimatePrices: (items: PriceRequestItem[]) => request<PriceEstimate>("POST", "/prices/estimate", { items }),
 
-  // admin data
-  adminImport: (fd: FormData) => request<{ imported: Record<string, number>; skipped: string[] }>("POST", "/admin/import", fd),
-  adminMedexSync: (body: { limit: number; dry_run: boolean; new_ids?: string }) => request<SyncRun>("POST", "/admin/medex-sync", body),
-  adminDemo: (action: "load" | "remove") => request<{ ok: true; products: number }>("POST", "/admin/demo-data", { action }),
 
   notifications: () => request<Notification[]>("GET", "/notifications"),
   readAllNotifications: () => request<{ ok: true }>("POST", "/notifications/read-all"),

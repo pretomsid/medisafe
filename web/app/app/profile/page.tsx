@@ -124,7 +124,7 @@ function ProfileForm() {
             ))}
           </dl>
           <p className="mt-6 flex items-start gap-2 text-left text-xs leading-relaxed text-slate-500">
-            <Lock className="mt-0.5 size-3.5 shrink-0" /> Your health details never leave your account. Admins can&apos;t see them.
+            <Lock className="mt-0.5 size-3.5 shrink-0" /> Your health details never leave your account.
           </p>
         </Card>
 

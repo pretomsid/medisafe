@@ -66,7 +66,7 @@ export function IngredientList({ ingredients }: { ingredients: ProductIngredient
               <span className="w-full text-xs text-slate-500">Matched in DDInter as “{i.interaction_data.ddinter_name}” ({i.interaction_data.status})</span>
             )}
             {i.interaction_data.status === "candidate" && (
-              <span className="w-full text-xs text-amber-800">Possible match “{i.interaction_data.suggestion}” is waiting for an admin to check it, so it isn&apos;t used yet.</span>
+              <span className="w-full text-xs text-amber-800">Possible match “{i.interaction_data.suggestion}” hasn&apos;t been checked yet, so it isn&apos;t used.</span>
             )}
           </li>
         );

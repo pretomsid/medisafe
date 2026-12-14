@@ -61,7 +61,7 @@ def cleanup():
         c = requests.Session()
         if c.post(BASE + "/api/auth/login", json={"email": e, "password": "Testpass123"}).status_code == 200:
             c.delete(BASE + "/api/user", json={"password": "Testpass123"})
-for path in ["/", "/features/", "/login/", "/register/", "/app/", "/app/upload/", "/app/review/", "/admin/", "/app/report/"]:
+for path in ["/", "/features/", "/login/", "/register/", "/app/", "/app/upload/", "/app/review/", "/app/report/"]:
     r = requests.get(BASE + path)
     check(f"page {path}", r.status_code == 200 and "<html" in r.text[:500].lower(), r.status_code)
 
@@ -116,7 +116,7 @@ other = requests.Session()
 signup(other, "Other", "o" + email, "Testpass123")
 check("other user can't read prescription", other.get(BASE + f"/api/prescriptions/{rx1}").status_code == 404)
 check("other user can't read file", other.get(BASE + f"/api/records/{rec['id']}/file").status_code == 404)
-check("patient can't use admin API", s.get(BASE + "/api/admin/stats").status_code == 403)
+check("admin API removed", s.get(BASE + "/api/admin/stats").status_code == 404)
 
 r = s.delete(BASE + "/api/user", json={"password": "Testpass123"})
 check("delete account", r.status_code == 200 and s.get(BASE + "/api/user").status_code == 401)

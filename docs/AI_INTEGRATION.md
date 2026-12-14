@@ -16,7 +16,7 @@ This guide is for the team members who will add the new dataset and models. It e
 |---|---|
 | Medicine catalogue (search, prices, brands) | **BDDrugBank v1.0.0** (24,725 products, MedEx snapshot of 27 Sep 2025, CC BY 4.0, label-text rights under review) as the primary catalogue, plus 1,762 products found only in the Hugging Face dataset; HF duplicates are superseded. Prices are dated and labelled "outdated". The 12 fictional DEMO products are still loaded until removed (`flask demo-data remove`). See `docs/FREE_FIRST_DATA_REPORT.md`. |
 | Medicine information | Imported monographs (none: the datasets carry no clinical text), otherwise the **live OpenFDA label** (`live_api.get_openfda_label`) |
-| Interaction checks | Duplicate-ingredient rule, allergy/condition screening, admin records, **160,235 local DDInter 2.0 records** (CC BY-NC-SA 4.0) for every ingredient pair, and the **live DDInter and OpenFDA** checks as a cross-check |
+| Interaction checks | Duplicate-ingredient rule, allergy/condition screening, imported records, **160,235 local DDInter 2.0 records** (CC BY-NC-SA 4.0) for every ingredient pair, and the **live DDInter and OpenFDA** checks as a cross-check |
 | Reading prescriptions | OCRia-nano-1 OCR on the server, then OCRia-1 via LlamaParse for handwriting when `LLAMA_CLOUD_API_KEY` is set (always marked uncertain), plus catalogue matching and line-based extraction (`text_match._line_candidate`); every guess is marked uncertain |
 | AI models | None connected: `/api/model-info` reports `"connected": false` |
 
@@ -48,12 +48,11 @@ You can load the files two ways:
       --interactions interactions.csv --limits limits.csv --food food.csv --source "MediSafe dataset v1" [--replace]
   python -m flask --app run demo-data remove      # once the real catalogue is in
   ```
-- **Admin panel:** go to **Catalogue → Data import**. Rows with problems are skipped and listed with their row numbers.
 
 ## 2. Plug in models
 
 All hooks live in `backend/app/`. Register a model at start-up, for example in `create_app()` after the database is
-ready, and add it to `ai.MODELS` so `/api/model-info` and the admin pages show it as connected.
+ready, and add it to `ai.MODELS` so `/api/model-info` shows it as connected.
 
 | Model | Hook | Contract |
 |---|---|---|

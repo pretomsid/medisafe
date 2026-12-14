@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from test_api import _make_admin, signup
 from test_medex import app, authorize, serve  # noqa: F401  (app is a pytest fixture)
 
 from app.models import PriceRecord, Product, SyncRun, db
@@ -219,24 +218,7 @@ def test_unexpected_error_leaves_the_product_as_it_was(authorized, monkeypatch):
     assert rec.status == "done" and rec.counts["failed"] == 1 and rec.counts["unmatched"] == 2
 
 
-# ---------- admin, schedule, CLI ----------
-def test_admin_can_see_and_run_the_sync(authorized, monkeypatch):
-    c = authorized.test_client()
-    signup(c, "patient@test.com")
-    assert c.get("/api/admin/medex-sync").status_code == 403
-    c.post("/api/auth/logout")
-    _make_admin(c)
-    serve(monkeypatch, ["brand_tablet.html"], [])
-    r = c.post("/api/admin/medex-sync", json={"limit": 1})
-    assert r.status_code == 200 and r.json["counts"]["updated"] == 1 and r.json["details"][0]["outcome"] == "updated"
-    assert c.post("/api/admin/medex-sync", json={"new_ids": "12a"}).status_code == 400
-    s = c.get("/api/admin/medex-sync").json
-    assert s["records"] == {"original": 2, "scraped_update": 1} and s["runs"][0]["trigger"] == "admin"
-    assert s["schedule"] == {"enabled": False, "authorized": True, "batch": 10}
-    assert c.get(f"/api/admin/medex-sync/{r.json['id']}").json["details"][0]["brand"] == "Testamol"
-    assert c.get("/api/admin/audit?entity=catalogue").json["items"][0]["action"] == "sync"
-
-
+# ---------- schedule, CLI ----------
 def test_scheduled_run_needs_the_secret_and_the_switch(authorized, monkeypatch):
     c = authorized.test_client()
     assert c.get("/api/cron/medex-sync").status_code == 401                         # no CRON_SECRET set

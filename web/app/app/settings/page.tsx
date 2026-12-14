@@ -90,7 +90,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader icon={<ShieldCheck className="size-4.5" />} title="Privacy" />
             <CardBody className="space-y-2 text-sm text-slate-600">
-              <p>Your profile, prescriptions and medicines are visible only to you. Admins manage the medicine catalogue and can see your name and email, not your health records.</p>
+              <p>Your profile, prescriptions and medicines are visible only to you.</p>
               <p>Prescription images are stored privately and are never available at a public link.</p>
             </CardBody>
           </Card>
