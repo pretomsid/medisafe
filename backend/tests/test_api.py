@@ -1425,3 +1425,28 @@ def test_check_many_medicines_together(client):
     assert len(r["medicines"]) == 12 and len(r["pairs"]) == 66 and r["truncated"] is False
     r = client.post("/api/interactions/report", json={"extra": extra, "include_current": False}).get_json()
     assert len(r["medicines"]) == 20 and len(r["pairs"]) == 190 and r["truncated"] is True
+
+
+def test_gemini_out_of_quota_models_do_not_use_up_the_tries(fresh_gemini, monkeypatch):
+    """Seen live: the first four models all answered 429 at once and the fifth still had quota. An instant 429/404
+    must not count as one of the `tries`, or the question fails while a model with quota is left."""
+    import requests as rq
+    names = [f"gemini-3.{i}-flash" for i in range(6)]
+    monkeypatch.setattr(rq, "get", lambda url, **kw: _R(200, {"models": [
+        {"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]} for n in names]}))
+    calls = []
+    monkeypatch.setattr(rq, "post", lambda url, **kw: calls.append(url) or (
+        _R(429, {"error": {"message": "quota"}}) if len(calls) <= 4 else
+        _R(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})))
+    text, engine = fresh_gemini.generate("sys", "q", tries=4)
+    assert text == "ok" and len(calls) == 5
+
+
+def test_gemini_slow_failures_still_stop_after_tries(fresh_gemini, monkeypatch):
+    import requests as rq
+    monkeypatch.setattr(rq, "get", _gemini_list)
+    calls = []
+    monkeypatch.setattr(rq, "post", lambda url, **kw: calls.append(url) or _R(503, {"error": {"message": "busy"}}))
+    with pytest.raises(RuntimeError):
+        fresh_gemini.generate("sys", "q", tries=2)
+    assert len(calls) == 2

@@ -75,7 +75,11 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None, 
             "generationConfig": {**plain, "thinkingConfig": {"thinkingBudget": 0}}}
     headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
     last = ""
-    for model in models(key)[:tries]:
+    slow = 0     # attempts that cost time; an instant "out of quota" (429) or "no such model" (404) is not counted,
+    #              because the free quota is per model and the next model usually still has some
+    for model in models(key):
+        if slow >= tries:
+            break
         left = deadline - _now()
         if left < 5:
             last = last or "timeout"
@@ -88,6 +92,7 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None, 
                                   json={**body, "generationConfig": plain})
         except Exception as e:         # timeout / network: try the next model
             last = type(e).__name__
+            slow += 1
             _rest(model)
             continue
         if r.status_code == 200:
@@ -95,15 +100,19 @@ def generate(system, prompt, temperature=0.2, timeout=25, tries=4, budget=None, 
                 text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             except Exception:
                 last = "unreadable reply"
+                slow += 1
                 continue
             if text:
                 _ok["model"] = model
                 return text, f"gemini:{model}"
             last = "empty reply"
+            slow += 1
             continue
         last = f"HTTP {r.status_code}"
         if r.status_code in (401, 403):        # bad key: other models won't help
             break
         if r.status_code in (404, 429) or r.status_code >= 500:   # gone, out of quota (free quota is per model), busy
             _rest(model)
+        if r.status_code not in (404, 429):
+            slow += 1
     raise RuntimeError(f"The AI service didn't answer ({last}).")
