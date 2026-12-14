@@ -649,6 +649,30 @@ def test_static_export_is_served(tmp_path):
     assert c.get("/../app/config.py").status_code == 404
 
 
+def test_rebuilt_page_of_the_same_size_is_not_served_from_the_old_cache(tmp_path):
+    """Vercel gives every file the same time, so a rebuilt page with the same size must still get a new ETag;
+    otherwise browsers keep the old page and load CSS from a build that no longer exists (unstyled page)."""
+    import os
+    from app.config import TestConfig
+    out = tmp_path / "out"
+    (out / "login").mkdir(parents=True)
+    (out / "index.html").write_text("home")
+    page = out / "login" / "index.html"
+    page.write_text('<link href="/_next/static/aaaa.css">')
+    os.utime(page, (1540000000, 1540000000))
+
+    class C(TestConfig):
+        FRONTEND_DIR = str(out)
+    c = create_app(C).test_client()
+    r1 = c.get("/login/")
+    assert r1.headers["ETag"] and "Last-Modified" not in r1.headers and "no-cache" in r1.headers["Cache-Control"]
+    assert c.get("/login/", headers={"If-None-Match": r1.headers["ETag"]}).status_code == 304
+    page.write_text('<link href="/_next/static/bbbb.css">')            # new build: same size, same file time
+    os.utime(page, (1540000000, 1540000000))
+    r2 = c.get("/login/", headers={"If-None-Match": r1.headers["ETag"]})
+    assert r2.status_code == 200 and b"bbbb.css" in r2.data and r2.headers["ETag"] != r1.headers["ETag"]
+
+
 def test_catalog_detail_has_monograph_and_price_source(client):
     register(client)
     d = client.get(f"/api/catalog/{pid(client, 'Epsi')}?live=0").get_json()

@@ -34,6 +34,22 @@ def _add_missing_columns():
         pass
 
 
+def _page_response(front, found):
+    """A page (HTML / RSC .txt) with an ETag made from its CONTENT. The default tag is file time + size, and on
+    Vercel every file has the same fixed time: a rebuilt page of the same size kept the old tag, browsers got
+    "304 not modified", kept the old page and asked for CSS/JS from the previous build, which no longer exists
+    (the page then shows without any styling)."""
+    import hashlib
+    from flask import request
+    resp = send_from_directory(front, found, conditional=False, etag=False)
+    resp.direct_passthrough = False
+    data = resp.get_data()
+    resp.headers.pop("Last-Modified", None)
+    resp.set_etag(hashlib.sha256(data).hexdigest()[:32])
+    resp.cache_control.no_cache = True
+    return resp.make_conditional(request)
+
+
 def create_app(config=Config):
     app = Flask(__name__)
     app.config.from_object(config)
@@ -151,11 +167,12 @@ def create_app(config=Config):
                         "Run <code>cd web &amp;&amp; npm install &amp;&amp; npm run build</code>, then restart.</p>"), 503
             found = _page(path)
             if found:
-                resp = send_from_directory(front, found)
-                if found.startswith("_next/static/"):
+                if found.startswith("_next/static/"):        # hashed file names: never change, cache for a year
+                    resp = send_from_directory(front, found)
                     resp.cache_control.max_age = 31536000
                     resp.cache_control.immutable = True
-                return resp
+                    return resp
+                return _page_response(front, found)
             if os.path.exists(os.path.join(front, "404.html")):
                 return send_from_directory(front, "404.html"), 404
             abort(404)
