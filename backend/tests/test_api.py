@@ -899,6 +899,56 @@ def test_several_typed_reminders_at_once(client):
     assert len(w) == 1
 
 
+def test_dose_calendar_shows_what_was_taken_each_day(client):
+    from datetime import date, timedelta
+    assert client.get("/api/doses/calendar").status_code == 401
+    register(client)
+    night = [{"slot": "night", "time": "21:00", "qty": 1}]
+    both = [{"slot": "morning", "time": "08:00", "qty": 1}, {"slot": "night", "time": "21:00", "qty": 1}]
+    a, b = client.post("/api/reminders", json={"items": [{"name": "Calone", "strength": "500 mg", "slots": both},
+                                                          {"name": "Caltwo", "slots": night}]}).get_json()["items"]
+    today = date.today()
+    day = [(today - timedelta(days=n)).isoformat() for n in range(4)]
+
+    def dose(m, slot, status, d):
+        r = client.post("/api/doses", json={"medication_id": m["id"], "slot": slot, "status": status, "date": d})
+        assert r.status_code == 200, r.get_json()
+
+    dose(a, "morning", "taken", day[0]); dose(a, "night", "snoozed", day[0])            # snoozed is not counted
+    dose(a, "morning", "taken", day[1]); dose(a, "night", "taken", day[1]); dose(b, "night", "taken", day[1])
+    dose(a, "morning", "taken", day[2]); dose(b, "night", "missed", day[2])
+    dose(b, "night", "taken", day[3])
+
+    def month_of(d):
+        return client.get(f"/api/doses/calendar?month={d[:7]}&today={today.isoformat()}").get_json()
+
+    got = {d: month_of(d)["days"].get(d) for d in day}
+    assert got[day[0]]["taken"] == 1 and got[day[0]]["missed"] == 0
+    assert [(i["name"], i["slot"], i["status"]) for i in got[day[0]]["items"]] == [("Calone", "morning", "taken")]
+    assert got[day[0]]["items"][0]["strength"] == "500 mg"
+    assert [(i["name"], i["slot"]) for i in got[day[1]]["items"]] == [("Calone", "morning"), ("Calone", "night"), ("Caltwo", "night")]
+    assert (got[day[2]]["taken"], got[day[2]]["missed"]) == (1, 1)
+    this = month_of(day[0])
+    assert this["month"] == today.strftime("%Y-%m")
+    assert this["streak"] == 2                                        # today and yesterday; the day before had a miss
+    if all(d[:7] == day[0][:7] for d in day):
+        assert this["summary"] == {"taken": 6, "missed": 1, "days_recorded": 4, "days_all_taken": 3, "adherence": 86}
+    # nothing recorded today yet: the streak still counts from yesterday
+    dose(a, "morning", "clear", day[0])
+    assert month_of(day[0])["streak"] == 1
+    # bad or out-of-range months
+    for q in ("month=2026-13", "month=abc", "month=2026-1", f"month={today.year + 1}-01", f"month={today.year - 3}-01"):
+        assert client.get(f"/api/doses/calendar?{q}").status_code == 400, q
+    # removing a medicine removes its recorded doses too (the confirm dialog says so)
+    client.delete(f"/api/meds/{b['id']}")
+    names = {i["name"] for i in month_of(day[3])["days"].get(day[3], {"items": []})["items"]}
+    assert "Caltwo" not in names
+    # another patient sees nothing
+    client.post("/api/auth/logout")
+    register(client, "b@test.com")
+    assert month_of(day[0])["days"] == {} and month_of(day[0])["streak"] == 0
+
+
 def test_typed_reminder_is_screened_like_any_medicine(client):
     register(client)
     client.post("/api/meds", json={"name": "Alpha", "ingredient": "Paracetamol", "status": "Current"})

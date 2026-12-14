@@ -159,9 +159,7 @@ def _reminder_fields(d, shared):
         if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 365:
             return None, "Days must be a whole number from 1 to 365"
         # the patient's local date (sent by the browser), within a day of the server's date; else the server's
-        today = _day(d.get("today") or shared.get("today")) or date.today()
-        if abs((today - date.today()).days) > 1:
-            today = date.today()
+        today = _local_today(d.get("today") or shared.get("today"))
         start, end = today.isoformat(), (today + timedelta(days=days - 1)).isoformat()
     return dict(name=name, strength=strength or None, slots=slots, start=start, end=end), None
 
@@ -254,6 +252,68 @@ def record_dose():
     row.status, row.snooze_until = status, snooze
     db.session.commit()
     return jsonify(row.to_dict())
+
+
+@bp.get("/doses/calendar")
+@login_required
+def dose_calendar():
+    """A month of recorded doses, day by day, for the progress calendar.
+
+    `month` is YYYY-MM (default: this month; at most 24 months back, never in the future); `today` is the patient's
+    local date (YYYY-MM-DD, within a day of the server's). Each day lists what the
+    patient recorded: which medicine, at which time of day, taken or missed. Days with nothing recorded are left out.
+    Snoozed doses are not counted. `streak` is the number of days in a row, up to today, on which at least one dose
+    was taken and none was missed (today counts only once something is recorded).
+    """
+    today = _local_today(request.args.get("today"))
+    raw = request.args.get("month") or today.strftime("%Y-%m")
+    try:
+        first = date.fromisoformat(raw + "-01") if re.fullmatch(r"\d{4}-\d{2}", raw) else None
+    except ValueError:
+        first = None
+    if not first:
+        return error("month must be YYYY-MM")
+    oldest = date(today.year - 2, today.month, 1)
+    if first > today.replace(day=1) or first < oldest:
+        return error("Choose a month from the last two years")
+    nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    meds = {m.id: m for m in Medication.query.filter_by(user_id=g.user.id)}
+    rows = DoseLog.query.filter(DoseLog.user_id == g.user.id, DoseLog.status.in_(("taken", "missed")),
+                                DoseLog.date >= first.isoformat(), DoseLog.date < nxt.isoformat()).all()
+    days = {}
+    for r in sorted(rows, key=lambda r: (r.date, SLOTS.index(r.slot) if r.slot in SLOTS else 9)):
+        m = meds.get(r.medication_id)
+        d = days.setdefault(r.date, {"taken": 0, "missed": 0, "items": []})
+        d[r.status] += 1
+        d["items"].append({"medication_id": r.medication_id, "name": m.name if m else "Deleted medicine",
+                           "strength": (m.strength or "") if m else "", "slot": r.slot, "status": r.status,
+                           "at": r.at.isoformat() if r.at else ""})
+    taken = sum(d["taken"] for d in days.values())
+    missed = sum(d["missed"] for d in days.values())
+    return jsonify(month=first.strftime("%Y-%m"), days=days, streak=_streak(today),
+                   summary={"taken": taken, "missed": missed, "days_recorded": len(days),
+                            "days_all_taken": sum(1 for d in days.values() if d["taken"] and not d["missed"]),
+                            "adherence": round(taken / (taken + missed) * 100) if taken + missed else None})
+
+
+def _local_today(raw):
+    """The browser's own date when it is within a day of the server's (time zones), else the server's."""
+    day = _day(raw)
+    return day if day and abs((day - date.today()).days) <= 1 else date.today()
+
+
+def _streak(today):
+    since = (today - timedelta(days=365)).isoformat()
+    per_day = {}
+    for day, status in db.session.query(DoseLog.date, DoseLog.status).filter(
+            DoseLog.user_id == g.user.id, DoseLog.date >= since, DoseLog.status.in_(("taken", "missed"))):
+        per_day.setdefault(day, set()).add(status)
+    day = today if today.isoformat() in per_day else today - timedelta(days=1)
+    n = 0
+    while per_day.get(day.isoformat()) == {"taken"}:
+        n += 1
+        day -= timedelta(days=1)
+    return n
 
 
 @bp.get("/doses/history")

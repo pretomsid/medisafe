@@ -403,6 +403,16 @@ export interface DoseHistory {
   summary: { taken: number; missed: number; adherence: number | null };
 }
 
+/** GET /api/doses/calendar: what the patient recorded, day by day, for one month. */
+export interface DoseCalendarItem { medication_id: number; name: string; strength: string; slot: Slot; status: "taken" | "missed"; at: string }
+export interface DoseCalendarDay { taken: number; missed: number; items: DoseCalendarItem[] }
+export interface DoseCalendar {
+  month: string;
+  days: Record<string, DoseCalendarDay>;
+  streak: number;
+  summary: { taken: number; missed: number; days_recorded: number; days_all_taken: number; adherence: number | null };
+}
+
 export interface LabelSection { key: string; title: string; text: string }
 
 export interface OpenFdaLabel {

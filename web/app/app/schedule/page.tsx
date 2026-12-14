@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { BellOff, BellRing, CalendarClock, Check, ChevronLeft, ChevronRight, Clock, Pencil, Undo2, X } from "lucide-react";
+import { mutate as refresh } from "swr";
+import { BellOff, BellRing, Check, ChevronLeft, ChevronRight, Clock, Pencil, Undo2, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Button, ButtonLink } from "@/components/ui/button";
-import { Alert, Badge, EmptyState, ErrorState, SkeletonRows } from "@/components/ui/feedback";
+import { Button } from "@/components/ui/button";
+import { Alert, Badge, ErrorState, SkeletonRows } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { SLOTS } from "@/components/prescription/schedule-chips";
 import { SlotEditorModal } from "@/components/schedule/slot-editor-modal";
+import { DoseCalendar } from "@/components/schedule/dose-calendar";
 import { api } from "@/lib/api";
 import { useApi, useMeds } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -36,12 +38,13 @@ function DoseRow({ d, editable, onChange }: { d: ScheduledDose; editable: boolea
       <div className="w-14 shrink-0 text-center">
         <p className="font-display text-base font-bold text-ink">{d.time || "—"}</p>
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-4.5rem)] sm:basis-0">
         <p className={cn("font-semibold text-ink", d.status === "taken" && "text-slate-500 line-through decoration-teal-500")}>
           {d.name} <span className="font-normal text-slate-500">{d.strength}</span>
         </p>
         <p className="text-sm text-slate-500">{d.qty} {d.dose ? `× ${d.dose}` : "unit(s)"}{d.course && ` · Day ${d.course.day} of ${d.course.total}`}</p>
       </div>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:ml-0">
       {d.status === "taken" && <Badge tone="teal"><Check className="size-3" /> {t("taken")}</Badge>}
       {d.status === "missed" && <Badge tone="rose">{t("missed")}</Badge>}
       {d.status === "snoozed" && <Badge tone="amber"><Clock className="size-3" /> Snoozed to {d.snooze_until}</Badge>}
@@ -58,6 +61,7 @@ function DoseRow({ d, editable, onChange }: { d: ScheduledDose; editable: boolea
           )}
         </div>
       )}
+      </div>
     </li>
   );
 }
@@ -77,6 +81,7 @@ export default function SchedulePage() {
     try {
       await api.recordDose({ medication_id: d.medication_id, slot: d.slot, status, date: day, ...(status === "snoozed" ? { minutes: 10 } : {}) });
       mutate();
+      refresh((k) => typeof k === "string" && k.startsWith("/doses/calendar"));
       if (status === "snoozed") toast.info(`Snoozed ${d.name} for 10 minutes`);
     } catch (e) { toast.error(e); }
   }
@@ -110,12 +115,7 @@ export default function SchedulePage() {
             <Button variant="ghost" size="sm" onClick={() => setDay(shift(day, 1))} aria-label="Next day"><ChevronRight className="size-4" /></Button>
           </Card>
 
-          {error ? <ErrorState error={error} onRetry={() => mutate()} /> : !data ? <SkeletonRows rows={4} /> : data.doses.length === 0 ? (
-            <Card><EmptyState icon={CalendarClock} title="No scheduled doses on this day"
-              action={<ButtonLink href="/app/upload/">Add a prescription</ButtonLink>}>
-              Doses appear here when a prescription with a schedule (like 1+0+1) is confirmed, or when you set times for a medicine.
-            </EmptyState></Card>
-          ) : (
+          {error ? <ErrorState error={error} onRetry={() => mutate()} /> : !data ? <SkeletonRows rows={4} /> : data.doses.length === 0 ? null : (
             SLOTS.map(({ id, icon: Icon }) => {
               const list = data.doses.filter((d) => d.slot === id);
               if (!list.length) return null;
@@ -175,6 +175,10 @@ export default function SchedulePage() {
             </CardBody>
           </Card>
         </div>
+      </div>
+
+      <div className="mt-5">
+        <DoseCalendar onOpenDay={(iso) => { setDay(iso); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       </div>
 
       {edit && <SlotEditorModal med={edit} onClose={() => setEdit(null)} onSaved={() => { meds.mutate(); mutate(); }} />}

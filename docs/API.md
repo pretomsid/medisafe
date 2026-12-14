@@ -9,7 +9,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 - Patients only ever see their own data: every query is filtered by the logged-in user.
 - On Vercel, `GET /api/health` (api/index.py) also reports database and storage status.
 
-67 endpoints.
+68 endpoints.
 
 
 ## Accounts and sign-in
@@ -90,6 +90,7 @@ Generated from the Flask routes by `flask --app run export-api-docs`. Do not edi
 | Method | Path | Access | What it does |
 |---|---|---|---|
 | `POST` | `/api/doses` | Logged in | Record a dose as taken, missed or snoozed (or clear it). |
+| `GET` | `/api/doses/calendar` | Logged in | A month of recorded doses, day by day, for the progress calendar. |
 | `GET` | `/api/doses/history` | Logged in | Dose history and adherence over recent days. |
 | `PUT` | `/api/meds/{mid}/reminders` | Logged in | Turn reminders for one medicine on or off. |
 | `PUT` | `/api/meds/{mid}/schedule` | Logged in | Set the medicine's reminder slots and times. |

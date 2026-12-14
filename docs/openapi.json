@@ -1698,6 +1698,35 @@
         ]
       }
     },
+    "/api/doses/calendar": {
+      "get": {
+        "summary": "A month of recorded doses, day by day, for the progress calendar.",
+        "description": "A month of recorded doses, day by day, for the progress calendar.",
+        "operationId": "schedule.dose_calendar_get",
+        "tags": [
+          "Schedule, doses and reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/doses/history": {
       "get": {
         "summary": "Dose history and adherence over recent days.",

@@ -594,6 +594,47 @@ await t("reminders: several medicines at once, each with its own times", async (
     await page.waitForFunction((n) => !document.querySelector(`button[aria-label="Reminders for ${n}"]`), { timeout: 10000 }, n);
   }
 });
+await t("schedule: progress tracker calendar shows which medicine was taken on which day", async () => {
+  const made = await api("POST", "/api/reminders", { name: "Caltest", slots: [{ slot: "morning", time: "08:00", qty: 1 }, { slot: "night", time: "21:00", qty: 1 }] });
+  expect(made.status === 201, "could not add test medicine: " + made.status);
+  const mid = made.data.id;
+  const today = await page.evaluate(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
+  const shift = (n) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const y = shift(-1);
+  // yesterday: morning taken, night missed (recorded through the API, as the schedule page does)
+  for (const [slot, status] of [["morning", "taken"], ["night", "missed"]]) {
+    const r = await api("POST", "/api/doses", { medication_id: mid, slot, status, date: y });
+    expect(r.status === 200, "dose not recorded: " + JSON.stringify(r.data));
+  }
+  const before = (await api("GET", `/api/doses/calendar?today=${today}`)).data.days[today] || { taken: 0, missed: 0 };
+  await go("/app/schedule/");
+  await waitText("Progress tracker", 15000);
+  // today: tick Caltest's morning dose in the list; the calendar updates without a reload
+  await page.evaluate(() => {
+    const li = [...document.querySelectorAll("li")].find((l) => l.innerText.includes("Caltest") && l.innerText.includes("08:00"));
+    [...li.querySelectorAll("button")].find((b) => b.innerText.trim() === "Taken").click();
+  });
+  await page.waitForFunction(() => document.querySelector('ul[aria-label="Doses recorded on this day"]')?.innerText.includes("Caltest"), { timeout: 10000 });
+  const label = await page.$eval(`button[data-day="${today}"]`, (b) => b.getAttribute("aria-label"));
+  expect(label.includes(`${before.taken + 1} taken, ${before.missed} missed`), "today label: " + label);
+  const cls = await page.$eval(`button[data-day="${today}"]`, (b) => b.className);
+  expect(cls.includes(before.missed ? "bg-amber-400" : "bg-teal-500"), "today colour: " + cls);
+  // yesterday (it may be last month: go back one month first)
+  if (y.slice(0, 7) !== today.slice(0, 7)) await page.click('button[aria-label="Previous month"]');
+  await page.waitForSelector(`button[data-day="${y}"]`);
+  await page.waitForFunction((d) => document.querySelector(`button[data-day="${d}"]`)?.className.includes("bg-amber-400"), { timeout: 10000 }, y);
+  await page.click(`button[data-day="${y}"]`);
+  await page.waitForFunction(() => {
+    const ul = document.querySelector('ul[aria-label="Doses recorded on this day"]');
+    return ul && ul.querySelectorAll("li").length === 2 && ul.innerText.includes("Missed");
+  }, { timeout: 10000 });
+  // "Open this day" moves the schedule list to that day
+  await click("Open this day");
+  await waitText("Back to today");
+  const streak = (await api("GET", `/api/doses/calendar?today=${today}`)).data.streak;
+  expect(streak === (before.missed ? 0 : 1), "streak (yesterday had a miss) got " + streak);
+  expect((await api("DELETE", `/api/meds/${mid}`)).status === 200, "cleanup failed");
+});
 await t("notifications page: filter, mark read, delete", async () => {
   await go("/app/notifications/");
   await waitText("Notifications", 15000);
