@@ -60,7 +60,7 @@ Keywords: 1+0+1, 1+1+1, 0+0+1, dose meaning, mane ki, মানে কী, sched
 ## Today's schedule and marking doses
 Today's schedule is your daily plan from confirmed prescriptions. Tick off each dose yourself as taken or missed;
 MediSafe never marks a dose automatically. Reminder times are set on the Reminders page.
-The Progress tracker on the same page is a calendar of every day you marked doses: green means all taken, red all
+The Progress tracker, further down the Today's schedule page (not the Reminders page), is a calendar of every day you marked doses: green means all taken, red all
 missed, yellow some of each. Choose a day to see which medicines you took. Above it are your day streak, doses taken
 this month, days with every dose taken and your taken-vs-missed percentage. Use the arrows to see earlier months.
 Keywords: schedule, routine, dose taken, missed dose, khete bhule gechi, খেতে ভুলে গেছি, daily plan, today, progress,
