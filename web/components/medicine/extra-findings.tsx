@@ -1,9 +1,9 @@
 "use client";
 
-import { Gauge, Utensils } from "lucide-react";
+import { Gauge, Layers, Utensils } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Alert, Badge } from "@/components/ui/feedback";
-import type { DoseCheck, FoodRecord, InteractionReport } from "@/lib/types";
+import type { ComboFinding, DoseCheck, FoodRecord, InteractionReport } from "@/lib/types";
 
 const FOOD_TONE = { high: "rose", moderate: "amber", low: "sky" } as const;
 const mg = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} mg`;
@@ -55,13 +55,41 @@ function FoodLine({ f }: { f: FoodRecord }) {
   );
 }
 
-/** Interaction-checker cards: total daily dose and food/drink records. Hidden when there is nothing to say. */
+function ComboLine({ c }: { c: ComboFinding }) {
+  return (
+    <Alert tone={c.severity === "high" ? "danger" : "warning"} title={c.title}>
+      <p className="font-semibold">Together: {c.medicines.join(" + ")}</p>
+      <ul className="mt-1 space-y-0.5 text-sm">
+        {c.members.map((m) => <li key={m.group}>{m.group}: {m.medicines.join(", ")}</li>)}
+      </ul>
+      <p className="mt-2">{c.risk}</p>
+      <p className="mt-1 font-medium">{c.next_step}</p>
+      <p className="mt-1 text-xs opacity-80">
+        Source: <a href={c.url} target="_blank" rel="noreferrer" className="underline">{c.source}</a>
+      </p>
+    </Alert>
+  );
+}
+
+/** Interaction-checker cards: medicines that add up together, total daily dose and food/drink records.
+ *  Hidden when there is nothing to say. */
 export function ExtraFindings({ report }: { report: InteractionReport }) {
   const checks = report.dose_checks ?? [];
   const none = report.dose_no_limit ?? [];
   const food = report.food ?? [];
+  const combos = report.combinations ?? [];
   return (
     <>
+      {combos.length > 0 && (
+        <Card>
+          <CardHeader icon={<Layers className="size-4.5" />} title="Medicines that add up together"
+            description="Risks that build up when several of these medicines are taken at the same time, not only in pairs" />
+          <CardBody className="space-y-2">
+            {combos.map((c) => <ComboLine key={c.id} c={c} />)}
+            <p className="text-xs text-slate-500">Only a few known groups are checked this way (kidneys, breathing, serotonin, bleeding, potassium). No card here does not mean the combination is safe.</p>
+          </CardBody>
+        </Card>
+      )}
       {(checks.length > 0 || none.length > 0) && (
         <Card>
           <CardHeader icon={<Gauge className="size-4.5" />} title="Total daily dose"

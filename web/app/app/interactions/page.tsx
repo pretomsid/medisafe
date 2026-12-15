@@ -142,6 +142,7 @@ function Checker() {
                       <Badge key={k} tone={SEVERITY[k].tone}>{report.counts[k]} {SEVERITY[k].label.toLowerCase()}</Badge>
                     ))}
                     {!!report.dose_checks?.filter((c) => c.over).length && <Badge tone="rose">{report.dose_checks.filter((c) => c.over).length} above daily maximum</Badge>}
+                    {!!report.combinations?.length && <Badge tone="rose">{report.combinations.length} combined risk</Badge>}
                     {!!report.food?.length && <Badge tone="amber">{report.food.length} food / drink</Badge>}
                   </div>
                 </div>

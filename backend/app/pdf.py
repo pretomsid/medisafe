@@ -231,6 +231,14 @@ def safety_report(rep, user):
                       f"<font color='#64748b'>Source: {clean(f['source'])}.</font>" for f in rep["food"]])
              if rep["food"] else P("No food or drink record for these medicines. This does not mean there is none: ask your pharmacist."))
 
+    s.append(P("Medicines that add up together", H2))
+    combos = rep.get("combinations") or []
+    s.append(bullets([f"{b(c['title'] + ' (' + c['severity'] + '):')} "
+                      f"{clean(' + '.join(c['medicines']))}. {clean(c['risk'])} {clean(c['next_step'])} "
+                      f"<font color='#64748b'>Source: {clean(c['source'])}.</font>" for c in combos])
+             if combos else P("No combined-effect rule matched these medicines. This covers only a few known groups "
+                              "(kidney, breathing, serotonin, bleeding, potassium) and does not mean the combination is safe."))
+
     s.append(P("Duplicate ingredients, same drug class and interactions", H2))
     found = sorted([p for p in rep["pairs"] if p["category"] != "unknown"], key=lambda p: -RANK.get(p["category"], 0))
     none = [p for p in rep["pairs"] if p["category"] == "unknown"]

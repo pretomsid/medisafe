@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import ddinter_import, enzyme_rules, extra_checks, normalize, risk, safety
+from . import combo_rules, ddinter_import, enzyme_rules, extra_checks, normalize, risk, safety
 from .ai import live_api
 from .auth import error, login_required
 from .models import ClinicalInfo, Generic, KnownInteraction, Medication, Notification, Prescription, Product, db, log
@@ -405,7 +405,8 @@ def as_item(med):
     if not generic.strip():
         return None
     return SimpleNamespace(brand=med.name, generic=generic, id=brand_product.id if brand_product else None,
-                           therapeutic_class=brand_product.therapeutic_class if brand_product else None)
+                           therapeutic_class=brand_product.therapeutic_class if brand_product else None,
+                           form=brand_product.form if brand_product else None)
 
 
 def screen_medication(user, med, others):
@@ -547,12 +548,16 @@ def build_report(d):
     warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
     dose, no_limit = extra_checks.dose_checks(doses)
     food = extra_checks.food_checks([(it.brand, ingredients(it)) for it, _, _, _ in checked])
+    # risks that add up across three or more medicines (pairs alone don't show "these together")
+    combos = combo_rules.check([(n, ingredients(it), getattr(it, "form", None)) for it, n, _, _ in checked])
     over = any(c["over"] for c in dose)
     counts = {k: sum(1 for p in pairs if p["category"] == k)
               for k in ("high", "moderate", "ungraded", "low", "duplicate", "class_duplicate", "documented", "unknown")}
+    counts["combination"] = len(combos)
     food_serious = any(f["severity"] in ("high", "moderate") for f in food)
-    level = ("high" if counts["high"] or counts["duplicate"] or over
-             else "moderate" if counts["moderate"] or counts["ungraded"] or counts["class_duplicate"] or warnings or repeats or food_serious
+    combo_high = any(c["severity"] == "high" for c in combos)
+    level = ("high" if counts["high"] or counts["duplicate"] or over or combo_high
+             else "moderate" if counts["moderate"] or counts["ungraded"] or counts["class_duplicate"] or warnings or repeats or food_serious or combos
              else "low" if counts["low"] or counts["documented"] or food else "none")
     if d.get("log"):   # only explicit checks are recorded; the live preview while editing must not write
         log(g.user.id, f"Ran safety report on {len(checked)} medicines")
@@ -561,5 +566,5 @@ def build_report(d):
                    total=len(entries),          # every distinct medicine sent; "medicines" = the ones checked
                    medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
                    unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
-                   dose_checks=dose, dose_no_limit=no_limit, food=food,
+                   dose_checks=dose, dose_no_limit=no_limit, food=food, combinations=combos,
                    level=level, live_checked=live, live_apis=live_api.get_live_apis_status())

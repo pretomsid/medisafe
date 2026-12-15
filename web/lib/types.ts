@@ -263,8 +263,23 @@ export interface InteractionReport {
   /** ingredients whose daily total could be worked out but have no limit data */
   dose_no_limit?: string[];
   food?: FoodRecord[];
+  /** risks that add up across several medicines (e.g. "triple whammy"), each with its published source */
+  combinations?: ComboFinding[];
   level: "high" | "moderate" | "low" | "none";
   live_checked: boolean;
+}
+
+export interface ComboFinding {
+  id: string;
+  title: string;
+  severity: "high" | "moderate";
+  risk: string;
+  next_step: string;
+  members: { group: string; medicines: string[] }[];
+  medicines: string[];
+  source: string;
+  url: string;
+  more_urls?: string[];
 }
 
 export interface Notification {

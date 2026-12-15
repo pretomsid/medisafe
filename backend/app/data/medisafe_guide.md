@@ -86,7 +86,14 @@ A medicine that isn't in MediSafe's medicine list and has no active ingredient c
 under "couldn't be checked" with a box for its generic name (written on the box or strip). Type it and press "Check
 again". The top line shows how many medicines were sent and how many could be checked. A medicine you add by hand
 that is already in your current medicines is not counted as "listed more than once".
-Keywords: interaction, drug interaction, eksathe khawa, একসাথে খাওয়া যাবে, two medicines together, risk, DDI, combine
+Every pair means each two medicines once: 3 medicines make 3 pairs, 4 make 6. Combination tablets are split into
+their ingredients. Some risks build up only when several medicines are taken together; the card "Medicines that add
+up together" shows them: a blood-pressure ACE inhibitor/ARB + a water tablet + an NSAID painkiller ("triple whammy",
+kidney injury); an opioid + benzodiazepine/sleeping tablet/gabapentin or pregabalin (breathing); two or more
+medicines that raise serotonin; three or more kinds of blood thinner, antiplatelet, NSAID or SSRI (bleeding); and
+an ACE inhibitor/ARB with potassium-keeping medicines (high potassium). Each has its published source. Only these
+groups are checked this way, so no card does not mean a combination is safe.
+Keywords: interaction, drug interaction, multiple medicines, three medicines together, triple whammy, eksathe khawa, একসাথে খাওয়া যাবে, two medicines together, risk, DDI, combine
 
 ## Safety report
 The Safety page gives one report for everything you take: duplicate medicines and duplicate ingredients, allergy and
