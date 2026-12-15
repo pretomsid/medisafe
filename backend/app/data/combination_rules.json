@@ -8,9 +8,64 @@
       "title": "Kidney injury risk: blood-pressure medicine + water tablet + painkiller (\"triple whammy\")",
       "severity": "high",
       "groups": {
-        "ACE inhibitor or ARB": ["captopril", "enalapril", "lisinopril", "perindopril", "ramipril", "benazepril", "fosinopril", "quinapril", "trandolapril", "imidapril", "losartan", "valsartan", "irbesartan", "candesartan", "olmesartan", "telmisartan", "azilsartan", "eprosartan"],
-        "Diuretic (water tablet)": ["furosemide", "frusemide", "torasemide", "torsemide", "bumetanide", "hydrochlorothiazide", "chlorthalidone", "indapamide", "spironolactone", "eplerenone", "amiloride", "metolazone", "bendroflumethiazide"],
-        "NSAID painkiller": ["ibuprofen", "dexibuprofen", "naproxen", "diclofenac", "aceclofenac", "etoricoxib", "celecoxib", "ketorolac", "mefenamic acid", "indomethacin", "piroxicam", "meloxicam", "tolfenamic acid", "flurbiprofen", "nimesulide", "ketoprofen", "dexketoprofen", "etodolac", "lornoxicam", "tenoxicam", "nabumetone"]
+        "ACE inhibitor or ARB": [
+          "captopril",
+          "enalapril",
+          "lisinopril",
+          "perindopril",
+          "ramipril",
+          "benazepril",
+          "fosinopril",
+          "quinapril",
+          "trandolapril",
+          "imidapril",
+          "losartan",
+          "valsartan",
+          "irbesartan",
+          "candesartan",
+          "olmesartan",
+          "telmisartan",
+          "azilsartan",
+          "eprosartan"
+        ],
+        "Diuretic (water tablet)": [
+          "furosemide",
+          "frusemide",
+          "torasemide",
+          "torsemide",
+          "bumetanide",
+          "hydrochlorothiazide",
+          "chlorthalidone",
+          "indapamide",
+          "spironolactone",
+          "eplerenone",
+          "amiloride",
+          "metolazone",
+          "bendroflumethiazide"
+        ],
+        "NSAID painkiller": [
+          "ibuprofen",
+          "dexibuprofen",
+          "naproxen",
+          "diclofenac",
+          "aceclofenac",
+          "etoricoxib",
+          "celecoxib",
+          "ketorolac",
+          "mefenamic acid",
+          "indomethacin",
+          "piroxicam",
+          "meloxicam",
+          "tolfenamic acid",
+          "flurbiprofen",
+          "nimesulide",
+          "ketoprofen",
+          "dexketoprofen",
+          "etodolac",
+          "lornoxicam",
+          "tenoxicam",
+          "nabumetone"
+        ]
       },
       "min_groups": 3,
       "risk": "Taken together, these three kinds of medicine can reduce blood flow to the kidneys and cause acute kidney injury, most often in the first weeks of using all three, in older people and when dehydrated (vomiting, diarrhoea, fever, heat).",
@@ -23,24 +78,101 @@
       "title": "Breathing and sleepiness risk: opioid + other sedating medicines",
       "severity": "high",
       "groups": {
-        "Opioid": ["morphine", "tramadol", "tapentadol", "pethidine", "meperidine", "codeine", "fentanyl", "buprenorphine", "nalbuphine", "oxycodone", "hydrocodone", "methadone", "dihydrocodeine", "pentazocine", "hydromorphone"],
-        "Benzodiazepine or sleeping tablet": ["alprazolam", "bromazepam", "chlordiazepoxide", "clobazam", "clonazepam", "diazepam", "flurazepam", "lorazepam", "midazolam", "nitrazepam", "oxazepam", "temazepam", "zolpidem", "zopiclone", "eszopiclone"],
-        "Gabapentin or pregabalin": ["gabapentin", "pregabalin", "mirogabalin"]
+        "Opioid": [
+          "morphine",
+          "tramadol",
+          "tapentadol",
+          "pethidine",
+          "meperidine",
+          "codeine",
+          "fentanyl",
+          "buprenorphine",
+          "nalbuphine",
+          "oxycodone",
+          "hydrocodone",
+          "methadone",
+          "dihydrocodeine",
+          "pentazocine",
+          "hydromorphone"
+        ],
+        "Benzodiazepine or sleeping tablet": [
+          "alprazolam",
+          "bromazepam",
+          "chlordiazepoxide",
+          "clobazam",
+          "clonazepam",
+          "diazepam",
+          "flurazepam",
+          "lorazepam",
+          "midazolam",
+          "nitrazepam",
+          "oxazepam",
+          "temazepam",
+          "zolpidem",
+          "zopiclone",
+          "eszopiclone"
+        ],
+        "Gabapentin or pregabalin": [
+          "gabapentin",
+          "pregabalin",
+          "mirogabalin"
+        ]
       },
-      "required": ["Opioid"],
+      "required": [
+        "Opioid"
+      ],
       "min_groups": 2,
       "risk": "Opioid pain or cough medicines taken with benzodiazepines, sleeping tablets or gabapentin/pregabalin can cause extreme sleepiness, slowed or stopped breathing, coma and death. The more of these medicines are combined, the higher the risk.",
       "next_step": "Use them together only if your doctor prescribed them together. Avoid alcohol. Get urgent help for unusual sleepiness, slow or shallow breathing, or if someone cannot be woken.",
       "source": "U.S. FDA Drug Safety Communication (31 Aug 2016): serious risks and death when combining opioid pain or cough medicines with benzodiazepines; FDA Drug Safety Communication (19 Dec 2019): serious breathing problems with gabapentin and pregabalin.",
       "url": "https://www.fda.gov/drugs/food-and-drug-administration-overdose-prevention-framework/new-safety-measures-announced-opioid-analgesics-prescription-opioid-cough-products-and",
-      "more_urls": ["https://www.fda.gov/safety/medical-product-safety-information/neurontin-gralise-horizant-gabapentin-and-lyrica-lyrica-cr-pregabalin-drug-safety-communication"]
+      "more_urls": [
+        "https://www.fda.gov/safety/medical-product-safety-information/neurontin-gralise-horizant-gabapentin-and-lyrica-lyrica-cr-pregabalin-drug-safety-communication"
+      ]
     },
     {
       "id": "serotonin",
       "title": "Serotonin syndrome risk: two or more medicines that raise serotonin",
       "severity": "high",
       "groups": {
-        "Raises serotonin": ["sertraline", "fluoxetine", "escitalopram", "citalopram", "paroxetine", "fluvoxamine", "venlafaxine", "desvenlafaxine", "duloxetine", "vortioxetine", "amitriptyline", "clomipramine", "imipramine", "trazodone", "tramadol", "tapentadol", "pethidine", "meperidine", "fentanyl", "methadone", "dextromethorphan", "linezolid", "lithium", "selegiline", "rasagiline", "moclobemide", "methylene blue", "sumatriptan", "rizatriptan", "zolmitriptan", "almotriptan", "naratriptan", "eletriptan", "frovatriptan", "st john's wort", "buspirone"]
+        "Raises serotonin": [
+          "sertraline",
+          "fluoxetine",
+          "escitalopram",
+          "citalopram",
+          "paroxetine",
+          "fluvoxamine",
+          "venlafaxine",
+          "desvenlafaxine",
+          "duloxetine",
+          "vortioxetine",
+          "amitriptyline",
+          "clomipramine",
+          "imipramine",
+          "trazodone",
+          "tramadol",
+          "tapentadol",
+          "pethidine",
+          "meperidine",
+          "fentanyl",
+          "methadone",
+          "dextromethorphan",
+          "linezolid",
+          "lithium",
+          "selegiline",
+          "rasagiline",
+          "moclobemide",
+          "methylene blue",
+          "sumatriptan",
+          "rizatriptan",
+          "zolmitriptan",
+          "almotriptan",
+          "naratriptan",
+          "eletriptan",
+          "frovatriptan",
+          "st john's wort",
+          "buspirone"
+        ]
       },
       "min_groups": 1,
       "min_medicines": 2,
@@ -54,10 +186,61 @@
       "title": "Bleeding risk: several medicines that thin the blood or affect clotting",
       "severity": "high",
       "groups": {
-        "Anticoagulant": ["warfarin", "acenocoumarol", "apixaban", "rivaroxaban", "dabigatran", "edoxaban", "heparin", "enoxaparin", "fondaparinux"],
-        "Antiplatelet": ["aspirin", "acetylsalicylic acid", "clopidogrel", "prasugrel", "ticagrelor", "cilostazol", "dipyridamole"],
-        "NSAID painkiller": ["ibuprofen", "dexibuprofen", "naproxen", "diclofenac", "aceclofenac", "etoricoxib", "celecoxib", "ketorolac", "mefenamic acid", "indomethacin", "piroxicam", "meloxicam", "tolfenamic acid", "flurbiprofen", "nimesulide", "ketoprofen", "dexketoprofen", "etodolac", "lornoxicam", "tenoxicam", "nabumetone"],
-        "SSRI or SNRI antidepressant": ["sertraline", "fluoxetine", "escitalopram", "citalopram", "paroxetine", "fluvoxamine", "venlafaxine", "desvenlafaxine", "duloxetine", "vortioxetine"]
+        "Anticoagulant": [
+          "warfarin",
+          "acenocoumarol",
+          "apixaban",
+          "rivaroxaban",
+          "dabigatran",
+          "edoxaban",
+          "heparin",
+          "enoxaparin",
+          "fondaparinux"
+        ],
+        "Antiplatelet": [
+          "aspirin",
+          "acetylsalicylic acid",
+          "clopidogrel",
+          "prasugrel",
+          "ticagrelor",
+          "cilostazol",
+          "dipyridamole"
+        ],
+        "NSAID painkiller": [
+          "ibuprofen",
+          "dexibuprofen",
+          "naproxen",
+          "diclofenac",
+          "aceclofenac",
+          "etoricoxib",
+          "celecoxib",
+          "ketorolac",
+          "mefenamic acid",
+          "indomethacin",
+          "piroxicam",
+          "meloxicam",
+          "tolfenamic acid",
+          "flurbiprofen",
+          "nimesulide",
+          "ketoprofen",
+          "dexketoprofen",
+          "etodolac",
+          "lornoxicam",
+          "tenoxicam",
+          "nabumetone"
+        ],
+        "SSRI or SNRI antidepressant": [
+          "sertraline",
+          "fluoxetine",
+          "escitalopram",
+          "citalopram",
+          "paroxetine",
+          "fluvoxamine",
+          "venlafaxine",
+          "desvenlafaxine",
+          "duloxetine",
+          "vortioxetine"
+        ]
       },
       "min_groups": 3,
       "risk": "Each of these kinds of medicine raises the chance of bleeding; taking three or more kinds together adds up, including bleeding in the stomach or gut.",
@@ -70,17 +253,65 @@
       "title": "High potassium risk: blood-pressure medicine + medicines that keep potassium",
       "severity": "moderate",
       "groups": {
-        "ACE inhibitor, ARB or sacubitril/valsartan": ["captopril", "enalapril", "lisinopril", "perindopril", "ramipril", "benazepril", "fosinopril", "quinapril", "trandolapril", "imidapril", "losartan", "valsartan", "irbesartan", "candesartan", "olmesartan", "telmisartan", "azilsartan", "eprosartan", "sacubitril"],
-        "Potassium-sparing diuretic": ["spironolactone", "eplerenone", "amiloride", "triamterene"],
-        "Potassium supplement": ["potassium"],
-        "Trimethoprim": ["trimethoprim"]
+        "ACE inhibitor, ARB or sacubitril/valsartan": [
+          "captopril",
+          "enalapril",
+          "lisinopril",
+          "perindopril",
+          "ramipril",
+          "benazepril",
+          "fosinopril",
+          "quinapril",
+          "trandolapril",
+          "imidapril",
+          "losartan",
+          "valsartan",
+          "irbesartan",
+          "candesartan",
+          "olmesartan",
+          "telmisartan",
+          "azilsartan",
+          "eprosartan",
+          "sacubitril"
+        ],
+        "Potassium-sparing diuretic": [
+          "spironolactone",
+          "eplerenone",
+          "amiloride",
+          "triamterene"
+        ],
+        "Potassium supplement": [
+          "potassium"
+        ],
+        "Trimethoprim": [
+          "trimethoprim"
+        ]
       },
-      "required": ["ACE inhibitor, ARB or sacubitril/valsartan"],
+      "required": [
+        "ACE inhibitor, ARB or sacubitril/valsartan"
+      ],
       "min_groups": 2,
       "risk": "These medicines each make the body keep potassium. Together they can raise blood potassium to a dangerous level (muscle weakness, irregular heartbeat), more so with kidney disease, diabetes or older age.",
       "next_step": "Your doctor may need to check your blood potassium and kidney function. Do not take potassium supplements or salt substitutes unless prescribed.",
       "source": "U.S. FDA-approved labelling for spironolactone (Aldactone), Warnings and Precautions: hyperkalemia; concomitant ACE inhibitors, ARBs and potassium supplements increase the risk (DailyMed).",
       "url": "https://dailymed.nlm.nih.gov/dailymed/search.cfm?labeltype=all&query=spironolactone"
+    },
+    {
+      "id": "qt_prolongation",
+      "title": "Heart rhythm risk: two or more medicines that can prolong the QT interval",
+      "severity": "moderate",
+      "group_files": {
+        "Can prolong QT (warned in its own label)": "qt_label_evidence.json"
+      },
+      "min_groups": 1,
+      "min_medicines": 2,
+      "risk": "Each of these medicines can lengthen the heart's QT interval. Taken together the effect can add up and, rarely, cause a dangerous irregular heartbeat (torsades de pointes), more so with low potassium or magnesium, a slow heartbeat, heart disease, older age or high doses.",
+      "next_step": "Show this list to your doctor or pharmacist; they may choose another medicine or check an ECG and your potassium. Get urgent help for fainting, a racing or irregular heartbeat, or seizures.",
+      "source": "U.S. FDA-approved drug labels via openFDA (public domain): each listed medicine's own label warns about QT prolongation; domperidone: European Medicines Agency review (2014). Medicine list built by scripts/build_qt_list.py.",
+      "url": "https://open.fda.gov/apis/drug/label/",
+      "more_urls": [
+        "https://www.ema.europa.eu/en/medicines/human/referrals/domperidone-containing-medicines"
+      ]
     }
   ]
 }

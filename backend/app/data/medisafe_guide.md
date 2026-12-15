@@ -91,9 +91,12 @@ their ingredients. Some risks build up only when several medicines are taken tog
 up together" shows them: a blood-pressure ACE inhibitor/ARB + a water tablet + an NSAID painkiller ("triple whammy",
 kidney injury); an opioid + benzodiazepine/sleeping tablet/gabapentin or pregabalin (breathing); two or more
 medicines that raise serotonin; three or more kinds of blood thinner, antiplatelet, NSAID or SSRI (bleeding); and
-an ACE inhibitor/ARB with potassium-keeping medicines (high potassium). Each has its published source. Only these
+an ACE inhibitor/ARB with potassium-keeping medicines (high potassium); and two or more medicines that can prolong
+the heart's QT interval (heart rhythm), e.g. azithromycin, levofloxacin, ondansetron, domperidone, haloperidol,
+citalopram, methadone, each listed only when its own FDA label (or, for domperidone, the European Medicines Agency)
+warns about it. Each has its published source. Only these
 groups are checked this way, so no card does not mean a combination is safe.
-Keywords: interaction, drug interaction, multiple medicines, three medicines together, triple whammy, eksathe khawa, একসাথে খাওয়া যাবে, two medicines together, risk, DDI, combine
+Keywords: interaction, drug interaction, QT prolongation, heart rhythm, multiple medicines, three medicines together, triple whammy, eksathe khawa, একসাথে খাওয়া যাবে, two medicines together, risk, DDI, combine
 
 ## Safety report
 The Safety page gives one report for everything you take: duplicate medicines and duplicate ingredients, allergy and

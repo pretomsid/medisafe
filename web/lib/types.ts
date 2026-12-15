@@ -275,7 +275,7 @@ export interface ComboFinding {
   severity: "high" | "moderate";
   risk: string;
   next_step: string;
-  members: { group: string; medicines: string[] }[];
+  members: { group: string; medicines: string[]; evidence?: { medicine: string; ingredient: string; url: string }[] }[];
   medicines: string[];
   source: string;
   url: string;

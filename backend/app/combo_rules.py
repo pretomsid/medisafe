@@ -25,7 +25,16 @@ _LOCAL_FORMS = ("gel", "cream", "ointment", "lotion", "eye", "ear", "nasal", "op
 def rules():
     try:
         with open(PATH, encoding="utf-8") as f:
-            return json.load(f).get("rules", [])
+            out = json.load(f).get("rules", [])
+        for r in out:
+            # a group whose medicines come from an evidence file (e.g. FDA labels that warn about QT prolongation):
+            # every listed medicine keeps the link to its own label
+            for g, fname in r.get("group_files", {}).items():
+                with open(os.path.join(os.path.dirname(PATH), fname), encoding="utf-8") as f:
+                    meds = json.load(f).get("medicines", {})
+                r.setdefault("groups", {})[g] = sorted(meds)
+                r.setdefault("evidence", {}).update({key(n): v.get("url") for n, v in meds.items()})
+        return out
     except (OSError, ValueError):
         # never break the whole checker: without the file the combined-effect check simply finds nothing
         logging.getLogger(__name__).exception("combination_rules.json could not be read: combined-effect check off")
@@ -56,9 +65,12 @@ def check(items):
         groups = {g: {key(n) for n in names} for g, names in r.get("groups", {}).items()}
         members = []
         for g, names in groups.items():
-            hit = [name for name, ks in meds if ks & names]
+            hit = [(name, sorted(ks & names)) for name, ks in meds if ks & names]
             if hit:
-                members.append({"group": g, "medicines": hit})
+                ev = r.get("evidence", {})
+                members.append({"group": g, "medicines": [n for n, _ in hit],
+                                "evidence": [{"medicine": n, "ingredient": i, "url": ev[i]}
+                                             for n, ks in hit for i in ks if ev.get(i)]})
         involved = sorted({m for x in members for m in x["medicines"]})
         present = {x["group"] for x in members}
         if (len(present) < r.get("min_groups", 2) or len(involved) < r.get("min_medicines", 2)

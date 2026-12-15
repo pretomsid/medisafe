@@ -60,7 +60,19 @@ function ComboLine({ c }: { c: ComboFinding }) {
     <Alert tone={c.severity === "high" ? "danger" : "warning"} title={c.title}>
       <p className="font-semibold">Together: {c.medicines.join(" + ")}</p>
       <ul className="mt-1 space-y-0.5 text-sm">
-        {c.members.map((m) => <li key={m.group}>{m.group}: {m.medicines.join(", ")}</li>)}
+        {c.members.map((m) => (
+          <li key={m.group}>
+            {m.group}:{" "}
+            {m.evidence?.length
+              ? m.evidence.map((e, i) => (
+                <span key={`${e.medicine}-${e.ingredient}`}>
+                  {i > 0 && ", "}{e.medicine}{" "}
+                  (<a href={e.url} target="_blank" rel="noreferrer" className="underline">label: {e.ingredient}</a>)
+                </span>
+              ))
+              : m.medicines.join(", ")}
+          </li>
+        ))}
       </ul>
       <p className="mt-2">{c.risk}</p>
       <p className="mt-1 font-medium">{c.next_step}</p>
@@ -86,7 +98,7 @@ export function ExtraFindings({ report }: { report: InteractionReport }) {
             description="Risks that build up when several of these medicines are taken at the same time, not only in pairs" />
           <CardBody className="space-y-2">
             {combos.map((c) => <ComboLine key={c.id} c={c} />)}
-            <p className="text-xs text-slate-500">Only a few known groups are checked this way (kidneys, breathing, serotonin, bleeding, potassium). No card here does not mean the combination is safe.</p>
+            <p className="text-xs text-slate-500">Only a few known groups are checked this way (kidneys, breathing, serotonin, bleeding, potassium, heart rhythm/QT). No card here does not mean the combination is safe.</p>
           </CardBody>
         </Card>
       )}

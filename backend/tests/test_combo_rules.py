@@ -54,8 +54,8 @@ def test_potassium_clavulanate_is_not_a_supplement():
 
 
 def test_every_rule_has_a_source():
-    data = json.load(open(combo_rules.PATH, encoding="utf-8"))
-    for r in data["rules"]:
+    assert json.load(open(combo_rules.PATH, encoding="utf-8"))["rules"]
+    for r in combo_rules.rules():
         assert r["source"] and r["url"].startswith("https://") and r["severity"] in ("high", "moderate")
         assert set(r.get("required", [])) <= set(r["groups"])
 
@@ -71,3 +71,23 @@ def test_report_shows_the_combined_effect(client):
     assert d["counts"]["combination"] == 1 and d["level"] == "high"
     pdf = client.post("/api/interactions/report.pdf", json=body)
     assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
+
+
+def test_qt_two_medicines_with_label_links():
+    found = combo_rules.check([("Zimax", ["Azithromycin Dihydrate"], "Tablet"), ("Emistat", ["Ondansetron"], "Tablet"),
+                               ("Napa", ["Paracetamol"], "Tablet")])
+    qt = next(f for f in found if f["id"] == "qt_prolongation")
+    assert qt["medicines"] == ["Emistat", "Zimax"]
+    ev = qt["members"][0]["evidence"]
+    assert {e["ingredient"] for e in ev} == {"azithromycin", "ondansetron"}
+    assert all(e["url"].startswith("https://dailymed.nlm.nih.gov/") for e in ev)
+    assert "qt_prolongation" not in ids([("Zimax", ["Azithromycin"], "Tablet")])
+
+
+def test_qt_list_is_from_labels_and_leaves_out_reviewed_exclusions():
+    data = json.load(open(combo_rules.PATH.replace("combination_rules", "qt_label_evidence"), encoding="utf-8"))
+    meds = data["medicines"]
+    assert "domperidone" in meds and "ema.europa.eu" in meds["domperidone"]["url"]
+    for g in ("itraconazole", "albuterol", "lithium"):
+        assert g not in meds and g in data["not_listed"]
+    assert all(v["url"] and v["sentence"] for v in meds.values())
