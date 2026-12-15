@@ -90,7 +90,7 @@ function MultiCheck() {
   return (
     <>
       <PageHeader icon={ArrowLeftRight} eyebrow="Medicines" title="Check interaction"
-        description="Add two or more medicines (brand or generic name). Every pair is checked, and each interaction found is explained with its source." />
+        description="Add two or more medicines (brand or generic name). Every pair is checked, and each interaction found is explained in plain words." />
       <Card className="p-4 sm:p-5">
         <AddMedicine onAdd={add} disabled={meds.length >= MAX} />
         {meds.length > 0 && (

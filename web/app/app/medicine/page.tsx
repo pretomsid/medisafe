@@ -13,6 +13,7 @@ import { InfoSections, type InfoTab } from "@/components/medicine/info-sections"
 import { MedicineFormModal } from "@/components/medicine/add-medicine-modal";
 import { PriceHistory } from "@/components/medicine/price-history";
 import { IngredientList, PriceFreshness, SourceNote, VerificationBadge } from "@/components/medicine/provenance";
+import { SourceDetails } from "@/components/ui/source-details";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { useApi } from "@/lib/hooks";
 import type { CatalogDetail, MedicineInfo } from "@/lib/types";
@@ -65,7 +66,7 @@ function Detail() {
           <div className="rounded-3xl bg-white p-5 shadow-soft">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Pack</p>
             <p className="mt-1 line-clamp-2 text-sm text-ink">{m.package || "Not listed"}</p>
-            <p className="mt-2 text-[11px] leading-snug text-slate-400">{m.price_source}{m.price_updated && ` · ${fmtDate(m.price_updated)}`}</p>
+            {m.price_updated && <p className="mt-2 text-[11px] leading-snug text-slate-400">{`Listed ${fmtDate(m.price_updated)}`}</p>}
             {m.data_status && m.data_status !== "original" && (
               <p className="mt-1 text-[11px] leading-snug text-slate-500">{DATA_STATUS_LABEL[m.data_status]}</p>
             )}
@@ -126,13 +127,15 @@ function Detail() {
             {tab === "interactions" && (
               <div className="rounded-2xl bg-brand-50 p-5">
                 <p className="font-semibold text-brand-900">Check this medicine against your own medicines</p>
-                <p className="mt-1 text-sm text-brand-800">The checker looks for duplicate ingredients, your allergies and conditions, recorded interactions and the live DDInter and FDA sources.</p>
+                <p className="mt-1 text-sm text-brand-800">The checker looks for duplicate ingredients, your allergies and conditions, and recorded interactions.</p>
                 <ButtonLink href={`/app/interactions/?add=${encodeURIComponent(m.brand)}`} size="sm" className="mt-3">Open interaction checker</ButtonLink>
               </div>
             )}
           </>
         )}
-        {tab === "overview" && m.provenance && !m.is_demo && <SourceNote p={m.provenance} />}
+        {tab === "overview" && m.provenance && !m.is_demo && (
+          <SourceDetails><SourceNote p={m.provenance} /></SourceDetails>
+        )}
         <div className="border-t border-slate-100 pt-5">
           <Disclaimer>This information describes the medicine in general, not your prescription. Follow the dose your doctor wrote and ask your pharmacist if anything is unclear.</Disclaimer>
         </div>

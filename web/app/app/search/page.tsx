@@ -31,7 +31,7 @@ function AboutMedicine({ q, onPick }: { q: string; onPick: (name: string) => voi
   return (
     <Card className="mt-5">
       <CardHeader icon={<BookOpenText className="size-4.5" />} title={`About ${resolved ? `${brand!.brand} (${resolved})` : data.name}`}
-        description="Uses, side effects and warnings, shown as published with their source" />
+        description="Uses, side effects and warnings, shown as published" />
       <CardBody className="space-y-4">
         {brand && (
           <p className="flex gap-2 rounded-2xl bg-brand-50/70 p-3 text-sm text-slate-700">

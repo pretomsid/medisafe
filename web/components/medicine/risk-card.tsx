@@ -33,7 +33,7 @@ export function RiskBadge({ risk }: { risk: RiskLevel }) {
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold", r.badge)}><Icon className="size-3.5" />{r.label}</span>;
 }
 
-/** One pair: the important parts first; sources and records only under "Details". */
+/** One pair: the important parts first; what is recorded under "More details", sources one step deeper. */
 export function RiskCard({ p }: { p: InteractionPair }) {
   const [open, setOpen] = useState(false);
   const a = p.assessment;
@@ -66,7 +66,7 @@ export function RiskCard({ p }: { p: InteractionPair }) {
         ) : <p className="text-xs text-slate-500">{a.next_step}</p>}
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
           className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700">
-          {open ? "Hide details" : "Details: sources and what is recorded"}
+          {open ? "Hide details" : "More details"}
           <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </button>
       </div>
@@ -76,12 +76,15 @@ export function RiskCard({ p }: { p: InteractionPair }) {
           {a.enzyme_evidence && a.enzyme_evidence.length > 0 && (
             <div className="border-t border-slate-100 px-5 pt-3 text-xs text-slate-600">
               {a.enzyme_evidence.map((e) => <p key={e}>{e}</p>)}
-              <a href="https://www.fda.gov/drugs/drug-interactions-labeling/healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes-and-transporter-systems"
-                target="_blank" rel="noopener noreferrer" className="mt-1 inline-block font-semibold text-brand-600 hover:underline">Source: U.S. FDA table of CYP enzyme interactions</a>
             </div>
           )}
-          <p className="px-5 pt-3 text-xs text-slate-400">{`Grade based on: ${a.basis}. This is a severity grade, not a probability.`}</p>
-          <PairDetails p={p} />
+          <PairDetails p={p} extra={<>
+            <p>{`Grade based on: ${a.basis}. This is a severity grade, not a probability.`}</p>
+            {a.enzyme_evidence && a.enzyme_evidence.length > 0 && (
+              <a href="https://www.fda.gov/drugs/drug-interactions-labeling/healthcare-professionals-fdas-examples-drugs-interact-cyp-enzymes-and-transporter-systems"
+                target="_blank" rel="noopener noreferrer" className="inline-block font-semibold text-brand-600 hover:underline">U.S. FDA table of CYP enzyme interactions</a>
+            )}
+          </>} />
         </>
       )}
     </Card>

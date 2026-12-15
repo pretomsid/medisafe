@@ -1,7 +1,8 @@
 "use client";
 
 import { BookOpenText, ExternalLink, FlaskConical, Info, ShieldAlert, ThermometerSnowflake, TriangleAlert } from "lucide-react";
-import { SourceTag, Skeleton } from "@/components/ui/feedback";
+import { Skeleton } from "@/components/ui/feedback";
+import { SourceDetails } from "@/components/ui/source-details";
 import { LongText, Missing } from "./long-text";
 import type { GenericMonograph, OpenFdaLabel } from "@/lib/types";
 
@@ -25,17 +26,18 @@ const PARTS: Record<InfoTab, Part[]> = {
   interactions: [{ label: "Interactions listed", icon: ShieldAlert, mono: ["interactions"], fda: ["interactions"] }],
 };
 
-function PartView({ part, monographs, label }: { part: Part; monographs: GenericMonograph[]; label?: OpenFdaLabel | null }) {
+function entriesFor(part: Part, monographs: GenericMonograph[], label?: OpenFdaLabel | null) {
   const fromMono = monographs.flatMap((g) => part.mono.filter((f) => g[f]).map((f) => ({ who: g.name, text: String(g[f]), source: g.source })));
   const fromFda = label?.found ? label.sections.filter((s) => part.fda.includes(s.key)).map((s) => ({ who: "", text: s.text, source: label.source })) : [];
-  const entries = fromMono.length ? fromMono : fromFda;
+  return { fromMono, entries: fromMono.length ? fromMono : fromFda };
+}
+
+function PartView({ part, monographs, label }: { part: Part; monographs: GenericMonograph[]; label?: OpenFdaLabel | null }) {
+  const { fromMono, entries } = entriesFor(part, monographs, label);
   if (!entries.length && part.label === "Boxed warning") return null;          // most medicines have none
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-semibold text-ink"><part.icon className="size-4.5 text-brand-600" />{part.label}</h3>
-        {entries[0] && <SourceTag>{entries[0].source}</SourceTag>}
-      </div>
+      <h3 className="flex items-center gap-2 font-semibold text-ink"><part.icon className="size-4.5 text-brand-600" />{part.label}</h3>
       {entries.length ? entries.map((e, i) => (
         <div key={i}>
           {fromMono.length > 1 && <p className="mb-1.5 text-sm font-semibold text-brand-700">{e.who}</p>}
@@ -47,19 +49,25 @@ function PartView({ part, monographs, label }: { part: Part; monographs: Generic
 }
 
 export function InfoSections({ tab, monographs, label }: { tab: InfoTab; monographs: GenericMonograph[]; label?: OpenFdaLabel | null }) {
+  const shown = [...new Set(PARTS[tab].flatMap((p) => entriesFor(p, monographs, label).entries.map((e) => e.source)).filter(Boolean))];
   return (
     <div className="space-y-8">
       {PARTS[tab].map((p) => <PartView key={p.label} part={p} monographs={monographs} label={label} />)}
-      {label?.found && !monographs.length && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-canvas px-4 py-3 text-xs text-slate-500">
-          This text is from the U.S. FDA label for the same ingredient{label.brand_names?.length ? ` (e.g. ${label.brand_names.slice(0, 2).join(", ")})` : ""}.
-          Products in Bangladesh can differ, and it isn&apos;t about your prescription.
-          {label.dailymed_link && (
-            <a href={label.dailymed_link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline">
-              Full label on DailyMed <ExternalLink className="size-3" />
-            </a>
+      {(shown.length > 0 || (label?.found && !monographs.length)) && (
+        <SourceDetails>
+          {shown.length > 0 && <p>The text above is published by: {shown.join("; ")}.</p>}
+          {label?.found && !monographs.length && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              This text is from the U.S. FDA label for the same ingredient{label.brand_names?.length ? ` (e.g. ${label.brand_names.slice(0, 2).join(", ")})` : ""}.
+              Products in Bangladesh can differ, and it isn&apos;t about your prescription.
+              {label.dailymed_link && (
+                <a href={label.dailymed_link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline">
+                  Full label on DailyMed <ExternalLink className="size-3" />
+                </a>
+              )}
+            </p>
           )}
-        </p>
+        </SourceDetails>
       )}
     </div>
   );

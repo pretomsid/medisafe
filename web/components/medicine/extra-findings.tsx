@@ -3,6 +3,7 @@
 import { Gauge, Layers, Utensils } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Alert, Badge } from "@/components/ui/feedback";
+import { SourceDetails } from "@/components/ui/source-details";
 import type { ComboFinding, DoseCheck, FoodRecord, InteractionReport } from "@/lib/types";
 
 const FOOD_TONE = { high: "rose", moderate: "amber", low: "sky" } as const;
@@ -14,7 +15,9 @@ function DoseLine({ c }: { c: DoseCheck }) {
       title={`${c.ingredient}: ${mg(c.total_mg)} a day ${c.over ? "is above" : "is within"} the published maximum of ${mg(c.limit_mg)}`}>
       <p>{c.parts.map((p) => `${p.name} (${p.origin}): ${mg(p.mg_per_day)}`).join(" · ")}</p>
       {c.over && <p className="mt-1 font-medium">Don&apos;t change your doses on your own. Show this to your doctor or pharmacist soon.</p>}
-      <p className="mt-1 text-xs opacity-80">Source: {c.source}{c.note ? `. ${c.note}` : ""}. Worked out from the strength and the explicit schedule only.</p>
+      <SourceDetails className="mt-2">
+        <p>Source: {c.source}{c.note ? `. ${c.note}` : ""}. Worked out from the strength and the explicit schedule only.</p>
+      </SourceDetails>
     </Alert>
   );
 }
@@ -50,7 +53,9 @@ function FoodLine({ f }: { f: FoodRecord }) {
         <Badge tone={FOOD_TONE[f.severity]}>{f.severity}</Badge>
       </div>
       <p className="mt-1 text-sm text-slate-700">{f.advice}</p>
-      <p className="mt-1 text-xs text-slate-500">Source: {f.source}</p>
+      <SourceDetails className="mt-2">
+        <p>Source: {f.source}</p>
+      </SourceDetails>
     </div>
   );
 }
@@ -60,25 +65,24 @@ function ComboLine({ c }: { c: ComboFinding }) {
     <Alert tone={c.severity === "high" ? "danger" : "warning"} title={c.title}>
       <p className="font-semibold">Together: {c.medicines.join(" + ")}</p>
       <ul className="mt-1 space-y-0.5 text-sm">
-        {c.members.map((m) => (
-          <li key={m.group}>
-            {m.group}:{" "}
-            {m.evidence?.length
-              ? m.evidence.map((e, i) => (
-                <span key={`${e.medicine}-${e.ingredient}`}>
-                  {i > 0 && ", "}{e.medicine}{" "}
-                  (<a href={e.url} target="_blank" rel="noreferrer" className="underline">label: {e.ingredient}</a>)
-                </span>
-              ))
-              : m.medicines.join(", ")}
-          </li>
-        ))}
+        {c.members.map((m) => <li key={m.group}>{m.group}: {m.medicines.join(", ")}</li>)}
       </ul>
       <p className="mt-2">{c.risk}</p>
       <p className="mt-1 font-medium">{c.next_step}</p>
-      <p className="mt-1 text-xs opacity-80">
-        Source: <a href={c.url} target="_blank" rel="noreferrer" className="underline">{c.source}</a>
-      </p>
+      <SourceDetails className="mt-2">
+        <p>Source: <a href={c.url} target="_blank" rel="noreferrer" className="underline">{c.source}</a></p>
+        {c.members.filter((m) => m.evidence?.length).map((m) => (
+          <p key={m.group}>
+            {m.group}:{" "}
+            {m.evidence!.map((e, i) => (
+              <span key={`${e.medicine}-${e.ingredient}`}>
+                {i > 0 && ", "}{e.medicine}{" "}
+                (<a href={e.url} target="_blank" rel="noreferrer" className="underline">label: {e.ingredient}</a>)
+              </span>
+            ))}
+          </p>
+        ))}
+      </SourceDetails>
     </Alert>
   );
 }
