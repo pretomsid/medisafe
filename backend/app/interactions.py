@@ -355,11 +355,39 @@ def check():
 
 
 # ---------- নতুন ওষুধ যোগ করলে নিজে থেকে check (proposal workflow step 4) ----------
+_FORM_PREFIX = re.compile(r"^(?:tab|tablet|cap|capsule|syp|syr|syrup|susp|inj|ed|eye|oint|cr|gel|drop)s?\.?\s+", re.I)
+_TRAILING = re.compile(r"\s+(?:\d+(?:\.\d+)?\s*(?:mg|mcg|g|gm|ml|iu|%)\b.*|\d+(?:\.\d+)?\s*$|"
+                       r"(?:tab|tablet|cap|capsule|syrup|syp|suspension|drops?|injection|cream|ointment)s?\.?\s*$)", re.I)
+
+
+def brand_lookup(name):
+    """A written medicine name -> catalogue product, or None. Tries the name as written, then without a leading
+    form word or a trailing strength ("Tab. Napa 500 mg" -> "Napa"), then brands that start with it, but only when
+    every such brand has the same active ingredients (a different medicine is never guessed)."""
+    name = (name or "").strip()
+    if len(name) < 2:
+        return None
+    tries = [name]
+    cleaned = _TRAILING.sub("", _FORM_PREFIX.sub("", name)).strip()
+    if cleaned and cleaned.lower() != name.lower():
+        tries.append(cleaned)
+    for t in tries:
+        p = Product.active().filter(db.func.lower(Product.brand) == t.lower()).first()
+        if p:
+            return p
+    base = tries[-1]
+    if len(base) < 4:
+        return None
+    rows = Product.active().filter(Product.brand.ilike(base.replace("%", "") + "%")).limit(50).all()
+    gens = {(r.generic or "").strip().casefold() for r in rows}
+    return rows[0] if rows and len(gens) == 1 and "" not in gens else None
+
+
 def as_item(med):
     """রোগীর Medication → check_pair যা বোঝে (brand + generic)। Catalog-এ brand মিললে সেটার generic,
     না মিললে রোগীর লেখা active ingredient।"""
     name = (med.name or "").strip()
-    p = Product.active().filter(db.func.lower(Product.brand) == name.lower()).first()
+    p = brand_lookup(name)
     brand_product = p                                   # its label and therapeutic class are used in the checks
     generic = p.generic if p else (med.ingredient or "")
     if not generic.strip() and len(name) >= 4:
@@ -460,11 +488,17 @@ def build_report(d):
         if item and per_day and (item_id is None or item_id not in linked_items):
             doses.append({"name": name, "origin": origin, "ingredients": ingredients(item), "strength": strength,
                           "per_day": per_day})
-        if item_id is None or item_id not in linked_items:
+        # a medicine typed in by hand that is already listed is the same medicine, not a second copy of it
+        if (item_id is None or item_id not in linked_items) and not (src == "manual" and key in seen):
             origins.setdefault(key, {"name": name, "origins": []})["origins"].append(origin)
         if key not in seen:
             seen[key] = len(entries)
             entries.append((item, name, src, origin))
+        elif item and not entries[seen[key]][0]:
+            # the same name listed again with its active ingredient (e.g. supplied on the checker for a medicine
+            # that isn't in the catalogue): the listed medicine can now be checked
+            _, n0, s0, o0 = entries[seen[key]]
+            entries[seen[key]] = (item, n0, s0, o0)
 
     if d.get("include_current", True):
         for m in Medication.query.filter_by(user_id=g.user.id, status="Current"):
@@ -524,6 +558,7 @@ def build_report(d):
         log(g.user.id, f"Ran safety report on {len(checked)} medicines")
         db.session.commit()
     return dict(connected=_predictor is not None, checked_at=date.today().isoformat(),
+                   total=len(entries),          # every distinct medicine sent; "medicines" = the ones checked
                    medicines=[{"name": n, "source": src, "origin": o} for _, n, src, o in checked],
                    unmatched=unmatched, truncated=truncated, repeats=repeats, pairs=pairs, safety=warnings, counts=counts,
                    dose_checks=dose, dose_no_limit=no_limit, food=food,

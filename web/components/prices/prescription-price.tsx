@@ -81,6 +81,12 @@ function QuantityField({ row, line, onChange }: { row: Row; line?: PriceLine; on
           ) : fromRx != null && line?.per_day && line.duration_days ? (
             <p>{`Calculated: ${line.per_day}/day × ${line.duration_days} days`}{unit && <> · <span>{unit}</span></>}</p>
           ) : <p className="text-amber-700">Not calculated: needs the daily schedule and duration. You can type it.</p>}
+        {!overridden && fromRx == null && line?.pack && (
+          <button type="button" onClick={() => onChange({ qty: String(line.pack!.size) })}
+            className="mt-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100">
+            {line.pack.label === "strip" ? `Buy 1 strip (${line.pack.size}) · ${taka(line.pack.price)}` : `Buy 1 pack (${line.pack.size}) · ${taka(line.pack.price)}`}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -94,6 +100,11 @@ function LineCost({ line, pending }: { line?: PriceLine; pending: boolean }) {
         <>
           <p className="font-display text-lg font-bold text-ink">{taka(line.estimate)}</p>
           {line.unit_price != null && <p className="text-[11px] text-slate-400">{taka(line.unit_price)} {UNIT_LABEL[line.unit || ""] ?? ""}</p>}
+        </>
+      ) : line.unit_price != null ? (
+        <>
+          <p className="font-display text-base font-bold text-ink">{taka(line.unit_price)} <span className="text-xs font-normal text-slate-500">{UNIT_LABEL[line.unit || ""] ?? ""}</span></p>
+          <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">Quantity needed</span>
         </>
       ) : <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">Price unavailable</span>}
     </div>
@@ -443,7 +454,9 @@ export function PrescriptionPrice() {
               {!rows.length ? "—" : data ? taka(data.total) : <Loader2 className="size-7 animate-spin" />}
             </p>
             {data && rows.length > 0 && <p className="mt-1 text-sm text-brand-200">{`${data.priced} of ${data.count} medicines priced`}</p>}
-            {data && rows.length > 0 && data.total == null && <p className="mt-1 text-sm text-brand-200">No medicine could be priced yet.</p>}
+            {data && rows.length > 0 && data.total == null && <p className="mt-1 text-sm text-brand-200">
+              {data.needs_quantity?.length ? "Add how many you will buy to see the total." : "No medicine could be priced yet."}
+            </p>}
             {data?.saving ? (
               <div className="mt-5 rounded-2xl bg-white/10 p-4">
                 <p className="text-sm text-brand-200">With the lowest-priced equivalent brands</p>
@@ -452,10 +465,16 @@ export function PrescriptionPrice() {
               </div>
             ) : null}
           </Card>
-          {data && rows.length > 0 && data.priced < data.count && (
+          {data && rows.length > 0 && !!data.needs_quantity?.length && (
+            <Alert tone="info" title="Quantity needed">
+              <b translate="no">{data.needs_quantity.map((n) => n || "Unnamed").join(", ")}. </b>
+              The listed price is known, but not how many to buy. Set the daily schedule and duration, type the quantity, or use the &quot;Buy 1 strip&quot; button.
+            </Alert>
+          )}
+          {data && rows.length > 0 && (data.no_price ?? (data.priced < data.count ? data.unpriced : [])).length > 0 && (
             <Alert tone="warning" title="Price unavailable for some medicines">
-              {data.unpriced?.length ? <b translate="no">{data.unpriced.map((n) => n || "Unnamed").join(", ")}. </b> : null}
-              These are left out of the total, not counted as ৳0. Check the note under each medicine: often the schedule, duration or quantity is missing.
+              <b translate="no">{(data.no_price ?? data.unpriced).map((n) => n || "Unnamed").join(", ")}. </b>
+              These are left out of the total, not counted as ৳0. Check the note under each medicine.
             </Alert>
           )}
           {recordId && (

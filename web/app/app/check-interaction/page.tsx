@@ -10,6 +10,7 @@ import { Alert, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { MedicalDisclaimer, RISK, RiskBadge, RiskCard } from "@/components/medicine/risk-card";
 import { ExtraFindings } from "@/components/medicine/extra-findings";
+import { UnmatchedPanel, reportCounts } from "@/components/medicine/interaction-cards";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -70,11 +71,11 @@ function MultiCheck() {
   };
   const remove = (name: string) => { setMeds(meds.filter((m) => m.name !== name)); setReport(null); };
 
-  async function run() {
-    if (meds.length < 2) return;
+  async function run(list = meds) {
+    if (list.length < 2) return;
     setRunning(true);
     try {
-      setReport(await api.report(meds.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
+      setReport(await api.report(list.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
         { prescription_ids: [], include_current: false, log: true }));
     } catch (err) { toast.error(err); } finally { setRunning(false); }
   }
@@ -104,7 +105,7 @@ function MultiCheck() {
           </div>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          <Button size="lg" onClick={run} loading={running} disabled={meds.length < 2}><ShieldAlert className="size-4" /> Check interactions</Button>
+          <Button size="lg" onClick={() => run()} loading={running} disabled={meds.length < 2}><ShieldAlert className="size-4" /> Check interactions</Button>
           <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
             <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="mt-0.5 size-3.5 accent-brand-600" />
             <span><Globe className="mr-1 inline size-3.5" />Include the live DDInter and U.S. FDA checks (recommended; takes a few seconds)</span>
@@ -129,7 +130,7 @@ function MultiCheck() {
                   <p className="text-lg font-bold text-ink">
                     {top === "high" ? "High risk found" : top === "medium" ? "Medium risk found" : top === "low" ? "No significant interaction found" : "Not enough data to check"}
                   </p>
-                  <p className="text-sm text-slate-600">{`${report.medicines.length} medicines · ${report.pairs.length} pairs checked`}</p>
+                  <p className="text-sm text-slate-600">{reportCounts(report)}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(["high", "medium", "low", "unknown"] as RiskLevel[]).map((r) => count(r) > 0 && (
@@ -173,11 +174,8 @@ function MultiCheck() {
                 </ul>
               </Card>
             )}
-            {report.unmatched.length > 0 && (
-              <Alert tone="neutral" title="Interaction information unavailable for these medicines">
-                {report.unmatched.join(", ")}: the active ingredient isn&apos;t known, so they couldn&apos;t be checked. Pick the medicine from the suggestions or type its generic name.
-              </Alert>
-            )}
+            <UnmatchedPanel report={report} busy={running}
+              onIngredient={(name, generic) => { const next = meds.map((m) => (m.name === name ? { ...m, generic } : m)); setMeds(next); void run(next); }} />
             <Button variant="ghost" onClick={() => { setMeds([]); setReport(null); }}><Plus className="size-4" /> New check</Button>
           </>
         )}

@@ -4,9 +4,10 @@ import { useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Alert, Badge, SEVERITY, SeverityBadge } from "@/components/ui/feedback";
+import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/hooks";
 import { useDebounced } from "@/lib/use-debounce";
-import type { CatalogItem, InteractionPair } from "@/lib/types";
+import type { CatalogItem, InteractionPair, InteractionReport } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Shared by the interaction checker (several prescriptions) and the two-medicine check.
@@ -130,5 +131,43 @@ export function PairDetails({ p }: { p: InteractionPair }) {
       )}
       {p.basis === "predicted" && <Alert tone="warning">This grade is a statistical estimate from a model trained on DDInter, not a verified record. Treat it as a prompt to ask your pharmacist.</Alert>}
     </div>
+  );
+}
+
+/** "3 medicines · 1 checked · 0 pairs checked": counts every medicine sent, not only the ones that could be checked. */
+export function reportCounts(r: InteractionReport) {
+  const total = r.total ?? r.medicines.length + r.unmatched.length;
+  return total > r.medicines.length
+    ? `${total} medicines · ${r.medicines.length} checked · ${r.pairs.length} pairs checked`
+    : `${r.medicines.length} medicines · ${r.pairs.length} pairs checked`;
+}
+
+/** Medicines whose active ingredient isn't known: the patient can type it and run the check again. */
+export function UnmatchedPanel({ report, onIngredient, busy }: {
+  report: InteractionReport; onIngredient: (name: string, ingredient: string) => void; busy?: boolean;
+}) {
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  if (!report.unmatched.length) return null;
+  const few = report.medicines.length < 2;
+  return (
+    <Alert tone={few ? "warning" : "neutral"} title={few ? "Not enough medicines could be checked" : "Interaction information unavailable for these medicines"}>
+      <p>
+        {`${report.unmatched.join(", ")}: not found in the medicine catalogue and no active ingredient was given, so they couldn't be checked.`}
+        {" "}Type the generic name (from the box or strip) and check again.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {report.unmatched.map((name) => (
+          <li key={name}>
+            <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); const v = (typed[name] || "").trim(); if (v) onIngredient(name, v); }}>
+              <span className="min-w-24 text-sm font-semibold text-ink" translate="no">{name}</span>
+              <input value={typed[name] ?? ""} onChange={(e) => setTyped({ ...typed, [name]: e.target.value })} maxLength={120}
+                placeholder="Active ingredient, e.g. Flunarizine" aria-label={`Active ingredient of ${name}`}
+                className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100" />
+              <Button size="sm" type="submit" loading={busy} disabled={!(typed[name] || "").trim()}>Check again</Button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </Alert>
   );
 }

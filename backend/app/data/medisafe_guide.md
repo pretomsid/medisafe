@@ -82,6 +82,10 @@ Medicines > Check interaction: add two or more medicines (brand or generic name,
 Each pair gets a plain-language risk level: high, medium, low or not enough data, with the reason, possible risks,
 a next step and its source. "Not enough data" never means the pair is safe. Interactions also come up automatically
 when you add medicines or confirm a prescription.
+A medicine that isn't in MediSafe's medicine list and has no active ingredient can't be checked; the result lists it
+under "couldn't be checked" with a box for its generic name (written on the box or strip). Type it and press "Check
+again". The top line shows how many medicines were sent and how many could be checked. A medicine you add by hand
+that is already in your current medicines is not counted as "listed more than once".
 Keywords: interaction, drug interaction, eksathe khawa, একসাথে খাওয়া যাবে, two medicines together, risk, DDI, combine
 
 ## Safety report
@@ -100,7 +104,10 @@ Medicines > Price checker works out what a whole prescription costs, or looks up
 from your prescription or what you enter; MediSafe never guesses them, and you can edit, remove or add medicines in
 the estimate. Listed prices come from the government DGDA approved price list where available, and are shown with
 their source. The price at your pharmacy may differ.
-Keywords: price, prices, dam, দাম, ওষুধের দাম, দাম কত, মূল্য, koto taka, কত টাকা, khoroch, খরচ, cost, estimate, DGDA, prescription cost
+If a medicine shows its price per tablet with "Quantity needed", the price is known but not how many to buy: set the
+daily schedule and the duration, type the number of tablets, or press "Buy 1 strip" (or "Buy 1 pack"). Only medicines
+with a quantity are added to the total. "Price unavailable" means no listed price was found for that medicine.
+Keywords: quantity needed, strip, pata, পাতা, price, prices, dam, দাম, ওষুধের দাম, দাম কত, মূল্য, koto taka, কত টাকা, khoroch, খরচ, cost, estimate, DGDA, prescription cost
 
 ## Alternative brands (same medicine, other companies)
 Medicines > Alternative medicine: pick a medicine to see other brands and companies with the same generic, strength

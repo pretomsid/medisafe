@@ -28,6 +28,24 @@ def normalized_price(package):
     return None, None
 
 
+_PACK_COUNT = re.compile(r"(\d+)\s*'s\s*pack", re.IGNORECASE)
+_STRIP_BOX = re.compile(r"(\d+)\s*x\s*(\d+)\s*:", re.IGNORECASE)
+
+
+def pack_size(package):
+    """Tablets/capsules in the smallest pack named in a per-unit price text, with its name:
+    "(10's pack: ৳ 480)" -> (10, "pack"); "(10 x 10: ৳ 290)" -> (10, "strip"); otherwise (None, None).
+    Used only to offer "buy 1 pack" as a choice for the patient, never as a guessed quantity."""
+    text = package or ""
+    m = _STRIP_BOX.search(text)
+    if m and 0 < int(m.group(2)) <= 1000:
+        return int(m.group(2)), "strip"
+    m = _PACK_COUNT.search(text)
+    if m and 0 < int(m.group(1)) <= 1000:
+        return int(m.group(1)), "pack"
+    return None, None
+
+
 def first_price(package):
     """First Taka amount in a pack description, or None."""
     m = _FIRST_PRICE.search(package or "")

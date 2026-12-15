@@ -247,6 +247,8 @@ export interface SafetyWarning {
 
 export interface InteractionReport {
   connected: boolean;
+  /** every distinct medicine sent (medicines = the ones that could be checked) */
+  total?: number;
   medicines: { name: string; source: string; origin?: string }[];
   checked_at?: string;
   unmatched: string[];
@@ -483,6 +485,8 @@ export interface PriceLine {
   data_status: "available" | "stale" | "unavailable" | "ambiguous";
   /** MedEx adapter state: not_authorized (default), fresh, cached, stale, mismatch, unreachable ... */
   price_source_status: string | null;
+  /** the smallest listed pack (strip or pack) of a per-tablet product, offered as a one-click quantity */
+  pack: { size: number; label: "strip" | "pack"; price: number } | null;
 }
 
 export interface PriceQuote {
@@ -503,6 +507,10 @@ export interface PriceEstimate {
   note: string;
   disclaimer: string;
   unpriced: string[];
+  /** a listed price is known, only the quantity is missing */
+  needs_quantity?: string[];
+  /** no listed price for these */
+  no_price?: string[];
 }
 
 export interface PriceRequestItem {

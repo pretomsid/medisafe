@@ -16,7 +16,7 @@ import { useT } from "@/lib/i18n";
 import type { InteractionReport, PrescriptionList } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
 import { ExtraFindings } from "@/components/medicine/extra-findings";
-import { ManualAdd, PairCard } from "@/components/medicine/interaction-cards";
+import { ManualAdd, PairCard, UnmatchedPanel, reportCounts } from "@/components/medicine/interaction-cards";
 import { MedicalDisclaimer } from "@/components/medicine/risk-card";
 
 function Checker() {
@@ -36,12 +36,22 @@ function Checker() {
   const currentCount = meds.data?.filter((m) => m.status !== "Previous").length ?? 0;
   const ready = (includeCurrent && currentCount > 0) || rxIds.length > 0 || manual.length > 0;
 
-  async function run() {
+  async function run(list = manual) {
     setRunning(true);
     try {
-      setReport(await api.report(manual.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
+      setReport(await api.report(list.map((m) => ({ name: m.name, ingredient: m.generic, source: "manual" as const })), live,
         { prescription_ids: rxIds, include_current: includeCurrent, log: true }));
     } catch (e) { toast.error(e); } finally { setRunning(false); }
+  }
+
+  /** the patient typed the active ingredient of a medicine that couldn't be matched: check again with it */
+  function withIngredient(name: string, generic: string) {
+    const key = name.toLowerCase();
+    const next = manual.some((m) => m.name.toLowerCase() === key)
+      ? manual.map((m) => (m.name.toLowerCase() === key ? { ...m, generic } : m))
+      : [...manual, { name, generic }];
+    setManual(next);
+    void run(next);
   }
 
   const groups = useMemo(() => {
@@ -101,7 +111,7 @@ function Checker() {
                 <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="mt-0.5 size-3.5 accent-brand-600" />
                 <span><Globe className="mr-1 inline size-3.5" />Include the live DDInter and U.S. FDA checks (recommended; takes a few seconds)</span>
               </label>
-              <Button className="w-full" size="lg" onClick={run} loading={running} disabled={!ready}><ShieldAlert className="size-4" /> Check interactions</Button>
+              <Button className="w-full" size="lg" onClick={() => run()} loading={running} disabled={!ready}><ShieldAlert className="size-4" /> Check interactions</Button>
             </CardBody>
           </Card>
           <Disclaimer />
@@ -125,7 +135,7 @@ function Checker() {
                     <p className="text-lg font-bold text-ink">
                       {report.level === "high" ? "Serious findings to discuss" : report.level === "moderate" ? "Findings to review" : report.level === "low" ? "Minor findings" : "No known interactions found"}
                     </p>
-                    <p className="text-sm text-slate-600">{report.medicines.length} medicines · {report.pairs.length} pairs checked · {fmtDate(report.checked_at)}</p>
+                    <p className="text-sm text-slate-600">{reportCounts(report)} · {fmtDate(report.checked_at)}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(["high", "duplicate", "class_duplicate", "moderate", "ungraded", "low", "documented", "unknown"] as const).map((k) => (report.counts[k] ?? 0) > 0 && (
@@ -136,6 +146,7 @@ function Checker() {
                   </div>
                 </div>
                 {report.level === "none" && <p className="mt-3 text-sm text-slate-600">{t("noInteraction")}</p>}
+                {report.unmatched.length > 0 && <div className="mt-3"><UnmatchedPanel report={report} onIngredient={withIngredient} busy={running} /></div>}
                 {report.truncated && <Alert tone="warning" className="mt-3">Only the first 20 medicines were checked. Run smaller groups to check the rest.</Alert>}
               </Card>
 
@@ -171,11 +182,6 @@ function Checker() {
                   <p className="mt-1 text-sm text-slate-500">{t("noInteraction")}</p>
                   <p className="mt-3 text-sm text-slate-600">{groups!.none.map((p) => `${p.a} + ${p.b}`).join(" · ")}</p>
                 </Card>
-              )}
-              {report.unmatched.length > 0 && (
-                <Alert tone="neutral" title="Interaction information unavailable for these medicines">
-                  {report.unmatched.join(", ")}: the active ingredient isn&apos;t known, so they couldn&apos;t be checked. Link them to the catalogue on the prescription&apos;s review screen.
-                </Alert>
               )}
               {!report.connected && <p className="text-xs text-slate-400">The interaction model isn&apos;t loaded on this server; results use the verified database and monographs only.</p>}
               <Button variant="ghost" onClick={() => setReport(null)}><Plus className="size-4" /> New check</Button>

@@ -70,6 +70,10 @@ def candidates(name, strength=None, form=None, generic=None, maker=None, limit=8
             s += 2
         if fw and fw in (p.form or "").lower():
             s += 2
+        elif not fw and strength and any(f in (p.form or "").lower() for f in ("tablet", "capsule")):
+            # strength written but no form ("Napa 500 mg"): a tablet/capsule, as the prescription reader assumes
+            # (shown as "Priced as"). A bare brand name with no strength is still left for the patient to choose.
+            s += 1
         if generic and name_key(generic) == name_key(p.generic):
             s += 1
         if maker and maker_key(maker) and maker_key(maker) == maker_key(p.maker):

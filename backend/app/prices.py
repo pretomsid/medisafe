@@ -72,7 +72,7 @@ def price_line(d):
     out = {"name": name, "strength": str(d.get("strength") or "")[:60], "product": None, "unit_price": None, "unit": None,
            "per_day": None, "duration_days": None, "quantity": None, "quantity_unit": None, "quantity_source": None,
            "estimate": None, "reason": None, "cheapest": None, "candidates": None, "quote": None,
-           "data_status": "unavailable", "price_source_status": None}
+           "data_status": "unavailable", "price_source_status": None, "pack": None}
     if not name:
         out["reason"] = "No medicine name"
         return out
@@ -129,6 +129,9 @@ def price_line(d):
                          "Not priced per tablet/capsule (e.g. cream or inhaler): enter the number of packs")
         return out
     out["quantity_unit"] = "tablet/capsule"
+    size, label = pricing.pack_size(q.package)
+    if size:   # offered as a one-click choice ("buy 1 strip"), never used as a quantity on its own
+        out["pack"] = {"size": size, "label": label, "price": round(size * up, 2)}
     best = _cheapest(p)
     if not out["quantity"]:
         out["reason"] = ("Duration not specified in prescription" if per_day else "Daily schedule not specified")
@@ -165,7 +168,11 @@ def estimate():
     return jsonify(items=lines, total=total if priced else None, priced=len(priced), count=len(lines),
                    cheapest_total=cheapest_total if priced else None,
                    saving=round(total - cheapest_total, 2) if priced else None, demo=demo,
-                   unpriced=[x["name"] for x in lines if x["estimate"] is None], disclaimer=DISCLAIMER,
+                   unpriced=[x["name"] for x in lines if x["estimate"] is None],
+                   # a listed price is known but the quantity isn't (no schedule/duration and nothing typed)
+                   needs_quantity=[x["name"] for x in lines if x["estimate"] is None and x["unit_price"] is not None],
+                   no_price=[x["name"] for x in lines if x["estimate"] is None and x["unit_price"] is None],
+                   disclaimer=DISCLAIMER,
                    note=DISCLAIMER + " Listed prices, not live pharmacy prices. Quantities come only from the "
                         "prescription or what you entered. Confirm any brand change with your doctor or pharmacist.")
 
