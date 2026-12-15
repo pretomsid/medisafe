@@ -68,8 +68,10 @@
 <td width="50%" valign="top">
 
 ### 🛡️ Safety Checks
-- Interactions across several prescriptions
-- Duplicate ingredient, same class, combined risks and QT prolongation
+- Every pair across several prescriptions, plus risks that only appear
+  when three or more medicines are combined
+- Duplicate ingredient, same drug class, liver-enzyme (CYP) and
+  QT (heart rhythm) warnings
 - Allergy and condition warnings, with a PDF safety report
 
 </td>
@@ -108,6 +110,14 @@
 - **Daily totals and food are sourced.** Each ingredient's daily total (from explicit schedules only) is
   compared with a published maximum, and food/drink records are listed, only when a limit or record with a
   source exists. Otherwise the report says "no data".
+- **Group risks are rule-based and cited.** The "medicines that add up together" check (kidney injury,
+  breathing, serotonin, bleeding, potassium, QT) comes from
+  [`backend/app/data/combination_rules.json`](backend/app/data/combination_rules.json); each rule names its
+  published source, and the QT list holds only medicines whose own FDA label warns about QT prolongation, with
+  a link to that label. Only these groups are checked, so no finding never means a combination is safe.
+- **Condition warnings quote the medicine.** A recorded condition is matched against what the medicine itself
+  says about who should not take it: the imported monograph, otherwise the product's own label, quoted with its
+  source. Advice filed under "precautions" rather than "who should not take it" is not flagged.
 - **Nothing is auto-logged.** A reminder never marks a dose as taken.
 - **Prices are labelled.** Every price shows its source and date, demo prices are badged DEMO, and none is
   shown as a live price.
@@ -246,6 +256,12 @@ badged *DEMO* everywhere. The old bundled datasets and trained models were remov
   ```
 - **MedEx price sync** is off unless written authorization is recorded. See
   [`docs/MEDEX_INTEGRATION.md`](docs/MEDEX_INTEGRATION.md).
+- **Rebuild the QT medicine list** from current FDA labels (openFDA, no key, ~15 minutes; writes
+  `app/data/qt_label_evidence.json` with a label link and the sentence found for each medicine). Add names to
+  re-check only those:
+  ```bash
+  cd backend && python scripts/build_qt_list.py [name ...]
+  ```
 
 </details>
 
@@ -267,9 +283,12 @@ flask --app run coverage-report                 # docs/DATA_COVERAGE_REPORT.md
 
 No paid API is needed (the Oushodh adapter is disabled unless `ALLOW_PAID_PROVIDERS=1`). BDDrugBank is
 CC BY 4.0 but derived from medex.com.bd, so its label text is flagged for licence review and the import refuses a
-production database without `--licence-reviewed`. Listed prices from the dataset have no date and are labelled as
-possibly outdated. No product is shown as registry-verified unless the DGDA registry was checked and the
-reference recorded. Uncertain ingredient matches are not used until they are checked.
+production database without `--licence-reviewed`. Prices are taken in order: the DGDA approved price
+(`flask --app run import-dgda-prices`), otherwise the BDDrugBank snapshot, otherwise the pack size of the same
+product from the older dataset, which is what keeps syrups and drops priceable (`carry-hf-prices`, also run by
+`import-bddrugbank`). See [`docs/DGDA_PRICES.md`](docs/DGDA_PRICES.md). Listed prices from the dataset have no
+date and are labelled as possibly outdated. No product is shown as registry-verified unless the DGDA registry was
+checked and the reference recorded. Uncertain ingredient matches are not used until they are checked.
 
 Details: [`docs/FREE_FIRST_DATA_REPORT.md`](docs/FREE_FIRST_DATA_REPORT.md) and
 [`docs/PRIORITY_1_FINAL_REPORT.md`](docs/PRIORITY_1_FINAL_REPORT.md).
@@ -287,7 +306,9 @@ Details: [`docs/FREE_FIRST_DATA_REPORT.md`](docs/FREE_FIRST_DATA_REPORT.md) and
 | Uses, side effects, warnings | Imported monographs if present, otherwise the live U.S. FDA label (OpenFDA), labelled as such |
 | Interactions | Duplicate-ingredient and same-class rules, verified records (imported), live DDInter and OpenFDA |
 | Maximum daily doses, food and drink | Imported records with their source; food sentences from the FDA label are quoted on Medicine information |
-| Allergy and condition warnings | Your profile, matched against ingredients and monograph text |
+| Allergy and condition warnings | Your profile, matched against ingredients, drug class and allergy groups; conditions against the monograph's contraindications, otherwise the product label's, quoted with its source |
+| Medicines that add up together | `app/data/combination_rules.json`: BMJ 2013 (triple whammy), NEJM 2005 (serotonin), FDA safety communications (opioids, gabapentinoids), FDA/DailyMed labels (bleeding, potassium) |
+| QT (heart rhythm) list | U.S. FDA labels via openFDA, public domain: listed only when the label's own warning sections mention QT prolongation; domperidone from the EMA 2014 review |
 
 </details>
 
@@ -393,6 +414,9 @@ Set `CHROME_PATH` if Chrome isn't in the default Windows location. Screenshots g
 - [ ] Browser notifications appear only while MediSafe is open in a tab (no push server)
 - [ ] Bangla text shows as "?" in PDF reports, and the reports stay in English
 - [ ] The dedicated MediSafe AI models (interaction risk, name recognition) are not connected yet
+- [ ] The QT list covers only medicines whose FDA label warns about QT prolongation, so some known ones
+      (escitalopram, amitriptyline, metoclopramide) are missing; the complete list (CredibleMeds) needs a licence
+- [ ] About 2,900 liquids and creams still have no usable pack size, so they show "Price unavailable"
 
 ---
 
