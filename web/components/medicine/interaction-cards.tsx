@@ -76,6 +76,9 @@ export function PairCard({ p, expanded }: { p: InteractionPair; expanded?: boole
 /** Everything recorded for one pair: sources, severity records, precautions and references. */
 export function PairDetails({ p }: { p: InteractionPair }) {
   const sev = SEVERITY[p.category];
+  // the raw records and citations are for whoever wants to check them; patients see them only on request
+  const [showSources, setShowSources] = useState(false);
+  const hasSources = !!p.records?.length || p.references.length > 0;
   return (
     <div className="space-y-4 border-t border-slate-100 px-5 py-4 text-sm">
       <div className="grid gap-4 md:grid-cols-2">
@@ -97,7 +100,7 @@ export function PairDetails({ p }: { p: InteractionPair }) {
           </div>
         </div>
       </div>
-      {!!p.records?.length && (
+      {showSources && !!p.records?.length && (
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Records found ({p.records.length})</p>
           <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -110,16 +113,16 @@ export function PairDetails({ p }: { p: InteractionPair }) {
               </li>
             ))}
           </ul>
-          {p.conflict && <Alert tone="warning" className="mt-2">The sources grade this combination differently. Both are shown; ask your pharmacist which applies to you.</Alert>}
         </div>
       )}
+      {p.conflict && <Alert tone="warning">The sources grade this combination differently. Ask your pharmacist which applies to you.</Alert>}
       {!!p.mapping_uncertain?.length && (
         <Alert tone="info">Potential match — review required: {p.mapping_uncertain.join(", ")}. These ingredients aren&apos;t reliably matched to the interaction database yet, so interactions involving them may be missing.</Alert>
       )}
       {!!p.sources_unavailable?.length && (
         <Alert tone="warning">External source unavailable: {p.sources_unavailable.join(", ")}. The result uses the data stored in MediSafe only.</Alert>
       )}
-      {p.references.length > 0 && (
+      {showSources && p.references.length > 0 && (
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Sources</p>
           <ul className="mt-1.5 space-y-1 text-xs text-slate-500">
@@ -128,6 +131,12 @@ export function PairDetails({ p }: { p: InteractionPair }) {
             ))}
           </ul>
         </div>
+      )}
+      {hasSources && (
+        <button type="button" onClick={() => setShowSources((v) => !v)} aria-expanded={showSources}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-brand-600">
+          <ChevronDown className={cn("size-3.5 transition-transform", showSources && "rotate-180")} /> {showSources ? "Hide sources" : "Show sources"}
+        </button>
       )}
       {p.basis === "predicted" && <Alert tone="warning">This grade is a statistical estimate from a model trained on DDInter, not a verified record. Treat it as a prompt to ask your pharmacist.</Alert>}
     </div>
