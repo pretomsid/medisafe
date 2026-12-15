@@ -347,7 +347,7 @@ def check():
         return error("Select at least one medicine from the catalog")
     pairs = [check_pair(products[i], products[j])
              for i in range(len(products)) for j in range(i + 1, len(products))]
-    warnings = safety.screen(g.user, [(p.brand, ingredients(p)) for p in products])
+    warnings = safety.screen(g.user, [(p.brand, ingredients(p), p.id) for p in products])
     log(g.user.id, "Ran interaction check: " + ", ".join(p.brand for p in products))
     db.session.commit()
     return jsonify(connected=_predictor is not None, pairs=pairs, safety=warnings,
@@ -429,7 +429,7 @@ def screen_medication(user, med, others):
             else:
                 found.append({"title": f"Possible interaction: {item.brand} + {o.brand}",
                               "text": f"{label}. {(r['verified'] or [r['predicted'] or ''])[0]}"[:255]})
-    for w in safety.screen(user, [(item.brand, ingredients(item))]):
+    for w in safety.screen(user, [(item.brand, ingredients(item), getattr(item, "id", None))]):
         found.append({"title": f"{w['kind'].title()} warning: {item.brand}", "text": w["text"][:255]})
     for f in found:
         exists = Notification.query.filter_by(user_id=user.id, title=f["title"][:200], read=False).first()
@@ -545,7 +545,8 @@ def build_report(d):
             pairs = list(pool.map(one, idx))
     else:      # local database only: fast, and SQLite connections must not be shared between threads
         pairs = [one(ij) for ij in idx]
-    warnings = safety.screen(g.user, [(it.brand, ingredients(it)) for it, _, _, _ in checked])
+    warnings = safety.screen(g.user, [(it.brand, ingredients(it), getattr(it, "id", None))
+                                      for it, _, _, _ in checked])
     dose, no_limit = extra_checks.dose_checks(doses)
     food = extra_checks.food_checks([(it.brand, ingredients(it)) for it, _, _, _ in checked])
     # risks that add up across three or more medicines (pairs alone don't show "these together")

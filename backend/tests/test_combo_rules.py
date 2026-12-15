@@ -1,5 +1,6 @@
 """Combined-effect checks (several medicines that add up) from app/data/combination_rules.json."""
 import json
+from pathlib import Path
 
 from app import combo_rules
 from tests.test_api import client, no_network, register, reset_login_limits  # noqa: F401  (fixtures)
@@ -54,7 +55,7 @@ def test_potassium_clavulanate_is_not_a_supplement():
 
 
 def test_every_rule_has_a_source():
-    assert json.load(open(combo_rules.PATH, encoding="utf-8"))["rules"]
+    assert json.loads(Path(combo_rules.PATH).read_text(encoding="utf-8"))["rules"]
     for r in combo_rules.rules():
         assert r["source"] and r["url"].startswith("https://") and r["severity"] in ("high", "moderate")
         assert set(r.get("required", [])) <= set(r["groups"])
@@ -85,9 +86,31 @@ def test_qt_two_medicines_with_label_links():
 
 
 def test_qt_list_is_from_labels_and_leaves_out_reviewed_exclusions():
-    data = json.load(open(combo_rules.PATH.replace("combination_rules", "qt_label_evidence"), encoding="utf-8"))
+    data = json.loads(Path(combo_rules.PATH.replace("combination_rules", "qt_label_evidence")).read_text(encoding="utf-8"))
     meds = data["medicines"]
     assert "domperidone" in meds and "ema.europa.eu" in meds["domperidone"]["url"]
     for g in ("itraconazole", "albuterol", "lithium"):
         assert g not in meds and g in data["not_listed"]
     assert all(v["url"] and v["sentence"] for v in meds.values())
+
+
+def test_condition_warning_uses_the_product_label_when_no_monograph(client):
+    """The allergy/condition screen must also read the medicine's own label: the catalogue has label
+    contraindications for ~23,600 products, while no imported monograph fills Generic.contraindication_text."""
+    from app.models import ClinicalInfo, Product, db
+    register(client)
+    with client.application.app_context():
+        p = Product(source_id="cond1", brand="Labelonly", generic="Testomab", strength="10 mg", form="Tablet")
+        db.session.add(p)
+        db.session.flush()
+        db.session.add(ClinicalInfo(product_id=p.id, source="BDDrugBank v1.0.0 (MedEx snapshot)",
+                                    contraindications="Testomab is contraindicated in patients with severe renal "
+                                                      "impairment. Use with caution in liver disease."))
+        db.session.commit()
+    client.put("/api/user", json={"conditions": ["Kidney disease"]})
+    client.post("/api/meds", json={"name": "Labelonly", "status": "Current"})
+    d = client.post("/api/interactions/report", json={}).get_json()
+    hits = [w for w in d["safety"] if w["kind"] == "condition"]
+    assert hits and hits[0]["brand"] == "Labelonly"
+    assert "renal" in hits[0]["text"].lower()
+    assert "rights under review" in hits[0]["source"]

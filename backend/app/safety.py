@@ -3,13 +3,14 @@
 এটা ML নয় (proposal: "Safety screening against verified drug–condition and drug-allergy information")।
   Allergy   : রোগীর লেখা allergy (যেমন "Penicillin") ওষুধের উপাদান, তার drug class, বা নিচের
               allergy-group তালিকার সাথে মেলে কিনা। যেমন penicillin allergy → amoxicillin।
-  Condition : রোগীর রোগ (যেমন "Kidney disease") ওষুধের monograph-এর contraindication অংশে
-              (imported monograph) লেখা আছে কিনা। প্রতিশব্দ দিয়েও খোঁজা হয় (kidney → renal)।
+  Condition : রোগীর রোগ (যেমন "Kidney disease") ওষুধের contraindication অংশে লেখা আছে কিনা — আগে
+              imported monograph, সেটা না থাকলে ওষুধের নিজের label (ClinicalInfo, যেমন BDDrugBank
+              snapshot)। প্রতিশব্দ দিয়েও খোঁজা হয় (kidney → renal)। লেখা যেমন আছে তেমনই উদ্ধৃত হয়।
 এটা keyword screening, সম্পূর্ণ তালিকা নয়: কিছু না পাওয়া মানে "নিরাপদ" নয়।
 """
 import re
 
-from .models import Generic
+from .models import ClinicalInfo, Generic
 
 # allergy শব্দ → যে উপাদান/শব্দাংশ মিললে সতর্ক করা হবে (সাধারণ cross-reactive group)
 ALLERGY_GROUPS = {
@@ -87,8 +88,18 @@ def allergy_hits(allergies, brand, ingredient_keys):
     return out
 
 
-def condition_hits(conditions, brand, ingredient_keys):
+def _label_text(product_id):
+    """The product's own label: what it says about contraindications, and about pregnancy and breastfeeding."""
+    info = ClinicalInfo.query.filter_by(product_id=product_id).first() if product_id else None
+    if not info:
+        return None, None
+    text = " ".join(t for t in (info.contraindications, info.pregnancy_lactation) if t)
+    return (text or None), info.source
+
+
+def condition_hits(conditions, brand, ingredient_keys, product_id=None):
     out = []
+    label, label_source = _label_text(product_id)
     for cond in conditions or []:
         c = cond.strip().casefold()
         if len(c) < 3:
@@ -96,21 +107,31 @@ def condition_hits(conditions, brand, ingredient_keys):
         terms = next((v for k, v in CONDITION_TERMS.items() if k in c), None) or [c]
         for ing in ingredient_keys:
             gen = _generic(ing)
-            if not gen or not gen.contraindication_text:
-                continue
-            hit = next((s for t in terms if (s := _find(gen.contraindication_text, t))), None)
+            hit = next((s for t in terms if (s := _find(gen.contraindication_text if gen else None, t))), None)
             if hit:
                 out.append({"brand": brand, "kind": "condition", "severity": "moderate",
                             "text": f"Your condition “{cond}”: {gen.name} monograph contraindications mention it: “{hit}”",
                             "source": gen.source or "Imported monograph"})
                 break
+        else:
+            # no monograph text: the medicine's own label, quoted as published
+            hit = next((s for t in terms if (s := _find(label, t))), None)
+            if hit:
+                out.append({"brand": brand, "kind": "condition", "severity": "moderate",
+                            "text": f"Your condition “{cond}”: the {brand} label mentions it where it says who should "
+                                    f"not take it: “{hit}”",
+                            "source": f"{label_source or 'Product label'}; label text as published, rights under review"})
     return out
 
 
 def screen(user, items):
-    """items: [(brand, [ingredient name_key, ...])] → allergy + condition সতর্কতা।"""
+    """items: [(brand, [ingredient name_key, ...])] or [(brand, [...], product id)] → allergy + condition সতর্কতা।
+    The product id lets the condition check read that product's own label when no monograph is imported."""
     found = []
-    for brand, ings in items:
+    for item in items:
+        brand, ings = item[0], item[1]
+        pid = item[2] if len(item) > 2 else None
         found += allergy_hits(user.allergies, brand, ings)
-        found += condition_hits((user.conditions or []) + (getattr(user, "chronic_conditions", None) or []), brand, ings)
+        found += condition_hits((user.conditions or []) + (getattr(user, "chronic_conditions", None) or []), brand, ings,
+                                pid)
     return found

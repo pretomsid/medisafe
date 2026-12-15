@@ -28,6 +28,7 @@ import re
 import zipfile
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
 
 import click
 from flask.cli import with_appcontext
@@ -317,7 +318,7 @@ def file_text(path):
     retrieved = ""
     manifest = os.path.join(ROOT, "data", "raw", "MANIFEST.json")
     if os.path.exists(manifest):
-        retrieved = next((e.get("retrieved_at", "") for e in json.load(open(manifest, encoding="utf-8")).values()
+        retrieved = next((e.get("retrieved_at", "") for e in json.loads(Path(manifest).read_text(encoding="utf-8")).values()
                           if e.get("sha256") == sha), "")
     return text, sha, retrieved
 

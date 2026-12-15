@@ -24,6 +24,7 @@ import os
 import re
 from collections import Counter, defaultdict
 from datetime import datetime
+from pathlib import Path
 
 import click
 from flask.cli import with_appcontext
@@ -202,7 +203,7 @@ def file_meta(path):
     meta = {"sha256": sha, "revision": "", "retrieved_at": ""}
     manifest = os.path.join(ROOT, "data", "raw", "MANIFEST.json")
     if os.path.exists(manifest):
-        for entry in json.load(open(manifest, encoding="utf-8")).values():
+        for entry in json.loads(Path(manifest).read_text(encoding="utf-8")).values():
             if entry.get("sha256") == sha:
                 meta.update(revision=entry.get("revision", ""), retrieved_at=entry.get("retrieved_at", ""))
     return data, meta

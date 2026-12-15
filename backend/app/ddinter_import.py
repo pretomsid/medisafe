@@ -21,6 +21,7 @@ import io
 import json
 import os
 from datetime import datetime
+from pathlib import Path
 
 import click
 from flask.cli import with_appcontext
@@ -155,7 +156,7 @@ def _read_dir(path):
         raise click.ClickException(f"No DDInter files in {path}. Run: python scripts/data/download_sources.py")
     texts, metas = {}, []
     manifest = os.path.join(ROOT, "data", "raw", "MANIFEST.json")
-    man = json.load(open(manifest, encoding="utf-8")) if os.path.exists(manifest) else {}
+    man = json.loads(Path(manifest).read_text(encoding="utf-8")) if os.path.exists(manifest) else {}
     retrieved = ""
     for f in files:
         data = open(f, "rb").read()

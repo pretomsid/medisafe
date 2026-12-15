@@ -128,6 +128,12 @@ Keywords: alternative, substitute, other brand, same generic, kom dame, কম �
 ## Health profile: allergies and conditions
 In Profile, add your allergies and health conditions. They are optional, only you can see them, and they are used
 only to flag allergy and condition warnings for your medicines. Press Enter after each item.
+An allergy is matched against the medicine's active ingredient and its drug class, including common groups (a
+penicillin allergy also covers amoxicillin; "NSAID" covers ibuprofen, naproxen, diclofenac and the rest). A
+condition is matched against what the medicine itself says about who should not take it, quoted from the imported
+monograph or from the medicine's own label, with the source shown. Advice that the label puts under "precautions"
+rather than "who should not take it" is not flagged, so a warning not appearing never means the medicine is safe
+for your condition.
 Keywords: profile, allergy, allergi, এলার্জি, condition, rog, রোগ, diabetes, pregnancy, health info
 
 ## Settings, language and deleting your account

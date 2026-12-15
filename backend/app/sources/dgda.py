@@ -26,6 +26,7 @@ import re
 import time
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 
 import click
 from flask.cli import with_appcontext
@@ -169,7 +170,7 @@ def match_products(triggered_by="cli"):
 def import_dgda_valueset_command(path):
     """Import a DGDA registered-drugs FHIR ValueSet JSON file (when the registry can be downloaded)."""
     try:
-        doc = json.load(open(path, encoding="utf-8"))
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
         run = import_valueset(doc, file=path)
     except (OSError, ValueError) as e:
         raise click.ClickException(str(e))
