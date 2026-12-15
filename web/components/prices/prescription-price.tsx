@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle, ArrowRight, Calculator, ChevronDown, FileText, Keyboard, ListPlus, Loader2, PiggyBank, Plus, RotateCcw, Search,
-  Trash2, UploadCloud,
+  Trash2,
 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,14 +16,13 @@ import { MedicineListInput } from "@/components/prescription/medicine-list-input
 import { CatalogPicker } from "@/components/prescription/catalog-picker";
 import { ScheduleEditor } from "@/components/prescription/schedule-chips";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
-import { api, uploadWithProgress } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useDebounced } from "@/lib/use-debounce";
 import type { CatalogItem, DraftItem, PriceEstimate, PriceLine, PriceRequestItem, PrescriptionList } from "@/lib/types";
-import { cn, fmtDate, taka, todayISO } from "@/lib/utils";
+import { cn, fmtDate, taka } from "@/lib/utils";
 
-type Source = "upload" | "type" | "saved";
-const MAX = 10 * 1024 * 1024;
+type Source = "type" | "saved";
 const MAX_ROWS = 30;              // the price API accepts up to 30 lines
 const DISCLAIMER = "Estimated medicine cost based on available listed prices. Actual pharmacy prices may vary.";
 
@@ -247,7 +246,7 @@ function AddMedicine({ onAdd, full }: { onAdd: (i: Partial<DraftItem>) => void; 
   if (full) return <Alert tone="neutral">{`The list is full (${MAX_ROWS} medicines). Remove one to add another.`}</Alert>;
   return (
     <Card>
-      <CardHeader icon={<ListPlus className="size-4.5" />} title="Add a medicine" description="Missed or misread by the reader? Search the MediSafe database, or add it as written." />
+      <CardHeader icon={<ListPlus className="size-4.5" />} title="Add a medicine" description="Missed one? Search the MediSafe database, or add it as written." />
       <CardBody className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -282,11 +281,10 @@ function AddMedicine({ onAdd, full }: { onAdd: (i: Partial<DraftItem>) => void; 
   );
 }
 
-/** Price a whole prescription: read it (upload / typed / saved), correct every line, then cost the full course. */
+/** Price a whole prescription: read it (typed / saved), correct every line, then cost the full course. */
 export function PrescriptionPrice() {
   const toast = useToast();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [source, setSource] = useState<Source>("upload");
+  const [source, setSource] = useState<Source>("type");
   const [busy, setBusy] = useState("");
   const [typed, setTyped] = useState("");
   const [savedId, setSavedId] = useState("");
@@ -323,7 +321,7 @@ export function PrescriptionPrice() {
 
   function load(list: Partial<DraftItem>[], name: string, rid: number | null) {
     if (!list.length) {
-      toast.error("No medicines were found in this prescription. Try a clearer photo, type the medicines, or add them one by one.");
+      toast.error("No medicines were found. Type one medicine per line, or add them one by one.");
       return;
     }
     setTitle(name); setRecordId(rid); setEst(null);
@@ -331,26 +329,6 @@ export function PrescriptionPrice() {
   }
 
   function startEmpty() { setTitle("My prescription"); setRecordId(null); setEst(null); setRows([]); }
-
-  async function fromFile(f: File) {
-    if (!/\.(jpe?g|png|pdf)$/i.test(f.name)) return toast.error("Use a JPG, PNG or PDF file");
-    if (f.size > MAX) return toast.error("The file is larger than 10 MB");
-    const fd = new FormData();
-    fd.append("file", f); fd.append("cat", "Prescription"); fd.append("title", `Price check: ${f.name}`.slice(0, 180)); fd.append("date", todayISO());
-    try {
-      setBusy("Uploading…");
-      const rec = await uploadWithProgress(fd, (p) => setBusy(`Uploading… ${p}%`));
-      const ok = rec.extracted?.status === "ok" && !!rec.extracted.medicines?.length;
-      if (!ok) {
-        // nothing readable: open an empty list so the patient can add the medicines by hand
-        toast.error("No medicines could be read from this file. Add them below by searching or typing.");
-        setTitle(`Price check: ${f.name}`); setRecordId(rec.id); setEst(null); setRows([]);
-        return;
-      }
-      const d = await api.draft(rec.id);
-      load(d.items, d.title || f.name, rec.id);
-    } catch (e) { toast.error(e); } finally { setBusy(""); }
-  }
 
   async function fromTyped() {
     if (!typed.trim()) return toast.error("Type at least one medicine");
@@ -377,25 +355,14 @@ export function PrescriptionPrice() {
     return (
       <Card>
         <CardHeader icon={<Calculator className="size-4.5" />} title="Price a whole prescription"
-          description="Upload or type a prescription, check every medicine MediSafe read, and see the cost of the full course." />
+          description="Type the medicines, one per line, check every medicine MediSafe read, and see the cost of the full course." />
         <CardBody className="space-y-5">
           <Tabs value={source} onChange={setSource} className="w-fit" tabs={[
-            { id: "upload", label: <span className="flex items-center gap-1.5"><UploadCloud className="size-4" /> Upload</span> },
             { id: "type", label: <span className="flex items-center gap-1.5"><Keyboard className="size-4" /> Type</span> },
             { id: "saved", label: <span className="flex items-center gap-1.5"><FileText className="size-4" /> Saved prescription</span> },
           ]} />
           {busy ? (
             <div className="flex items-center gap-3 rounded-3xl bg-canvas p-8 text-sm text-slate-600"><Loader2 className="size-5 animate-spin text-brand-600" /> {busy}</div>
-          ) : source === "upload" ? (
-            <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) fromFile(f); }}
-              className="flex flex-col items-center rounded-3xl border-2 border-dashed border-slate-200 bg-canvas px-6 py-10 text-center">
-              <div className="grid size-14 place-items-center rounded-2xl bg-white text-brand-600 shadow-soft"><UploadCloud className="size-6" /></div>
-              <p className="mt-4 font-semibold text-ink">Drop a prescription photo or PDF here</p>
-              <p className="mt-1 text-sm text-slate-500">JPG, PNG or PDF, up to 10 MB</p>
-              <Button className="mt-5" onClick={() => fileInput.current?.click()}>Choose file</Button>
-              <input ref={fileInput} type="file" hidden accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-label="Prescription file"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) fromFile(f); }} />
-            </div>
           ) : source === "type" ? (
             <div className="space-y-3">
               <MedicineListInput label="Medicines, one per line" rows={6} value={typed} onChange={setTyped}
@@ -409,7 +376,7 @@ export function PrescriptionPrice() {
                 {saved.data?.prescriptions.map((p) => <option key={p.id} value={p.id}>{p.title} · {fmtDate(p.rx_date)} · {p.item_count} medicines</option>)}
               </Select>
               <Button onClick={fromSaved} disabled={!savedId}><Calculator className="size-4" /> Calculate price</Button>
-              {saved.data && !saved.data.prescriptions.length && <p className="w-full text-sm text-slate-500">No confirmed prescriptions yet. Upload one instead.</p>}
+              {saved.data && !saved.data.prescriptions.length && <p className="w-full text-sm text-slate-500">No confirmed prescriptions yet. Type the medicines instead.</p>}
             </div>
           )}
           {!busy && (
