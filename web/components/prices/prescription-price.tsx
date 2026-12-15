@@ -3,18 +3,16 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, Calculator, ChevronDown, FileText, Keyboard, ListPlus, Loader2, PiggyBank, Plus, RotateCcw, Search,
+  ArrowRight, Calculator, FileText, Keyboard, ListPlus, Loader2, PiggyBank, Plus, RotateCcw, Search,
   Trash2,
 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { Alert, DemoBadge, DemoBanner, Disclaimer, EmptyState, SkeletonRows } from "@/components/ui/feedback";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { MedicineListInput } from "@/components/prescription/medicine-list-input";
-import { CatalogPicker } from "@/components/prescription/catalog-picker";
-import { ScheduleEditor } from "@/components/prescription/schedule-chips";
 import { UNIT_LABEL } from "@/components/medicine/medicine-row";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -63,7 +61,7 @@ function QuantityField({ row, line, onChange }: { row: Row; line?: PriceLine; on
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <div>
-      <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor={`qty-${row.key}`}>Quantity to buy</label>
+      <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor={`qty-${row.key}`}>How many to buy</label>
       <input id={`qty-${row.key}`} type="number" min={1} max={10000} inputMode="decimal" aria-label={`Quantity of ${row.name || "medicine"}`}
         value={draft ?? shownValue} placeholder="Qty"
         onFocus={() => setDraft(shownValue)} onBlur={() => setDraft(null)}
@@ -79,7 +77,7 @@ function QuantityField({ row, line, onChange }: { row: Row; line?: PriceLine; on
             </p>
           ) : fromRx != null && line?.per_day && line.duration_days ? (
             <p>{`Calculated: ${line.per_day}/day × ${line.duration_days} days`}{unit && <> · <span>{unit}</span></>}</p>
-          ) : <p className="text-amber-700">Not calculated: needs the daily schedule and duration. You can type it.</p>}
+          ) : <p>{line?.quantity_unit === "tablet/capsule" ? "Type the number of tablets / capsules." : "Tablets / capsules, or bottles / packs for syrups and creams."}</p>}
         {!overridden && fromRx == null && line?.pack && (
           <button type="button" onClick={() => onChange({ qty: String(line.pack!.size) })}
             className="mt-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100">
@@ -114,7 +112,7 @@ function RowCard({ row, index, line, pending, onChange, onRemove }: {
   row: Row; index: number; line?: PriceLine; pending: boolean; onChange: (p: Partial<Row>) => void; onRemove: () => void;
 }) {
   return (
-    <div className={cn("rounded-3xl border bg-white p-4 sm:p-5", row.uncertain ? "border-amber-300" : "border-slate-200")}>
+    <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex items-start gap-3">
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{index + 1}</span>
         <div className="min-w-0 flex-1">
@@ -134,17 +132,6 @@ function RowCard({ row, index, line, pending, onChange, onRemove }: {
       </div>
 
       <div className="mt-4 space-y-4 sm:pl-11">
-        {row.raw_text && (
-          <div className="rounded-xl bg-slate-100/80 px-3 py-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">As read from the prescription</p>
-            <p className="mt-0.5 break-words font-mono text-sm text-slate-700" translate="no">{row.raw_text}</p>
-          </div>
-        )}
-        {row.uncertain && (
-          <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> The reader wasn&apos;t sure about this line. Check it against the prescription and correct it below.
-          </p>
-        )}
         {row.suggestion && row.name !== row.suggestion.name && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/70 px-3 py-2 text-sm text-slate-700">
             <span>{`Did you mean ${row.suggestion.name}?`}</span>
@@ -157,56 +144,14 @@ function RowCard({ row, index, line, pending, onChange, onRemove }: {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
-          {/* a new name or strength is matched to the catalogue again, so the price always belongs to what is written */}
-          <Input label="Medicine name (brand)" value={row.name} maxLength={120} placeholder="e.g. Napa"
-            onChange={(e) => onChange({ name: e.target.value, product_id: null, generic: "", form: "" })} />
-          <Input label="Strength" optional value={row.strength} maxLength={60} placeholder="500 mg"
-            onChange={(e) => onChange({ strength: e.target.value, product_id: null })} />
+        <div className="max-w-xs">
+          <QuantityField row={row} line={line} onChange={onChange} />
         </div>
-        <CatalogPicker initialQuery={row.name}
-          linked={{ id: row.product_id, label: [line?.product?.brand, row.generic, row.form].filter(Boolean).join(" · ") || row.name }}
-          onPick={(p) => onChange(p ? { product_id: p.id, generic: p.generic, form: p.form, strength: p.strength, name: row.name.trim() ? row.name : p.brand }
-            : { product_id: null })} />
-
-        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-slate-700">Daily schedule <span className="text-xs font-normal text-slate-400">(units per time)</span></p>
-            <ScheduleEditor value={row.pattern} onChange={(p) => onChange({ pattern: p })} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Duration (days)" type="number" min={1} max={366} value={row.duration_days ?? ""}
-              onChange={(e) => onChange({ duration_days: e.target.value ? Math.max(1, Math.min(366, Math.round(Number(e.target.value)) || 1)) : null })}
-              hint={row.duration_days == null ? (row.duration_text ? `Written: "${row.duration_text}"` : "Duration not specified in prescription.") : undefined} />
-            <QuantityField row={row} line={line} onChange={onChange} />
-          </div>
-        </div>
-
-        <button type="button" onClick={() => onChange({ open: !row.open })} aria-expanded={row.open}
-          className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">
-          <ChevronDown className={cn("size-4 transition-transform", row.open && "rotate-180")} /> {row.open ? "Fewer details" : "More details"}
-        </button>
-        {row.open && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Generic name" optional value={row.generic} maxLength={120} placeholder="e.g. Paracetamol"
-              onChange={(e) => onChange({ generic: e.target.value })} />
-            <Input label="Dosage form" optional value={row.form} maxLength={60} placeholder="Tablet, syrup…"
-              onChange={(e) => onChange({ form: e.target.value })} />
-            <Input label="Dose per time" optional value={row.dose} maxLength={60} placeholder="1 tablet or 5 ml"
-              onChange={(e) => onChange({ dose: e.target.value })} hint="For syrups, the dose in ml is needed to work out the bottles." />
-            <Input label="Frequency as written" optional value={row.frequency} maxLength={60} placeholder="e.g. 1+0+1"
-              onChange={(e) => onChange({ frequency: e.target.value })} />
-            <Select label="Meal" value={row.meal} onChange={(e) => onChange({ meal: e.target.value as Row["meal"] })}>
-              <option value="">Not specified</option><option value="before">Before meal</option><option value="after">After meal</option>
-            </Select>
-            <Input label="Special instructions" optional value={row.instructions} maxLength={255}
-              onChange={(e) => onChange({ instructions: e.target.value })} />
-          </div>
-        )}
 
         {line && (
           <div className="space-y-1.5">
-            {line.reason && <p className="text-xs text-amber-700">{line.reason}</p>}
+            {/* quantity notes are covered by the quantity box; only show why a medicine has no price */}
+            {line.reason && line.unit_price == null && <p className="text-xs text-amber-700">{line.reason}</p>}
             {line.candidates?.length ? (
               <Select aria-label={`Choose which ${line.name}`} className="h-9 max-w-md text-xs" value=""
                 onChange={(e) => {
@@ -273,9 +218,11 @@ function AddMedicine({ onAdd, full }: { onAdd: (i: Partial<DraftItem>) => void; 
             </ul>
           )
         )}
-        <Button variant="outline" size="sm" onClick={() => add({ name: q.trim() })}>
-          <Plus className="size-4" /> {q.trim() ? "Add as written" : "Add an empty line"}
-        </Button>
+        {q.trim() && (
+          <Button variant="outline" size="sm" onClick={() => add({ name: q.trim() })}>
+            <Plus className="size-4" /> Add as written
+          </Button>
+        )}
       </CardBody>
     </Card>
   );
@@ -398,7 +345,7 @@ export function PrescriptionPrice() {
         <div className="space-y-4">
           <Card>
             <CardHeader icon={<FileText className="size-4.5" />} title={title}
-              description="Check each medicine against the prescription. Edit anything that was misread, remove what isn't on it, and add what was missed. The total updates as you go."
+              description="Enter how many of each medicine you will buy. Remove what isn't needed and add what was missed. The total updates as you go."
               action={<Button size="sm" variant="ghost" onClick={reset}><RotateCcw className="size-4" /> New calculation</Button>} />
           </Card>
           {rows.length === 0 && (
@@ -435,7 +382,7 @@ export function PrescriptionPrice() {
           {data && rows.length > 0 && !!data.needs_quantity?.length && (
             <Alert tone="info" title="Quantity needed">
               <b translate="no">{data.needs_quantity.map((n) => n || "Unnamed").join(", ")}. </b>
-              The listed price is known, but not how many to buy. Set the daily schedule and duration, type the quantity, or use the &quot;Buy 1 strip&quot; button.
+              The listed price is known, but not how many to buy. Type the quantity, or use the &quot;Buy 1 strip&quot; button.
             </Alert>
           )}
           {data && rows.length > 0 && (data.no_price ?? (data.priced < data.count ? data.unpriced : [])).length > 0 && (
