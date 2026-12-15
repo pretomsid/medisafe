@@ -102,7 +102,8 @@ Keywords: search medicine, oshudh khuji, ওষুধ খুঁজি, side effe
 ## Medicine prices and cost of a prescription
 Medicines > Price checker works out what a whole prescription costs, or looks up single medicines. Quantities come
 from your prescription or what you enter; MediSafe never guesses them, and you can edit, remove or add medicines in
-the estimate. Listed prices come from the government DGDA approved price list where available, and are shown with
+the estimate. Listed prices come from the government DGDA approved price list where available, otherwise from the
+BDDrugBank medicine list (a 2025 snapshot), and are shown with
 their source. The price at your pharmacy may differ.
 If a medicine shows its price per tablet with "Quantity needed", the price is known but not how many to buy: set the
 daily schedule and the duration, type the number of tablets, or press "Buy 1 strip" (or "Buy 1 pack"). Only medicines

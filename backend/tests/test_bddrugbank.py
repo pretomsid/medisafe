@@ -171,3 +171,25 @@ def test_label_interaction_text_is_quoted_not_graded(app):
     r = interactions.check_pair(napa, other, live=False)
     # Napa's label interaction text (verbatim, above) names barbiturates: "mentioned", never a severity
     assert r["category"] == "documented" and any("Napa product label names Barbiturates" in v for v in r["verified"])
+
+
+def test_older_pack_price_is_used_when_bddrugbank_gives_no_pack_size(app):
+    """Napa drops: BDDrugBank says only "Pack price ৳ 20"; the superseded HF row of the same MedEx id says
+    "15 ml bottle: ৳ 20.00", so a per-ml price can be worked out. Tablets keep the BDDrugBank unit price."""
+    ci.import_hf_catalog(HF)
+    run = bd.import_bddrugbank(table(ROWS))
+    assert run.counts["prices_carried_from_hf"] == 1
+    drops = Product.query.filter_by(source="bddrugbank", source_id="10457").one()
+    assert drops.package == "15 ml bottle: ৳ 20.00" and drops.price == 20
+    extra = Product.query.filter_by(source="bddrugbank", source_id="10592").one()
+    assert extra.package == "Unit Price: ৳ 2.50,(strip: ৳ 30.00)"               # usable already: unchanged
+    blast = Product.query.filter_by(source_id="36466").one()
+    assert "pack size not given" in blast.package                               # no older price: never invented
+
+
+def test_strip_size_from_bddrugbank_strip_price():
+    from app import pricing
+    assert pricing.pack_size("Unit Price: ৳ 48.00,(strip: ৳ 480.00)") == (10, "strip")
+    assert pricing.pack_size("Unit Price: ৳ 2.50,(strip: ৳ 30.00)") == (12, "strip")
+    assert pricing.pack_size("Unit Price: ৳ 0.62,(strip: ৳ 27.90)") == (45, "strip")
+    assert pricing.pack_size("Unit Price: ৳ 3.00,(strip: ৳ 10.00)") == (None, None)     # not a whole count

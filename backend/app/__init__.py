@@ -88,6 +88,7 @@ def create_app(config=Config):
     from . import bddrugbank_import
     from .sources import dgda as dgda_source
     app.cli.add_command(bddrugbank_import.import_bddrugbank_command)
+    app.cli.add_command(bddrugbank_import.carry_hf_prices_command)
     app.cli.add_command(dgda_source.import_dgda_valueset_command)
     app.cli.add_command(dgda_source.match_dgda_command)
     from .sources import dgda_prices

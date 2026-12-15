@@ -29,6 +29,7 @@ def normalized_price(package):
 
 
 _PACK_COUNT = re.compile(r"(\d+)\s*'s\s*pack", re.IGNORECASE)
+_STRIP_PRICE = re.compile(r"\(\s*strip:\s*৳\s*([\d,]+(?:\.\d+)?)", re.IGNORECASE)
 _STRIP_BOX = re.compile(r"(\d+)\s*x\s*(\d+)\s*:", re.IGNORECASE)
 
 
@@ -43,6 +44,13 @@ def pack_size(package):
     m = _PACK_COUNT.search(text)
     if m and 0 < int(m.group(1)) <= 1000:
         return int(m.group(1)), "pack"
+    # BDDrugBank: "Unit Price: ৳ 48.00,(strip: ৳ 480.00)": the count is strip price / unit price when whole
+    m, u = _STRIP_PRICE.search(text), _UNIT_PRICE.search(text)
+    if m and u:
+        unit, strip = float(u.group(1).replace(",", "")), float(m.group(1).replace(",", ""))
+        n = round(strip / unit) if unit > 0 else 0
+        if 1 <= n <= 1000 and abs(n * unit - strip) <= 0.011 * n:
+            return n, "strip"
     return None, None
 
 

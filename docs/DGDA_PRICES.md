@@ -43,3 +43,14 @@ reused; the crawl does not need to be repeated per database.
 ## Trial (ACI, first company)
 415 price pages: 358 matched (86%), 342 updated, 16 held back as suspicious, 54 no catalogue product with that
 strength. Median DGDA / previous price ratio 1.0.
+
+## After the BDDrugBank import (2026-12-15)
+BDDrugBank v1.0.0 became the primary catalogue; the HF rows it replaces are superseded (kept, hidden). Order of the
+price a product shows:
+1. DGDA approved price (`import-dgda-prices` re-run after the BDDrugBank import: 5,562 updated, 2,943 unchanged,
+   315 held back as suspicious; 8,507 active products carry a DGDA price again).
+2. BDDrugBank snapshot price (MedEx, 2025-09-27) for tablets/capsules.
+3. For liquids, creams and drops BDDrugBank gives no pack size, so the older HF pack text ("5 ml drop: ৳ 337") of the
+   same MedEx product is reused (`carry-hf-prices`, also run by `import-bddrugbank`; a different strength, form or
+   brand is never carried, a different company spelling only when the pack price is identical). 5,570 carried;
+   ~2,900 products still have only a pack price of unknown size and are shown as "Price unavailable" in estimates.

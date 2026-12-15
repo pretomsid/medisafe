@@ -115,6 +115,8 @@ def import_bddrugbank(text, *, file="", sha256="", retrieved_at="", triggered_by
         staged, rejected = stage(text)
         counts = _apply(staged, retrieved_at or SNAPSHOT_DATE)
         counts.update(supersede_hf())
+        db.session.flush()
+        counts.update(carry_hf_prices())
         counts.update(rows_read=len(staged) + len(rejected), rows_rejected=len(rejected))
         reasons = Counter(why for _, why in rejected)
         counts.update({f"rejected_{k.replace(' ', '_')}": v for k, v in reasons.items()})
@@ -254,6 +256,51 @@ def supersede_hf():
             updates.append({"id": pid, "superseded_by": target, "supersede_reason": (reason or None) and reason[:160]})
     db.session.bulk_update_mappings(Product, updates)
     return dict(c)
+
+
+def carry_hf_prices():
+    """BDDrugBank gives no pack size for liquids, creams, drops ... ("Pack price: ৳ 337 (pack size not given)"), so
+    no per-ml price can be worked out. When the superseded Hugging Face row of the same product (same MedEx id or
+    same brand/strength/form/maker, with no differences) has a usable pack text ("5 ml drop: ৳ 337"), its price
+    is used instead, with its own source. Tablets keep the BDDrugBank unit price."""
+    c = Counter()
+    rows = (db.session.query(Product).filter(Product.source == SOURCE, Product.superseded_by.is_(None)).all())
+    unusable = {p.id: p for p in rows if pricing.normalized_price(p.package)[0] is None}
+    if not unusable:
+        return {"prices_carried_from_hf": 0}
+    olds = Product.query.filter(Product.source == catalog_import.HF_SOURCE, Product.superseded_by.isnot(None)).all()
+    for h in olds:
+        p = unusable.get(h.superseded_by)
+        if not p or pricing.normalized_price(h.package)[0] is None:
+            continue
+        reason = h.supersede_reason or ""
+        if "differs" in reason:
+            # same MedEx id, only the company name written differently (renames, "Ltd."): the same pack when the
+            # pack price is exactly the same; a different strength, form or brand is never carried over
+            same_price = h.price is not None and p.price is not None and abs(pricing.first_price(h.package) - p.price) < 0.005
+            if not (reason.endswith("differs in manufacturer (review)") and same_price):
+                continue
+        p.package, p.price = h.package, h.price
+        p.price_source, p.price_updated = h.price_source, h.price_updated
+        if h.price_source and "DGDA" in h.price_source:
+            p.source_url, p.retrieved_at = h.source_url, h.retrieved_at
+        pricing.record_price(p)
+        del unusable[p.id]
+        c["prices_carried_from_hf"] += 1
+    c["prices_still_without_pack_size"] = len(unusable)
+    return dict(c)
+
+
+@click.command("carry-hf-prices")
+@with_appcontext
+@click.option("--dry-run", is_flag=True)
+def carry_hf_prices_command(dry_run):
+    """Re-use the older dataset's pack prices for BDDrugBank products whose pack size is unknown (also run by the
+    BDDrugBank import)."""
+    counts = carry_hf_prices()
+    db.session.rollback() if dry_run else db.session.commit()
+    for k, v in sorted(counts.items()):
+        click.echo(f"  {k}: {v}")
 
 
 def file_text(path):
